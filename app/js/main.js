@@ -11,6 +11,7 @@ import { renderStyle } from './style.js';
 import { renderRelations } from './relations.js';
 import { loadSeries, pullSeries, seriesOf, seriesById, booksIn, newSeries, joinSeries, leaveSeries, toastJoined, saveSeries } from './series.js';
 import { ensureDrafts } from './drafts.js';
+import { loadBackup, renderBackup, backupPill, backupReminder, isFullBackup, restoreFull } from './backup.js';
 import { renderSetup } from './setup.js';
 import { exportBook } from './export.js';
 import { suggestedModel } from './providers.js';
@@ -29,6 +30,7 @@ function parseRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'settings') return { name: 'settings', params: {} };
   if (parts[0] === 'new') return { name: 'new', params: {} };
+  if (parts[0] === 'backup') return { name: 'backup', params: {} };
   if (parts[0] === 'b' && parts[1]) return { name: parts[2] || 'write', params: { book: parts[1], item: parts[3] } };
   return { name: 'library', params: {} };
 }
@@ -65,7 +67,7 @@ function topbar() {
       <a href="#/" class="brand"><span class="gold-text">Bookmagic</span></a>
       ${p ? `<span class="book-title" title="${esc(p.title)}">${esc(p.title)}</span><span class="draft-tag" title="${seriesOf(p) ? esc(seriesOf(p).name + ', book ' + p.bookNo) : ''}">${seriesOf(p) ? `Book ${p.bookNo} · ` : ''}${esc(p.draftName || 'Draft 1')}</span>` : ''}
       ${mid}
-      <button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${document.documentElement.dataset.theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
+      ${backupPill()}<button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${document.documentElement.dataset.theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
       <a href="#/settings" class="ai-pill label ${aiReady ? 'ok' : ''}" title="Connect your AI">${aiReady ? 'AI on' : 'Connect AI'}</a>
     </header>`;
 }
@@ -109,6 +111,7 @@ function renderLibrary(main) {
         <button class="btn btn-outline" data-act="sample-book">Open the sample book</button>
         <label class="btn btn-outline">Import a backup<input type="file" id="import-file" accept=".json,application/json" hidden></label>
       </div>
+      ${backupReminder()}
       <div class="series-new velvet">
         <span class="label small">Writing a series?</span>
         <input id="series-name" class="field" placeholder="Series name, e.g. The Last Call Boys" maxlength="80">
@@ -151,6 +154,7 @@ async function route() {
   else document.title = 'Bookmagic';
   if (r.name === 'library') renderLibrary(main);
   else if (r.name === 'settings') renderSettings(main);
+  else if (r.name === 'backup') renderBackup(main);
   else if (r.name === 'new') renderSetup(main, state.ui.newTitle || '');
   else if (r.name === 'write') renderWrite(main, p, r.params.item);
   else if (r.name === 'plan') renderPlan(main, p);
@@ -216,11 +220,18 @@ document.addEventListener('change', async e => {
     route(); return;
   }
   if (t.dataset.act === 'book-no') { const p = project(t.dataset.id); p.bookNo = Math.max(1, Number(t.value) || 1); touch(p); return; }
-  if (e.target.id !== 'import-file') return;
+  if (e.target.id !== 'import-file' && e.target.id !== 'restore-file') return;
   const file = e.target.files[0];
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
+    if (isFullBackup(data)) {
+      const same = data.projects.filter(p => state.projects.some(x => x.id === p.id)).length;
+      if (same && !confirm(`This backup has ${data.projects.length} book${data.projects.length === 1 ? '' : 's'}. ${same} of them are already here and will be replaced by the backup's version. Continue?`)) return;
+      const r = await restoreFull(data, { addProject });
+      toast(`Restored from ${data.date.slice(0, 10)}: ${r.added} book${r.added === 1 ? '' : 's'} added, ${r.replaced} replaced.`);
+      go('#/'); route(); return;
+    }
     if (!data.acts || !data.title) throw new Error('This file is not a Bookmagic backup.');
     if (state.projects.some(p => p.id === data.id)) data.id = uid();
     data.updated = Date.now();
@@ -242,7 +253,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', () => { state.projects.forEach(p => { if ($('#save-status')?.dataset.state === 'busy') touch(p, { now: true }); }); });
 
-boot().then(loadSeries).then(route).catch(err => {
+boot().then(loadSeries).then(loadBackup).then(route).catch(err => {
   $('#app').innerHTML = `<div class="wrap-wide"><p>Bookmagic could not open its storage in this browser: ${esc(err.message)}. Private browsing windows can block it.</p></div>`;
 });
 

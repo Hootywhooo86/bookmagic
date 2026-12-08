@@ -614,3 +614,17 @@ body[data-view="library"] .ai-pill, body[data-view="settings"] .ai-pill{margin-l
 .tl-lanes td{min-width:150px; font-size:13px;}
 .tl-lanes tr.bad th{color:var(--rose);}
 .timeline .seg button{white-space:nowrap; padding:6px 12px;}
+
+/* ---------- Backups ---------- */
+.backup-pill{font-size:12px; padding:4px 9px; border:1px solid var(--hair); white-space:nowrap; text-decoration:none;}
+.backup-pill.ok{color:var(--sage); border-color:rgba(63,110,58,.35);}
+.backup-pill.warn{color:var(--rose); border-color:rgba(168,72,60,.45);}
+.backup-pill:hover{text-decoration:none; border-color:currentColor;}
+body[data-view="library"] .backup-pill, body[data-view="settings"] .backup-pill, body[data-view="backup"] .backup-pill{margin-left:auto;}
+body[data-view="library"] .backup-pill ~ .theme-btn, body[data-view="settings"] .backup-pill ~ .theme-btn, body[data-view="backup"] .backup-pill ~ .theme-btn{margin-left:0;}
+body[data-view="backup"] .theme-btn{margin-left:auto;}
+body[data-view="backup"] .ai-pill{margin-left:0;}
+.backup-page > h1{margin-bottom:10px;}
+.backup-page section.card{margin:18px 0; padding:22px 24px;}
+.backup-page section p{margin:8px 0;}
+.backup-hint{margin-top:14px;}
