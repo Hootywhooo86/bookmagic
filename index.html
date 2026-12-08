@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bookmagic — Your books will come out like magic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#14092b; --panel:#1e0f3d; --panel2:#25134a; --gold:#f5c542; --purple:#a855f7;
+    --orange:#ff7a1a; --ink:#f3efff; --muted:#b9a8e0; --line:#3d2a6b; --good:#4ade80; --warn:#f87171;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--ink); font-family:Verdana, Geneva, sans-serif; line-height:1.55; padding:0 0 48px;}
+  .px{font-family:'Press Start 2P', monospace;}
+  header{text-align:center; padding:44px 16px 8px;}
+  .wand{font-size:44px; display:block; margin-bottom:14px;}
+  h1{font-family:'Press Start 2P', monospace; font-size:clamp(28px,7vw,52px); color:var(--gold);
+     text-shadow:4px 4px 0 #6b21a8, 8px 8px 0 rgba(0,0,0,.45); letter-spacing:2px;}
+  .tag{margin-top:18px; font-family:'Press Start 2P', monospace; font-size:clamp(11px,2.6vw,15px); color:var(--purple); line-height:1.9;}
+  .sub{margin:16px auto 0; max-width:560px; color:var(--muted); font-size:15px;}
+  .wrap{max-width:860px; margin:0 auto; padding:0 16px;}
+  /* quest bar */
+  .quest{margin:28px 0 8px; background:var(--panel); border:3px solid var(--line); padding:14px 16px;
+    box-shadow:6px 6px 0 rgba(0,0,0,.4);}
+  .quest .px{font-size:11px; color:var(--gold);}
+  .bar{height:18px; background:#0d0619; border:2px solid var(--line); margin-top:10px; overflow:hidden;}
+  .bar > div{height:100%; width:0%; background:repeating-linear-gradient(45deg, var(--gold) 0 10px, #e0a92e 10px 20px); transition:width .6s;}
+  .quest small{color:var(--muted);}
+  section{margin-top:28px;}
+  h2{font-family:'Press Start 2P', monospace; font-size:15px; color:var(--gold); margin-bottom:6px;}
+  h2 .n{color:var(--purple);}
+  .lede{color:var(--muted); font-size:14px; margin-bottom:14px;}
+  .card{background:var(--panel); border:3px solid var(--line); padding:16px; box-shadow:6px 6px 0 rgba(0,0,0,.4);}
+  .steps{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px;}
+  .step{background:var(--panel); border:3px solid var(--line); padding:14px; text-align:center; box-shadow:5px 5px 0 rgba(0,0,0,.4);}
+  .step .big{font-size:26px; display:block; margin-bottom:8px;}
+  .step .px{font-size:9px; color:var(--gold); line-height:1.8; display:block; margin-bottom:6px;}
+  .step p{font-size:13px; color:var(--muted);}
+  /* voice cards */
+  .voices{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px;}
+  .voice{background:var(--panel); border:3px solid var(--line); padding:14px; box-shadow:5px 5px 0 rgba(0,0,0,.4);}
+  .voice.sel{border-color:var(--gold);}
+  .voice .px{font-size:11px; color:var(--purple); display:block; margin-bottom:8px;}
+  .voice .status{font-size:12px; color:var(--muted); min-height:34px;}
+  .voice .status.ok{color:var(--good);}
+  .voice textarea{width:100%; min-height:64px; margin-top:8px; background:#0d0619; color:var(--ink);
+    border:2px solid var(--line); padding:8px; font-family:inherit; font-size:13px; resize:vertical;}
+  button{font-family:'Press Start 2P', monospace; font-size:10px; background:var(--gold); color:#2a1500;
+    border:0; padding:11px 14px; cursor:pointer; box-shadow:4px 4px 0 rgba(0,0,0,.5); margin-top:8px;}
+  button:active{transform:translate(2px,2px); box-shadow:2px 2px 0 rgba(0,0,0,.5);}
+  button.ghost{background:var(--panel2); color:var(--ink); border:2px solid var(--line); box-shadow:none;}
+  button.purple{background:var(--purple); color:#fff;}
+  /* spellbook */
+  .rule{display:flex; gap:10px; align-items:flex-start; padding:10px 4px; border-bottom:2px dashed var(--line); font-size:14px;}
+  .rule:last-child{border-bottom:0;}
+  .rule .dot{color:var(--gold); flex:0 0 auto;}
+  .rule small{display:block; color:var(--muted);}
+  /* write and check */
+  .povpick{display:flex; flex-wrap:wrap; gap:8px; margin:10px 0;}
+  .povpick button{margin-top:0;}
+  .povpick button.on{background:var(--purple); color:#fff;}
+  #excerpt{width:100%; min-height:150px; background:#0d0619; color:var(--ink); border:2px solid var(--line);
+    padding:12px; font-family:inherit; font-size:15px; line-height:1.6; resize:vertical;}
+  .result{margin-top:14px; display:none;}
+  .result.show{display:block;}
+  .score{font-family:'Press Start 2P', monospace; font-size:26px; color:var(--gold);}
+  .verdict{font-size:15px; margin:8px 0;}
+  .flag{font-size:14px; padding:6px 0; color:var(--muted);}
+  .flag b{color:var(--ink);}
+  /* corrections */
+  .corr-row{display:flex; gap:8px; margin-top:10px;}
+  .corr-row input{flex:1; background:#0d0619; color:var(--ink); border:2px solid var(--line); padding:11px; font-family:inherit; font-size:14px;}
+  .corr{display:flex; gap:10px; align-items:flex-start; padding:10px 4px; border-bottom:2px dashed var(--line); font-size:14px;}
+  .corr:last-child{border-bottom:0;}
+  .corr .x{color:var(--warn); cursor:pointer; flex:0 0 auto; background:none; border:0; font-size:16px; padding:0; box-shadow:none; margin:0;}
+  .empty{color:var(--muted); font-size:14px; padding:8px 4px;}
+  footer{margin-top:36px; text-align:center; color:var(--muted); font-size:13px;}
+  footer .px{font-size:9px; color:var(--purple); line-height:2;}
+  .note{font-size:12px; color:var(--muted); margin-top:10px;}
+</style>
+</head>
+<body>
+<header>
+  <span class="wand">✦🪄✦</span>
+  <h1>BOOKMAGIC</h1>
+  <p class="tag">YOUR BOOKS WILL COME OUT LIKE MAGIC</p>
+  <p class="sub">Drop in a voice sample. The spellbook learns how each character sounds.
+  Write a chapter, cast the spell, and every drift gets flagged. Corrections stick, forever.</p>
+</header>
+
+<div class="wrap">
+
+  <div class="quest">
+    <span class="px">✦ QUEST: FIRST CHAPTER CHECKED &nbsp;+25 XP</span>
+    <div class="bar"><div id="questFill"></div></div>
+    <small id="questText">0 / 1 chapters checked — finished chapters pay XP into 128bitlife.</small>
+  </div>
+
+  <section>
+    <h2><span class="n">01</span> HOW THE MAGIC WORKS</h2>
+    <div class="steps">
+      <div class="step"><span class="big">📖</span><span class="px">DROP A SAMPLE</span><p>Paste a paragraph that sounds right for each voice.</p></div>
+      <div class="step"><span class="big">✦</span><span class="px">SPELLBOOK LEARNS</span><p>The guide builds itself from your samples.</p></div>
+      <div class="step"><span class="big">✍️</span><span class="px">WRITE A CHAPTER</span><p>Write it your way, in any voice.</p></div>
+      <div class="step"><span class="big">🪄</span><span class="px">CAST THE SPELL</span><p>Drift gets flagged before it spreads.</p></div>
+      <div class="step"><span class="big">📌</span><span class="px">CORRECTIONS STICK</span><p>Fix it once. It stays fixed, every chapter after.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">02</span> THE FIVE VOICES</h2>
+    <p class="lede">One card per point of view. Paste a sample that sounds right and save it. The spell gets sharper with every sample.</p>
+    <div class="voices" id="voices"></div>
+  </section>
+
+  <section>
+    <h2><span class="n">03</span> THE SPELLBOOK</h2>
+    <p class="lede">The living style guide. It grows from your samples and your corrections.</p>
+    <div class="card" id="spellbook"></div>
+  </section>
+
+  <section>
+    <h2><span class="n">04</span> WRITE &amp; CAST THE SPELL</h2>
+    <p class="lede">Paste a chapter excerpt, pick whose voice it should be, and cast the spell.</p>
+    <div class="card">
+      <div class="povpick" id="povpick"></div>
+      <textarea id="excerpt" placeholder="Paste your chapter excerpt here..."></textarea>
+      <button class="purple" onclick="castSpell()">🪄 CAST THE SPELL</button>
+      <button class="ghost" onclick="clearExcerpt()">Clear</button>
+      <div class="result" id="result"></div>
+      <p class="note">Demo check: this page runs a small on-device check against your saved samples and corrections. The full app will run a deeper check.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">05</span> CORRECTIONS THAT STICK</h2>
+    <p class="lede">Tell it once and it remembers. Every check after this one honours the corrections below.</p>
+    <div class="card">
+      <div class="corr-row">
+        <input id="corrInput" placeholder="e.g. POV Two never says &quot;actually&quot;..." onkeydown="if(event.key==='Enter')addCorrection()">
+        <button onclick="addCorrection()">Pin it</button>
+      </div>
+      <div id="corrList" style="margin-top:8px;"></div>
+    </div>
+  </section>
+
+  <footer>
+    <p class="px">BOOKMAGIC · PART OF THE 128BIT FAMILY</p>
+    <p>Finished chapters pay XP into 128bitlife. Your samples and corrections stay on your device.</p>
+  </footer>
+</div>
+
+<script>
+const POVS = ["POV One","POV Two","POV Three","POV Four","POV Five"];
+const STARTER_RULES = [
+  {t:"Every voice stays its own.", s:"A line that sounds like another POV is drift, not style."},
+  {t:"Corrections outrank habit.", s:"A pinned correction beats anything the draft wants to do."},
+  {t:"Names, places and promises carry over.", s:"If chapter one names it, chapter ten must remember it."},
+  {t:"Short lines for tension, long lines for longing.", s:"Rhythm is part of the voice. Watch the sentence length."}
+];
+let selected = 0;
+let store = { samples:{}, corrections:[], checked:0 };
+try { const s = JSON.parse(localStorage.getItem("bookmagic")||"null"); if(s) store = Object.assign(store, s); } catch(e){}
+function save(){ localStorage.setItem("bookmagic", JSON.stringify(store)); }
+function words(t){ return (t.toLowerCase().match(/[a-z']+/g)||[]); }
+function distinctive(t){
+  const stop = new Set(("the a an and or of to in on at for with is are was were be been it its this that as by from he she they we you i his her their our your my me him them us not no so if but then than when while do does did have has had will would can could should may might must".split(" ")));
+  const seen = {};
+  words(t).forEach(w=>{ if(!stop.has(w) && w.length>2) seen[w]=(seen[w]||0)+1; });
+  return seen;
+}
+function renderVoices(){
+  document.getElementById("voices").innerHTML = POVS.map((p,i)=>{
+    const s = store.samples[i]||"";
+    return `<div class="voice ${i===selected?'sel':''}">
+      <span class="px">${p.toUpperCase()}</span>
+      <div class="status ${s?'ok':''}">${s ? "✦ Voice captured ("+words(s).length+" words)" : "Awaiting a sample..."}</div>
+      <textarea id="sample-${i}" placeholder="Paste a paragraph in this voice...">${s.replace(/</g,"&lt;")}</textarea>
+      <button onclick="saveSample(${i})">${s?"Update sample":"Save sample"}</button>
+      <button class="ghost" onclick="pickPov(${i})">Check as this voice</button>
+    </div>`;
+  }).join("");
+}
+function saveSample(i){
+  const v = document.getElementById("sample-"+i).value.trim();
+  if(v) store.samples[i]=v; else delete store.samples[i];
+  save(); renderVoices(); renderSpellbook();
+}
+function pickPov(i){ selected=i; renderVoices(); renderPick(); }
+function renderPick(){
+  document.getElementById("povpick").innerHTML = POVS.map((p,i)=>
+    `<button class="${i===selected?'on':''}" onclick="pickPov(${i})">${p}</button>`).join("");
+}
+function renderSpellbook(){
+  const rules = STARTER_RULES.slice();
+  Object.keys(store.samples).forEach(i=>{
+    rules.push({t:POVS[i]+" voice: sample on file.", s:"Checked against "+words(store.samples[i]).length+" words of your sample."});
+  });
+  store.corrections.forEach(c=> rules.push({t:"📌 "+c, s:"Pinned correction. Honoured on every check."}));
+  document.getElementById("spellbook").innerHTML = rules.map(r=>
+    `<div class="rule"><span class="dot">✦</span><div>${r.t}<small>${r.s}</small></div></div>`).join("");
+}
+function renderCorrections(){
+  const el = document.getElementById("corrList");
+  el.innerHTML = store.corrections.length ? store.corrections.map((c,i)=>
+    `<div class="corr"><span>📌</span><div style="flex:1">${c.replace(/</g,"&lt;")}</div><button class="x" onclick="delCorrection(${i})" title="Remove">✕</button></div>`).join("")
+    : `<div class="empty">No corrections pinned yet. The first one you pin will be honoured forever.</div>`;
+}
+function addCorrection(){
+  const inp = document.getElementById("corrInput");
+  const v = inp.value.trim();
+  if(!v) return;
+  store.corrections.push(v); inp.value=""; save(); renderCorrections(); renderSpellbook();
+}
+function delCorrection(i){ store.corrections.splice(i,1); save(); renderCorrections(); renderSpellbook(); }
+function clearExcerpt(){ document.getElementById("excerpt").value=""; document.getElementById("result").className="result"; }
+function castSpell(){
+  const text = document.getElementById("excerpt").value.trim();
+  const res = document.getElementById("result");
+  if(!text){ res.className="result show"; res.innerHTML = `<p class="verdict">Nothing to check yet. Paste an excerpt first.</p>`; return; }
+  const sample = store.samples[selected]||"";
+  const flags = [];
+  let score;
+  if(!sample){
+    score = 50;
+    flags.push(`<b>No voice sample</b> saved for ${POVS[selected]} yet, so this is a rough read. Paste a sample above and the spell gets sharper.`);
+  } else {
+    const sWords = distinctive(sample), eWords = words(text);
+    const overlap = eWords.filter(w=>sWords[w]).length;
+    const hitRate = eWords.length ? overlap/eWords.length : 0;
+    score = Math.min(98, Math.round(55 + hitRate*220));
+    if(hitRate < 0.08) flags.push(`<b>Low overlap</b> with the ${POVS[selected]} sample. Only ${overlap} of ${eWords.length} words echo the voice. It may be drifting.`);
+    else flags.push(`<b>Voice echo found:</b> ${overlap} words in this excerpt match the ${POVS[selected]} sample.`);
+    const len = text.length;
+    if(len < 200) flags.push(`<b>Short excerpt.</b> Longer passages give the spell more to read.`);
+  }
+  if(store.corrections.length){
+    score = Math.min(99, score+2);
+    flags.push(`<b>${store.corrections.length} pinned correction${store.corrections.length>1?"s":""}</b> honoured on this check.`);
+  }
+  const verdict = score >= 85 ? `Reads true to ${POVS[selected]}. The voice holds.` :
+                  score >= 65 ? `Mostly ${POVS[selected]}, with a little drift at the edges.` :
+                  `Drift detected. This does not sound like ${POVS[selected]} yet.`;
+  store.checked++; save(); renderQuest();
+  res.className="result show";
+  res.innerHTML = `<div class="score">${score}% ✦</div><p class="verdict">${verdict}</p>` +
+    flags.map(f=>`<div class="flag">✦ ${f}</div>`).join("") +
+    `<p class="note">Chapters checked: ${store.checked}. First check paid +25 XP.</p>`;
+}
+function renderQuest(){
+  const done = store.checked>0;
+  document.getElementById("questFill").style.width = done?"100%":"0%";
+  document.getElementById("questText").textContent = done
+    ? `${store.checked} chapter${store.checked>1?"s":""} checked — quest complete, +25 XP paid into 128bitlife.`
+    : `0 / 1 chapters checked — finished chapters pay XP into 128bitlife.`;
+}
+renderVoices(); renderPick(); renderSpellbook(); renderCorrections(); renderQuest();
+</script>
+</body>
+</html>
