@@ -1,0 +1,174 @@
+// AI providers a writer can connect with their own key.
+// Model lists were checked on 8 Dec 2026. Model names change often, so every provider
+// also has a "Load models" button that pulls the live list from the provider itself.
+// `checked: false` marks an ID we could not confirm from the provider's own docs yet.
+//
+// Tags: best = top pick for prose, value = great quality for the price,
+//       fast = very quick, free = has a free tier, local = runs on your computer.
+
+export const TAG_LABELS = {
+  best: 'Best for prose',
+  value: 'Great value',
+  fast: 'Fastest',
+  free: 'Free tier',
+  local: 'Runs offline',
+  deep: 'Deep thinker',
+};
+
+export const PROVIDERS = [
+  {
+    id: 'openrouter', name: 'OpenRouter', kind: 'openai',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    keyUrl: 'https://openrouter.ai/keys',
+    blurb: 'One key for hundreds of models from every lab. The easiest place to start.',
+    starter: true,
+    models: [
+      { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', tags: ['best'], checked: true },
+      { id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra', tags: ['best'], checked: true },
+      { id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2 (premium price)', tags: ['deep'], checked: true },
+      { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro', tags: ['value'], checked: true },
+      { id: 'qwen/qwen4-max', label: 'Qwen4 Max', tags: ['value'], checked: true },
+      { id: 'qwen/qwen4-35b-a3b', label: 'Qwen4 35B A3B', tags: ['fast', 'value'], checked: true },
+    ],
+  },
+  {
+    id: 'groq', name: 'Groq', kind: 'openai',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    keyUrl: 'https://console.groq.com/keys',
+    blurb: 'Open models at very high speed, with a generous free tier. Great for chat and quick rewrites.',
+    starter: true,
+    models: [
+      { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B', tags: ['value', 'free'], checked: true },
+      { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B', tags: ['fast', 'free'], checked: true },
+      { id: 'minimaxai/minimax-m2.7', label: 'MiniMax M2.7 (preview)', tags: ['value'], checked: true },
+      { id: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B (preview)', tags: ['fast'], checked: true },
+      { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant', tags: ['fast', 'free'], checked: true },
+    ],
+  },
+  {
+    id: 'anthropic', name: 'Anthropic (Claude)', kind: 'anthropic',
+    baseUrl: 'https://api.anthropic.com/v1',
+    keyUrl: 'https://console.anthropic.com/settings/keys',
+    blurb: 'Claude models direct from Anthropic. Known for natural, character-true prose.',
+    models: [
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', tags: ['best', 'value'], checked: true },
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', tags: ['best', 'deep'], checked: true },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', tags: ['fast', 'value'], checked: true },
+      { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', tags: ['deep'], checked: true },
+    ],
+  },
+  {
+    id: 'openai', name: 'OpenAI', kind: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    keyUrl: 'https://platform.openai.com/api-keys',
+    blurb: 'GPT models direct from OpenAI.',
+    models: [
+      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', tags: ['best'], checked: false },
+    ],
+  },
+  {
+    id: 'gemini', name: 'Google Gemini', kind: 'openai',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    keyUrl: 'https://aistudio.google.com/apikey',
+    blurb: 'Gemini models with very long context, so whole manuscripts fit. Has a free tier.',
+    models: [
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon', tags: ['best', 'free'], checked: false },
+    ],
+  },
+  {
+    id: 'mistral', name: 'Mistral', kind: 'openai',
+    baseUrl: 'https://api.mistral.ai/v1',
+    keyUrl: 'https://console.mistral.ai/api-keys',
+    blurb: 'European models, good at multilingual writing.',
+    models: [
+      { id: 'mistral-large-latest', label: 'Mistral Large (latest)', tags: ['value'], checked: false },
+      { id: 'mistral-small-latest', label: 'Mistral Small (latest)', tags: ['fast'], checked: false },
+    ],
+  },
+  {
+    id: 'deepseek', name: 'DeepSeek', kind: 'openai',
+    baseUrl: 'https://api.deepseek.com/v1',
+    keyUrl: 'https://platform.deepseek.com/api_keys',
+    blurb: 'Strong models at a very low price.',
+    models: [
+      { id: 'deepseek-chat', label: 'DeepSeek Chat', tags: ['value'], checked: false },
+      { id: 'deepseek-reasoner', label: 'DeepSeek Reasoner', tags: ['deep'], checked: false },
+    ],
+  },
+  {
+    id: 'xai', name: 'xAI (Grok)', kind: 'openai',
+    baseUrl: 'https://api.x.ai/v1',
+    keyUrl: 'https://console.x.ai',
+    blurb: 'Grok models from xAI.',
+    models: [
+      { id: 'grok-4.7', label: 'Grok 4.7', tags: [], checked: false },
+    ],
+  },
+  {
+    id: 'ollama', name: 'Ollama (on your computer)', kind: 'openai', noKey: true, editableUrl: true,
+    baseUrl: 'http://localhost:11434/v1',
+    keyUrl: 'https://ollama.com/download',
+    blurb: 'Free and private: models run on your own computer. Start Ollama with OLLAMA_ORIGINS set to this site so the browser can reach it.',
+    models: [],
+  },
+  {
+    id: 'lmstudio', name: 'LM Studio (on your computer)', kind: 'openai', noKey: true, editableUrl: true,
+    baseUrl: 'http://localhost:1234/v1',
+    keyUrl: 'https://lmstudio.ai',
+    blurb: 'Run local models with a friendly desktop app. Turn on its local server and CORS.',
+    models: [],
+  },
+  {
+    id: 'custom', name: 'Any OpenAI-compatible service', kind: 'openai', editableUrl: true,
+    baseUrl: '',
+    keyUrl: '',
+    blurb: 'Together, Fireworks, Cerebras, your own server: anything that speaks the OpenAI chat format.',
+    models: [],
+  },
+];
+
+export const providerById = id => PROVIDERS.find(p => p.id === id);
+
+// Models to show for a provider: curated first (with tags), then anything the live list added.
+export function modelsFor(provider, settings) {
+  const conf = settings.providers[provider.id] || {};
+  const curated = provider.models.map(m => ({ ...m, curated: true }));
+  const seen = new Set(curated.map(m => m.id));
+  const live = (conf.liveModels || []).filter(id => !seen.has(id)).map(id => ({ id, label: id, tags: [], live: true }));
+  // A curated id that the live list does not contain is probably renamed or retired.
+  if (conf.liveModels && conf.liveModels.length) {
+    const liveSet = new Set(conf.liveModels);
+    curated.forEach(m => { m.missing = !liveSet.has(m.id); });
+  }
+  return [...curated, ...live];
+}
+
+export function isConnected(provider, settings) {
+  const conf = settings.providers[provider.id];
+  if (!conf || !conf.enabled) return false;
+  if (provider.noKey) return true;
+  return !!conf.apiKey;
+}
+
+export function baseUrlFor(provider, settings) {
+  const conf = settings.providers[provider.id] || {};
+  return (provider.editableUrl && conf.baseUrl) ? conf.baseUrl.replace(/\/$/, '') : provider.baseUrl;
+}
+
+// The model the app would pick for a task when the writer has not chosen one.
+export function suggestedModel(settings, task) {
+  const order = task === 'chat' ? ['value', 'fast', 'best'] : task === 'voice' ? ['best', 'deep', 'value'] : ['best', 'value'];
+  for (const tag of order) {
+    for (const p of PROVIDERS) {
+      if (!isConnected(p, settings)) continue;
+      const m = modelsFor(p, settings).find(m => m.tags.includes(tag) && !m.missing);
+      if (m) return { provider: p.id, model: m.id };
+    }
+  }
+  for (const p of PROVIDERS) {
+    if (!isConnected(p, settings)) continue;
+    const m = modelsFor(p, settings)[0];
+    if (m) return { provider: p.id, model: m.id };
+  }
+  return null;
+}

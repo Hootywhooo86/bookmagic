@@ -1,0 +1,180 @@
+import { state, boot, $, esc, project, go, goalLine, fmt, ago, addProject, removeProject, toast, download, touch } from './app.js';
+import { newProject, projectWords, allScenes, uid } from './store.js';
+import { sampleProject } from './sample.js';
+import { renderSettings } from './settings.js';
+import { renderWrite, leaveWrite } from './write.js';
+import { renderPlan } from './plan.js';
+import { renderCodex } from './codexview.js';
+import { renderVoice } from './voiceview.js';
+import { renderChat } from './chat.js';
+import { exportBook } from './export.js';
+import { suggestedModel } from './providers.js';
+
+const TABS = [
+  { id: 'write', label: 'Write' },
+  { id: 'plan', label: 'Plan' },
+  { id: 'codex', label: 'Codex' },
+  { id: 'voice', label: 'Voice' },
+  { id: 'chat', label: 'Chat' },
+];
+
+function parseRoute() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (parts[0] === 'settings') return { name: 'settings', params: {} };
+  if (parts[0] === 'b' && parts[1]) return { name: parts[2] || 'write', params: { book: parts[1], item: parts[3] } };
+  return { name: 'library', params: {} };
+}
+
+function topbar() {
+  const r = state.route;
+  const p = r.params.book ? project() : null;
+  const aiReady = !!suggestedModel(state.settings, 'chat');
+  let mid = '';
+  if (p) {
+    const g = goalLine(p);
+    const pct = Math.min(100, Math.round(g.done / Math.max(g.goal, 1) * 100));
+    mid = `
+      <nav class="tabs">${TABS.map(t => `<a href="#/b/${p.id}/${t.id}" class="tab label ${r.name === t.id ? 'on' : ''}">${t.label}</a>`).join('')}</nav>
+      <div class="bar-right">
+        <div class="goal" title="Words today against your daily goal. Book total: ${fmt(g.total)} of ${fmt(g.totalGoal)}.">
+          <span class="label">Today</span> <b>${fmt(g.done)}</b><span class="muted"> / ${fmt(g.goal)}</span>
+          <span class="goal-track"><span style="width:${pct}%"></span></span>
+        </div>
+        <span id="save-status" class="save label" data-state="ok">Saved</span>
+        <div class="menu-wrap">
+          <button class="btn-ghost label" data-act="export-menu">Export</button>
+          <div class="menu" id="export-menu" hidden>
+            <button data-act="export" data-fmt="docx">Word document (.doc)</button>
+            <button data-act="export" data-fmt="md">Markdown (.md)</button>
+            <button data-act="export" data-fmt="txt">Plain text (.txt)</button>
+            <button data-act="export" data-fmt="json">Full backup (.json)</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  return `
+    <header class="topbar">
+      <a href="#/" class="brand"><span class="gold-text">Bookmagic</span></a>
+      ${p ? `<span class="book-title" title="${esc(p.title)}">${esc(p.title)}</span>` : ''}
+      ${mid}
+      <a href="#/settings" class="ai-pill label ${aiReady ? 'ok' : ''}" title="Connect your AI">${aiReady ? 'AI on' : 'Connect AI'}</a>
+    </header>`;
+}
+
+function renderLibrary(main) {
+  const books = [...state.projects].sort((a, b) => b.updated - a.updated);
+  main.innerHTML = `
+    <div class="library wrap-wide">
+      <div class="lib-head">
+        <span class="script">once upon a draft,</span>
+        <h1 class="display gold-text">Your library</h1>
+        <p class="muted">Every book lives in this browser. Back them up from the Export menu.</p>
+      </div>
+      <div class="lib-actions velvet">
+        <input id="new-title" class="field" placeholder="Title of your new book" maxlength="120">
+        <button class="btn btn-gold" data-act="new-book">Start a new book</button>
+        <button class="btn btn-outline" data-act="sample-book">Open the sample book</button>
+        <label class="btn btn-outline">Import a backup<input type="file" id="import-file" accept=".json,application/json" hidden></label>
+      </div>
+      ${books.length ? `<div class="books">${books.map(b => `
+        <article class="book velvet ${b === books[0] ? 'corners glow' : ''}">
+          <a href="#/b/${b.id}/write" class="book-link">
+            <span class="label eyebrow"><span class="diamond"></span>${fmt(projectWords(b))} words · ${allScenes(b).length} scenes</span>
+            <h2 class="display">${esc(b.title)}</h2>
+            ${b.author ? `<p class="muted">by ${esc(b.author)}</p>` : ''}
+            <p class="muted small">Edited ${ago(b.updated)}</p>
+          </a>
+          <div class="book-tools">
+            <a class="btn btn-gold sm" href="#/b/${b.id}/write">Open</a>
+            <button class="btn btn-outline sm" data-act="delete-book" data-id="${b.id}">Delete</button>
+          </div>
+        </article>`).join('')}</div>`
+      : `<div class="empty-lib velvet"><p>No books yet. Start one above, or open the sample book to see how it all works.</p></div>`}
+      ${!suggestedModel(state.settings, 'chat') ? `<div class="hint velvet"><span class="diamond"></span><div><b>Connect an AI to draft, chat and run deep voice checks.</b> Bring your own key for Groq, OpenRouter, Claude, OpenAI, Gemini and more. <a href="#/settings">Open AI settings</a></div></div>` : ''}
+    </div>`;
+}
+
+async function route() {
+  const prev = state.route;
+  if (prev.name === 'write') leaveWrite();
+  state.route = parseRoute();
+  const r = state.route;
+  if (r.params.book && !project()) { go('#/'); return; }
+  document.body.dataset.view = r.name;
+  $('#app').innerHTML = topbar() + '<main id="main"></main>';
+  const main = $('#main');
+  const p = project();
+  if (p) document.title = `${p.title} · Bookmagic`;
+  else document.title = 'Bookmagic';
+  if (r.name === 'library') renderLibrary(main);
+  else if (r.name === 'settings') renderSettings(main);
+  else if (r.name === 'write') renderWrite(main, p, r.params.item);
+  else if (r.name === 'plan') renderPlan(main, p);
+  else if (r.name === 'codex') renderCodex(main, p, r.params.item);
+  else if (r.name === 'voice') renderVoice(main, p);
+  else if (r.name === 'chat') renderChat(main, p, r.params.item);
+  else go('#/');
+}
+
+// ---- global events (library + top bar) ----
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]');
+  const menu = $('#export-menu');
+  if (menu && !e.target.closest('.menu-wrap')) menu.hidden = true;
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'new-book') {
+    const title = $('#new-title').value.trim() || 'Untitled book';
+    const p = newProject(title);
+    await addProject(p);
+    go(`#/b/${p.id}/write`);
+  } else if (act === 'sample-book') {
+    const p = sampleProject();
+    await addProject(p);
+    go(`#/b/${p.id}/write`);
+  } else if (act === 'delete-book') {
+    const p = project(el.dataset.id);
+    if (p && confirm(`Delete "${p.title}" from this browser? This cannot be undone. Export a backup first if you might want it.`)) {
+      await removeProject(p.id);
+      route();
+    }
+  } else if (act === 'export-menu') {
+    menu.hidden = !menu.hidden;
+  } else if (act === 'export') {
+    menu.hidden = true;
+    const p = project();
+    if (p) { await touch(p, { now: true }); exportBook(p, el.dataset.fmt); }
+  }
+});
+
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'import-file') return;
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data.acts || !data.title) throw new Error('This file is not a Bookmagic backup.');
+    if (state.projects.some(p => p.id === data.id)) data.id = uid();
+    data.updated = Date.now();
+    await addProject(data);
+    toast(`Imported "${data.title}".`);
+    route();
+  } catch (err) { toast('Could not import: ' + err.message, 'error'); }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'new-title' && e.key === 'Enter') $('[data-act="new-book"]').click();
+});
+
+window.addEventListener('hashchange', route);
+window.addEventListener('beforeunload', () => { state.projects.forEach(p => { if ($('#save-status')?.dataset.state === 'busy') touch(p, { now: true }); }); });
+
+boot().then(route).catch(err => {
+  $('#app').innerHTML = `<div class="wrap-wide"><p>Bookmagic could not open its storage in this browser: ${esc(err.message)}. Private browsing windows can block it.</p></div>`;
+});
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+export { route, download };
