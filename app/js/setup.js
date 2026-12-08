@@ -33,7 +33,7 @@ export function genreText(p) {
   if (g.flavours?.length) parts.push(`romance flavour and tropes: ${g.flavours.join(', ')}`);
   if (g.audience) parts.push(`audience: ${g.audience}`);
   const h = HEAT.find(x => x.id === g.heat);
-  if (h) parts.push(`heat level: ${h.title} (${h.sub.toLowerCase()})`);
+  if (h) parts.push(`heat level: ${h.title} (${h.sub.toLowerCase().replace(/\.$/, "")})`);
   return parts.join('; ') + '. Write to the expectations of readers of this genre.';
 }
 
