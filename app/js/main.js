@@ -61,6 +61,7 @@ function topbar() {
       <a href="#/" class="brand"><span class="gold-text">Bookmagic</span></a>
       ${p ? `<span class="book-title" title="${esc(p.title)}">${esc(p.title)}</span>` : ''}
       ${mid}
+      <button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${document.documentElement.dataset.theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
       <a href="#/settings" class="ai-pill label ${aiReady ? 'ok' : ''}" title="Connect your AI">${aiReady ? 'AI on' : 'Connect AI'}</a>
     </header>`;
 }
@@ -124,6 +125,14 @@ async function route() {
 
 // ---- global events (library + top bar) ----
 document.addEventListener('click', async e => {
+  if (e.target.closest('[data-act="theme"]')) {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('bm-theme', next); } catch {}
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#09080a' : '#f7f4ef');
+    e.target.closest('[data-act="theme"]').textContent = next === 'dark' ? '☀ Light' : '☾ Dark';
+    return;
+  }
   const el = e.target.closest('[data-act]');
   const menu = $('#export-menu');
   if (menu && !e.target.closest('.menu-wrap')) menu.hidden = true;
