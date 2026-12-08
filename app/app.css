@@ -345,3 +345,65 @@ body[data-view="library"] .ai-pill, body[data-view="settings"] .ai-pill{margin-l
   .cx-stats{grid-template-columns:repeat(3,1fr);} .plan-head{flex-direction:column;}
 }
 @media (max-width:640px){ .tabs .tab{padding:8px 6px; font-size:12px;} .topbar{gap:8px; padding:0 10px;} .brand{font-size:16px; letter-spacing:.2em;} .save{display:none;} }
+
+/* ---------- guides, setup wizard, edit cues ---------- */
+.how{padding:16px 20px; margin:0 0 22px; border-color:var(--hair-strong);}
+.how-head{display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:8px;}
+.how-head .label{font-size:14px;}
+.how ol{padding-left:20px; display:flex; flex-direction:column; gap:6px; color:var(--champagne); font-size:14px;}
+.how li::marker{color:var(--gold); font-family:var(--display);}
+.how-again{display:inline-block; margin:0 0 16px;}
+.welcome-mini, #welcome{max-width:740px; width:100%; margin:0 auto; padding:18px 40px 0;}
+#welcome:empty{display:none;}
+#welcome .how{margin:0;}
+.welcome-mini{padding:0;}
+.welcome{box-shadow:0 0 0 1px var(--hair-strong), 0 24px 60px -30px rgba(215,181,140,.4);}
+.edit-cue{display:block; font-size:12px; color:var(--muted); opacity:.75; margin-top:2px;}
+.help{margin:-2px 0 8px;}
+.told{margin-top:14px; max-width:520px;}
+.told-row{display:flex; gap:8px; flex-wrap:wrap;}
+.genre-edit{margin-top:8px; max-width:760px;}
+.genre-edit summary{cursor:pointer; list-style:none; justify-content:flex-start;}
+.genre-edit summary::-webkit-details-marker{display:none;}
+
+.setup{max-width:860px; margin:0 auto; padding:30px 24px 80px;}
+.stepper{list-style:none; display:flex; gap:6px; margin-bottom:22px; flex-wrap:wrap;}
+.stepper li{display:flex; align-items:center; gap:8px; font-family:var(--display); text-transform:uppercase; letter-spacing:.12em; font-size:12px; color:var(--muted); padding:6px 10px; border-bottom:1px solid var(--hair);}
+.stepper li span{display:inline-grid; place-items:center; width:20px; height:20px; border:1px solid var(--hair-strong); font-size:11px;}
+.stepper li.on{color:var(--gold); border-bottom-color:var(--gold);}
+.stepper li.on span{background:var(--gold); color:#0b0b0c; border-color:var(--gold);}
+.stepper li.done{color:var(--champagne);}
+.setup-card{padding:30px 34px;}
+.setup-card h1{margin-bottom:6px;}
+.field.big{font-size:18px; padding:14px;}
+.setup-nav{display:flex; gap:10px; align-items:center; margin-top:26px; padding-top:18px; border-top:1px solid var(--hair);}
+.w-err{min-height:1.2em; margin-top:10px;}
+.choices{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px;}
+.choice{display:flex; flex-direction:column; gap:6px; text-align:left; padding:16px; color:var(--champagne); transition:border-color .2s, box-shadow .2s;}
+.choice:hover{border-color:var(--hair-strong);}
+.choice.on{border-color:var(--gold); box-shadow:0 0 0 1px var(--gold), 0 18px 40px -24px rgba(215,181,140,.6);}
+.choice.on .label{color:var(--gold);}
+.choice q{font-family:var(--serif); font-style:italic; font-size:13px; color:var(--muted);}
+.wide-seg button{padding:10px 8px; font-size:13px;}
+.chips-pick{display:flex; flex-wrap:wrap; gap:8px;}
+.pick{border:1px solid var(--hair); padding:7px 12px; font-size:14px; color:var(--champagne);}
+.pick:hover{border-color:var(--hair-strong);}
+.pick.on{border-color:var(--gold); background:rgba(215,181,140,.14); color:var(--gold);}
+.pick.on::before{content:"✓ ";}
+.heat{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px;}
+.add-row{display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;}
+.add-row .field{flex:1 1 220px;}
+.people{display:flex; flex-direction:column; gap:8px;}
+.person{display:flex; align-items:center; gap:12px; padding:10px 14px; flex-wrap:wrap;}
+.person .label{font-size:16px; min-width:140px;}
+.person .roles{display:flex; gap:4px; flex-wrap:wrap;}
+.person .chip-btn{margin:0;}
+.chip-btn.on{border-color:var(--gold); color:var(--gold); background:rgba(215,181,140,.12);}
+.person .x{margin-left:auto; color:var(--rose);}
+.summary{display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; margin:10px 0 18px;}
+.sum{padding:16px;}
+.sum p{margin-top:6px;}
+.edit-where{font-size:13px; color:var(--muted);}
+.edit-where b{color:var(--gold); font-weight:600;}
+@media (max-width:640px){ .heat{grid-template-columns:1fr 1fr;} .setup-card{padding:22px 18px;} .stepper li{font-size:10px; padding:4px 6px;} }
+.cx-main > h1{margin-bottom:18px;} .plan .how{margin-top:6px;}

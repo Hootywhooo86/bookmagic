@@ -2,6 +2,7 @@
 import { state, $, esc, touch, go, toast, fmt } from './app.js';
 import { CODEX_TYPES, newCodexEntry, allScenes, htmlToText, countWords } from './store.js';
 import { countMentions } from './codex.js';
+import { howBox } from './help.js';
 
 export function renderCodex(main, p, entryId) {
   const q = (state.ui.codexFilter || '').toLowerCase();
@@ -79,7 +80,13 @@ function overview(p) {
   return `
     <div class="eyebrow label"><span class="diamond"></span>Codex</div>
     <h1 class="display">The world of ${esc(p.title)}</h1>
-    <p class="lede">Every name here is spotted in your manuscript and marked in the editor. When the AI writes a scene, it gets the notes for whoever is in it. Give each point-of-view character a voice sample, and the voice check keeps them sounding like themselves.</p>
+    ${howBox('codex', 'What is the Codex?', [
+      'The Codex is your story bible: one page for each <b>character</b>, <b>place</b>, <b>object</b>, piece of <b>lore</b> (history, magic, rules of your world) or <b>faction</b> (a group, family or gang).',
+      '<b>To add one</b>, press a <b>+</b> button on the left, like <b>+ Character</b>. Type a name and a few notes. It saves as you type.',
+      '<b>Bookmagic spots their names in your writing</b> and underlines them. Click an underlined name in the editor to see its notes.',
+      '<b>The AI reads these notes</b> whenever that character or place is in a scene, so it gets details right.',
+      'For characters who tell the story, add a <b>voice sample</b>: a few lines that sound like them. The Voice check uses it.',
+    ], { always: true })}
     <div class="cx-stats">
       ${CODEX_TYPES.map(t => `<div class="velvet stat"><span class="display gold-text">${p.codex.filter(e => e.type === t.id).length}</span><span class="label small">${t.plural}</span></div>`).join('')}
     </div>
@@ -100,7 +107,8 @@ function entryEditor(p, e) {
         <select class="field xs" data-f="type">${CODEX_TYPES.map(t => `<option value="${t.id}" ${t.id === e.type ? 'selected' : ''}>${t.label}</option>`).join('')}</select>
         <button class="btn-ghost label danger" data-del-entry>Delete</button>
       </div>
-      <input class="display title-input" data-f="name" value="${esc(e.name)}" aria-label="Name">
+      <input class="display title-input" data-f="name" value="${esc(e.name)}" aria-label="Name" title="Click to rename">
+      <span class="edit-cue">✎ Everything on this page can be edited. Changes save as you type.</span>
       <label class="lbl">Other names <span class="muted">(comma separated: nicknames, surnames, titles)</span></label>
       <input class="field" data-f="aliases" value="${esc(e.aliases.join(', '))}" placeholder="e.g. Mara, the pilot">
       <label class="check small"><input type="checkbox" data-f="track" ${e.track !== false ? 'checked' : ''}> Spot this name in my manuscript</label>

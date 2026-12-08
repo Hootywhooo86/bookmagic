@@ -2,6 +2,7 @@
 // and the Codex entries that matter here. Kept in one place so it is easy to tune.
 import { allScenes, findScene, htmlToText } from './store.js';
 import { mentionsIn } from './codex.js';
+import { narrationText, genreText } from './setup.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
 
@@ -30,6 +31,8 @@ export function sceneContext(p, sceneId, { upToText } = {}) {
 
   const parts = [
     `Book: "${p.title}"${p.author ? ` by ${p.author}` : ''}.`,
+    genreText(p),
+    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '',
     `Where we are: ${loc.act.title} / ${loc.chapter.title} / ${scene.title}.`,
     pov ? `Point of view: ${pov.name}. Stay inside ${pov.name}'s head and voice.` : '',
     pov && pov.voiceSample ? `How ${pov.name} sounds (voice sample):\n"""\n${pov.voiceSample}\n"""` : '',
@@ -90,6 +93,8 @@ export function summaryPrompt(p, sceneId) {
 
 export function chatSystem(p, { includeCodex, includeOutline, sceneId }) {
   const parts = [`You are a creative partner for a novelist working on "${p.title}". Be specific and honest. Brainstorm, question, and help them think. Keep answers focused.`];
+  if (genreText(p)) parts.push(genreText(p));
+  if (narrationText(p)) parts.push(`How the book is told: ${narrationText(p)}`);
   if (includeOutline) {
     const outline = p.acts.map(a => `${a.title}\n` + a.chapters.map(c => `  ${c.title}\n` + c.scenes.map(s =>
       `    - ${s.title}${s.pov ? ` (POV ${p.codex.find(e => e.id === s.pov)?.name || '?'})` : ''}: ${s.summary || 'no summary'}`).join('\n')).join('\n')).join('\n');

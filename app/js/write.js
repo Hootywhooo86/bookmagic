@@ -6,6 +6,8 @@ import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
 import { continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES } from './prompts.js';
 import { quickCheck, deepCheckPrompt } from './voice.js';
 import { providerById } from './providers.js';
+import { howBox, handleHowClick } from './help.js';
+import { persistSettings } from './app.js';
 
 let W = null; // the current write session
 
@@ -28,6 +30,7 @@ export function renderWrite(main, p, sceneId) {
     <div class="write">
       <aside class="tree" id="tree"></aside>
       <section class="editor-col">
+        <div id="welcome"></div>
         <div class="editor-head" id="editor-head"></div>
         <div class="toolbar" id="toolbar">
           <button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
@@ -53,10 +56,38 @@ export function renderWrite(main, p, sceneId) {
     </div>`;
   renderTree();
   openScene(sceneId);
+  renderWelcome();
   bindWrite(main);
 }
 
 const cur = () => findScene(W.p, W.sceneId);
+
+// ---------- first-visit guide ----------
+function renderWelcome() {
+  const box = $('#welcome');
+  if (!box) return;
+  const p = W.p;
+  if (p.welcome) {
+    box.innerHTML = `
+    <div class="how velvet welcome">
+      <div class="how-head"><span class="label gold">Your book is ready. Here's where everything lives</span><button class="btn-ghost label" data-welcome-done>Got it</button></div>
+      <ol>
+        <li><b>Write here</b> in the middle. It saves by itself as you type.</li>
+        <li><b>Left side:</b> your chapters and scenes. Press <b>+</b> to add one. Double-click a chapter name to rename it.</li>
+        <li><b>Right side, Scene tab:</b> whose point of view this scene is in, and a short summary of what happens.</li>
+        <li><b>Codex</b> (top): edit your characters and places, or add new ones. Their names get underlined in your writing.</li>
+        <li><b>Plan</b> (top): your whole book at a glance, plus how it's told and your word goals.</li>
+        <li><b>Voice</b> (top): checks each scene still sounds like its POV character.</li>
+      </ol>
+    </div>`;
+  } else {
+    box.innerHTML = `<div class="welcome-mini">${howBox('write', 'How writing works', [
+      'Type your story in the middle. It saves by itself.',
+      'Your chapters and scenes are on the left. Click one to open it, press <b>+</b> to add, double-click a name to rename it.',
+      'The right side has four tabs: <b>Scene</b> (point of view, status, summary), <b>Codex</b> (who and what is in this scene), <b>AI</b> (help writing) and <b>Voice</b> (does it sound like the POV character?).',
+    ])}</div>`;
+  }
+}
 
 // ---------- manuscript tree ----------
 function renderTree() {
@@ -102,7 +133,8 @@ function openScene(id) {
   const { act, chapter, scene } = cur();
   $('#editor-head').innerHTML = `
     <div class="crumbs label">${esc(act.title)} <span class="diamond"></span> ${esc(chapter.title)}</div>
-    <input class="scene-title display" id="scene-title" value="${esc(scene.title)}" aria-label="Scene title">`;
+    <input class="scene-title display" id="scene-title" value="${esc(scene.title)}" aria-label="Scene title" title="Click to rename this scene">
+    <span class="edit-cue">✎ Click the title to rename this scene</span>`;
   const ed = $('#editor');
   ed.innerHTML = scene.html || '';
   W.lastWords = scene.words || 0;
@@ -201,12 +233,15 @@ function scenePanel() {
   return `
     <div class="pblock">
       <label class="lbl">Point of view</label>
+      <p class="muted small help">Whose eyes is this scene seen through? Bookmagic checks the scene sounds like them.</p>
       <select class="field" data-scene-field="pov">${povOptions(scene.pov)}</select>
       ${W.p.codex.some(e => e.type === 'character') ? '' : `<p class="muted small">Add characters in the <a href="#/b/${W.p.id}/codex">Codex</a> to set a POV.</p>`}
       <label class="lbl">Status</label>
+      <p class="muted small help">How finished is it? Just for you to keep track.</p>
       <div class="seg">${SCENE_STATUSES.map(s => `<button class="${scene.status === s ? 'on' : ''}" data-status="${s}">${s}</button>`).join('')}</div>
       <label class="lbl">Summary and beats <button class="link-btn" data-ai="summary" title="Write the summary from the scene text">✦ Summarise</button></label>
-      <textarea class="field" rows="6" data-scene-field="summary" placeholder="What happens in this scene? The AI uses these beats when it drafts.">${esc(scene.summary)}</textarea>
+      <p class="muted small help">A few lines on what happens. It shows on your Plan, and the AI follows it when it helps you write.</p>
+      <textarea class="field" rows="6" data-scene-field="summary" placeholder="e.g. Mara meets the clerk at the dock and decides she doesn't like him.">${esc(scene.summary)}</textarea>
     </div>
     <div class="pblock row-actions">
       <button class="btn btn-outline sm" data-scene-move="-1" ${idx === 0 ? 'disabled' : ''}>Move up</button>
@@ -437,6 +472,8 @@ function bindWrite(main) {
       else if (cmd === 'ai-rewrite') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'rewrite', mode: 'rephrase' } }); }
       return;
     }
+    if (t.closest('[data-welcome-done]')) { p.welcome = false; touch(p); renderWelcome(); return; }
+    if (await handleHowClick(e, renderWelcome)) return;
     const ptab = t.closest('[data-ptab]');
     if (ptab) { state.ui.rightTab = ptab.dataset.ptab; renderPanel(); return; }
     const ai = t.closest('[data-ai]');

@@ -3,6 +3,8 @@ import { state, $, esc, touch, go, toast, fmt } from './app.js';
 import { newScene, newChapter, newAct, findScene, htmlToText, SCENE_STATUSES, projectWords } from './store.js';
 import { completeText, pickModel } from './ai.js';
 import { summaryPrompt } from './prompts.js';
+import { NARRATION, genrePicker, genreClick } from './setup.js';
+import { howBox, handleHowClick } from './help.js';
 
 export function renderPlan(main, p) {
   const povFilter = state.ui.povFilter || '';
@@ -14,8 +16,21 @@ export function renderPlan(main, p) {
     <div class="plan-head">
       <div>
         <div class="eyebrow label"><span class="diamond"></span>Plan</div>
-        <input class="display title-input" data-book="title" value="${esc(p.title)}" aria-label="Book title">
+        <input class="display title-input" data-book="title" value="${esc(p.title)}" aria-label="Book title" title="Click to rename your book">
+        <span class="edit-cue">✎ Click the title or your name to change them</span>
         <input class="field author-input" data-book="author" value="${esc(p.author)}" placeholder="Author name">
+        <div class="told">
+          <label class="lbl">How it's told</label>
+          <div class="told-row">
+            <select class="field sm" data-told="style"><option value="">Not chosen</option>${NARRATION.map(n => `<option value="${n.id}" ${p.narration?.style === n.id ? 'selected' : ''}>${esc(n.title)}</option>`).join('')}</select>
+            <select class="field sm" data-told="tense"><option value="past" ${p.narration?.tense !== 'present' ? 'selected' : ''}>Past tense</option><option value="present" ${p.narration?.tense === 'present' ? 'selected' : ''}>Present tense</option></select>
+          </div>
+          <p class="muted small">The AI writes in this point of view and tense.</p>
+        </div>
+        <details class="genre-edit" ${state.ui.genreOpen ? 'open' : ''}>
+          <summary class="lbl">Genre: <span class="gold">${esc([...(p.genre?.genres || []), ...(p.genre?.flavours || [])].join(', ') || 'not chosen yet')}</span> <span class="link-btn">change</span></summary>
+          ${genrePicker(p.genre ||= { genres: [], flavours: [], heat: '', audience: '' })}
+        </details>
       </div>
       <div class="velvet goals-card">
         <div class="label small">Goals</div>
@@ -25,6 +40,12 @@ export function renderPlan(main, p) {
         <span class="goal-track wide"><span style="width:${pct}%"></span></span>
       </div>
     </div>
+    ${howBox('plan', 'What is the Plan?', [
+      'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
+      'Type in a card to write a short summary of what happens. It saves as you type.',
+      'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
+      'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
+    ])}
     <div class="plan-tools">
       <label class="small">Show POV
         <select class="field sm" data-plan="pov"><option value="">Everyone</option>${chars.map(c => `<option value="${c.id}" ${c.id === povFilter ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
@@ -71,11 +92,15 @@ export function renderPlan(main, p) {
   };
   main.onchange = e => {
     const t = e.target;
+    if (t.dataset.told) { p.narration = { ...(p.narration || { tense: 'past' }), [t.dataset.told]: t.value }; touch(p); return; }
     if (t.dataset.statusFor) { findScene(p, t.dataset.statusFor).scene.status = t.value; touch(p); renderPlan(main, p); }
     if (t.dataset.plan === 'pov') { state.ui.povFilter = t.value; renderPlan(main, p); }
     if (t.dataset.goal) renderPlan(main, p);
   };
   main.onclick = async e => {
+    if (await handleHowClick(e, () => renderPlan(main, p))) return;
+    const gt = e.target.closest('[data-genre],[data-flavour],[data-heat],[data-audience]');
+    if (gt && genreClick(gt, p.genre)) { touch(p); state.ui.genreOpen = true; renderPlan(main, p); return; }
     const b = e.target.closest('[data-plan]');
     if (!b) return;
     const op = b.dataset.plan;

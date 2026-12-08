@@ -7,6 +7,7 @@ import { renderPlan } from './plan.js';
 import { renderCodex } from './codexview.js';
 import { renderVoice } from './voiceview.js';
 import { renderChat } from './chat.js';
+import { renderSetup } from './setup.js';
 import { exportBook } from './export.js';
 import { suggestedModel } from './providers.js';
 
@@ -21,6 +22,7 @@ const TABS = [
 function parseRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'settings') return { name: 'settings', params: {} };
+  if (parts[0] === 'new') return { name: 'new', params: {} };
   if (parts[0] === 'b' && parts[1]) return { name: parts[2] || 'write', params: { book: parts[1], item: parts[3] } };
   return { name: 'library', params: {} };
 }
@@ -68,7 +70,7 @@ function renderLibrary(main) {
       <div class="lib-head">
         <span class="script">once upon a draft,</span>
         <h1 class="display gold-text">Your library</h1>
-        <p class="muted">Every book lives in this browser. Back them up from the Export menu.</p>
+        <p class="muted">Start a new book and Bookmagic walks you through it, one small step at a time. New here? Open the sample book to look around first.</p>
       </div>
       <div class="lib-actions velvet">
         <input id="new-title" class="field" placeholder="Title of your new book" maxlength="120">
@@ -108,6 +110,7 @@ async function route() {
   else document.title = 'Bookmagic';
   if (r.name === 'library') renderLibrary(main);
   else if (r.name === 'settings') renderSettings(main);
+  else if (r.name === 'new') renderSetup(main, state.ui.newTitle || '');
   else if (r.name === 'write') renderWrite(main, p, r.params.item);
   else if (r.name === 'plan') renderPlan(main, p);
   else if (r.name === 'codex') renderCodex(main, p, r.params.item);
@@ -124,10 +127,8 @@ document.addEventListener('click', async e => {
   if (!el) return;
   const act = el.dataset.act;
   if (act === 'new-book') {
-    const title = $('#new-title').value.trim() || 'Untitled book';
-    const p = newProject(title);
-    await addProject(p);
-    go(`#/b/${p.id}/write`);
+    state.ui.newTitle = $('#new-title').value.trim();
+    go('#/new');
   } else if (act === 'sample-book') {
     const p = sampleProject();
     await addProject(p);

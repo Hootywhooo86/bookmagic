@@ -3,6 +3,7 @@
 import { $, esc, touch, go } from './app.js';
 import { allScenes, htmlToText, countWords, uid } from './store.js';
 import { quickCheck } from './voice.js';
+import { howBox, handleHowClick } from './help.js';
 
 export function renderVoice(main, p) {
   const chars = p.codex.filter(e => e.type === 'character');
@@ -19,7 +20,13 @@ export function renderVoice(main, p) {
   <div class="voicepage wrap-wide">
     <div class="eyebrow label"><span class="diamond"></span>Voice</div>
     <h1 class="display">Every voice stays its own</h1>
-    <p class="lede">Each scene is checked against its point-of-view character's voice sample and your pinned corrections. This quick check runs on your device. Open a scene and use the Voice tab for an AI line edit.</p>
+    ${howBox('voice', 'How the voice check works', [
+      'Give each POV character a <b>voice sample</b> in the Codex: a few lines that sound exactly like them.',
+      'Set each scene\'s <b>point of view</b> (Write, then the Scene tab on the right).',
+      'This page then scores every scene: <b>does it still sound like that character?</b> A low score means the voice is drifting.',
+      'Add <b>corrections</b> at the bottom, like <i>Mara never says "actually"</i>. Every check flags them from then on.',
+      'For line-by-line notes and fixes, open a scene and use the <b>Voice</b> tab on the right.',
+    ])}
 
     <div class="voice-top">
       <div class="velvet card corners glow book-score">
@@ -69,7 +76,8 @@ export function renderVoice(main, p) {
     p.corrections.push({ id: uid(), text, characterId: $('#corr-who').value });
     touch(p); renderVoice(main, p);
   };
-  main.onclick = e => {
+  main.onclick = async e => {
+    if (await handleHowClick(e, () => renderVoice(main, p))) return;
     const b = e.target.closest('[data-v]');
     if (!b) return;
     e.preventDefault();

@@ -31,7 +31,7 @@ export function renderChat(main, p, chatId) {
         ${chat && chat.messages.length ? chat.messages.map(m => `<div class="msg ${m.role}">${paras(m.content)}</div>`).join('') : `
           <div class="chat-empty">
             <span class="script">talk it through,</span>
-            <p class="muted">Ask about plot holes, motives, names, what happens next. Try:</p>
+            <p class="muted">Talk your book through, like with a writing friend. Ask about plot holes, motives, names, what happens next. Tick what the AI can see at the top. Try:</p>
             ${['What does each POV character want in Act I, and what stops them?', 'Give me five ways the next scene could go wrong for the hero.', 'Which threads in my outline have I left hanging?'].map(s => `<button class="chip-btn" data-c="suggest">${esc(s)}</button>`).join('')}
           </div>`}
       </div>

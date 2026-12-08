@@ -19,6 +19,8 @@ export function sampleProject() {
     description: 'Mara\'s father\'s brass storm lantern. Local legend says it only burns for honest pilots.', voiceSample: '', voiceNotes: '' };
   const ledger = { id: uid(), type: 'lore', name: 'The Sea Ledger', aliases: ['ledger'], track: true,
     description: 'Harbour superstition: the sea keeps accounts and collects every debt at low tide.', voiceSample: '', voiceNotes: '' };
+  book.narration = { style: 'first-multi', tense: 'past' };
+  book.genre = { genres: ['Romance', 'Mystery'], flavours: ['Enemies to lovers', 'Small-town romance', 'Slow burn'], heat: 'warm', audience: 'Adult' };
   book.codex = [mara, elias, harbour, lantern, ledger];
   book.corrections = [
     { id: uid(), text: 'Mara never says "actually".', characterId: mara.id },
