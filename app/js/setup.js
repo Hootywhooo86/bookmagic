@@ -181,8 +181,8 @@ function body() {
     <p class="lede">Tell it however it comes out: who she is, who the guys are, what goes wrong, how it ends. Bookmagic's AI turns this into your Plan, with the big moments laid out and a thread for every relationship. Optional: press Next to skip.</p>
     <label class="lbl">The story</label>
     <textarea class="field" id="w-premise" rows="7" placeholder="e.g. Rosa moves back to her hometown to run her late gran's bar and ends up tangled with five men who all want her, and all hate each other...">${esc(W.premise)}</textarea>
-    <label class="lbl">Big moments you already know <span class="muted">(optional, one per line)</span></label>
-    <textarea class="field" id="w-moments" rows="4" placeholder="e.g. She sleeps with Jax at the Halloween party.&#10;Rook finds out and they fight.">${esc(W.moments)}</textarea>`;
+    <label class="lbl">Everything else in your head <span class="muted">(optional: order of events, secrets, who finds out what and when)</span></label>
+    <textarea class="field" id="w-moments" rows="5" placeholder="Brain dump, any order. e.g.&#10;Knox and Tate grew up together and it's taboo.&#10;Tate is Ryan's ex. Knox finds out later.&#10;Caleb learns Knox slept with Tate before the cabin trip.">${esc(W.moments)}</textarea>`;
 
   const n = narrationById(W.style);
   return `

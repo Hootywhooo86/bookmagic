@@ -9,6 +9,7 @@ import { narrationText, genreText } from './setup.js';
 import { styleBlock } from './style.js';
 import { relationsBlock } from './relations.js';
 import { earlierBooks } from './series.js';
+import { timelineBlock } from './timeline.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
 
@@ -75,6 +76,7 @@ export function sceneContext(p, sceneId, { upToText } = {}) {
     codexBlock(mentioned),
     threadsBlock(p, scene),
     relationsBlock(p, loc.chapter.id),
+    timelineBlock(p, loc.chapter.id),
     correctionsBlock(p, scene.pov),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
     scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',

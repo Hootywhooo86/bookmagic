@@ -8,6 +8,7 @@ import { state, $, esc, touch, toast } from './app.js';
 import { allScenes, newAct, newChapter, newScene, newCodexEntry, uid, htmlToText } from './store.js';
 import { completeText, parseJsonLoose, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
+import { extractTimeline, timelineForPlanning, rankedTimeline, syncKnows } from './timeline.js';
 import { setupsForPlanning, lovers, stageAt, chaptersOf } from './relations.js';
 
 const COLORS = ['#d7b58c', '#e3a99b', '#a9c3a0', '#9fb4d6', '#c9a3d4', '#e0c872', '#8fd0c4', '#d99a6c', '#b8b0a6', '#f0a0b8', '#a8c8e8', '#c8d890'];
@@ -45,7 +46,7 @@ const PLAN_ROLE = 'You are a story architect for romance and fiction authors. Yo
 function buildPrompt(p) {
   return {
     system: bookSystem(p, PLAN_ROLE),
-    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\nCAST:\n${castList(p) || '(none yet: invent the cast the premise needs)'}\n\nPlan the book's MAJOR MOMENTS only: the turning points, firsts, betrayals, reveals and climaxes. Leave room between them; another step fills the gaps later.\n\n1. Threads: one thread for each relationship arc (if there are several love interests, each gets their own thread, e.g. "Rosa & Jax"), plus threads for group dynamics (jealousy, rivalry, alliances between the love interests) and the main outside plot. Give each a one-line arc from start to end.\n2. Structure: 3 acts, 8 to 14 chapters in all, 1 or 2 scenes per chapter. Every scene: a short title, a 2 to 3 sentence summary of what happens and what changes, the POV character's name, and the names of the threads it moves. Include every moment the author listed, in a sensible place. Use the cast's names; add a new character only if the premise needs one.\n\nReturn JSON exactly like: {"threads":[{"name":"...","who":["name","name"],"kind":"romance|group|plot","arc":"..."}],"acts":[{"title":"Act I: ...","chapters":[{"title":"Chapter 1: ...","scenes":[{"title":"...","summary":"...","pov":"name","threads":["thread name"]}]}]}]}` }],
+    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\nCAST:\n${castList(p) || '(none yet: invent the cast the premise needs)'}\n\n${timelineForPlanning(p) ? timelineForPlanning(p) + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}Plan the book's MAJOR MOMENTS only: the turning points, firsts, betrayals, reveals and climaxes. Leave room between them; another step fills the gaps later.\n\n1. Threads: one thread for each relationship arc (if there are several love interests, each gets their own thread, e.g. "Rosa & Jax"), plus threads for group dynamics (jealousy, rivalry, alliances between the love interests) and the main outside plot. Give each a one-line arc from start to end.\n2. Structure: 3 acts, 8 to 14 chapters in all, 1 or 2 scenes per chapter. Every scene: a short title, a 2 to 3 sentence summary of what happens and what changes, the POV character's name, the names of the threads it moves${timelineForPlanning(p) ? ', and the numbers of the timeline items it covers' : ''}. Include every moment the author listed, in a sensible place. Use the cast's names; add a new character only if the premise needs one.\n\nReturn JSON exactly like: {"threads":[{"name":"...","who":["name","name"],"kind":"romance|group|plot","arc":"..."}],"acts":[{"title":"Act I: ...","chapters":[{"title":"Chapter 1: ...","scenes":[{"title":"...","summary":"...","pov":"name","threads":["thread name"],"covers":[1,2]}]}]}]}` }],
   };
 }
 
@@ -55,7 +56,7 @@ function gapPrompt(p, direction) {
   const threads = p.threads.map(t => `- ${t.name} [${t.kind}]: ${t.arc || ''}`).join('\n');
   return {
     system: bookSystem(p, PLAN_ROLE),
-    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT:\n"""\n${p.premise || '(not written yet)'}\n"""\n\nCAST:\n${castList(p)}\n\nTHREADS:\n${threads || '(none)'}\n\n${setupsForPlanning(p) ? setupsForPlanning(p) + '\n\n' : ''}${lovers(p).length ? 'WHERE EACH RELATIONSHIP ENDS UP: ' + lovers(p).map(e => `${e.name}: ${stageAt(p, e.id, chaptersOf(p).at(-1)?.id) || 'not set'}`).join('; ') + '\n\n' : ''}THE PLAN SO FAR, IN ORDER:\n${outline}\n\n${direction ? `THE AUTHOR WANTS THIS TO HAPPEN (work it in and follow its consequences):\n${direction}\n\n` : ''}Find the gaps: setups marked NO PAYOFF YET first, then places where the story jumps, where a big moment has no fallout yet (e.g. a one-night stand that should make someone jealous a few days later), where a thread disappears for too long, or where a relationship moves too fast. Propose 4 to 10 new scenes to fill them. Keep every thread alive and let them collide: what one love interest does should ripple to the others.\n\nEach proposal says which scene it goes after (a tag like "S3"), a short title, a 2 to 3 sentence summary, the POV character's name, the thread names it moves, and one line on why it is needed.\n\nReturn JSON exactly like: {"proposals":[{"after":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}]}` }],
+    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT:\n"""\n${p.premise || '(not written yet)'}\n"""\n\nCAST:\n${castList(p)}\n\nTHREADS:\n${threads || '(none)'}\n\n${timelineForPlanning(p) ? timelineForPlanning(p) + '\n\n' : ''}${setupsForPlanning(p) ? setupsForPlanning(p) + '\n\n' : ''}${lovers(p).length ? 'WHERE EACH RELATIONSHIP ENDS UP: ' + lovers(p).map(e => `${e.name}: ${stageAt(p, e.id, chaptersOf(p).at(-1)?.id) || 'not set'}`).join('; ') + '\n\n' : ''}THE PLAN SO FAR, IN ORDER:\n${outline}\n\n${direction ? `THE AUTHOR WANTS THIS TO HAPPEN (work it in and follow its consequences):\n${direction}\n\n` : ''}Find the gaps: setups marked NO PAYOFF YET first, then places where the story jumps, where a big moment has no fallout yet (e.g. a one-night stand that should make someone jealous a few days later), where a thread disappears for too long, or where a relationship moves too fast. Propose 4 to 10 new scenes to fill them. Keep every thread alive and let them collide: what one love interest does should ripple to the others.\n\nEach proposal says which scene it goes after (a tag like "S3"), a short title, a 2 to 3 sentence summary, the POV character's name, the thread names it moves, and one line on why it is needed.\n\nReturn JSON exactly like: {"proposals":[{"after":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}]}` }],
   };
 }
 
@@ -65,6 +66,10 @@ export async function buildPlan(p, rerender) {
   if (!p.premise.trim()) { toast('Write a few lines about what your book is about first.'); return; }
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
   const s = S(); s.busy = 'build'; rerender();
+  ensureStory(p);
+  // Read the brain dump into a timeline first, so the plan follows the author's order.
+  if (!(p.timeline || []).length) { s.busy = 'timeline'; rerender(); await extractTimeline(p, null, { quiet: true }); s.busy = 'build'; rerender(); }
+  const tl = rankedTimeline(p);
   try {
     const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 8000, ...buildPrompt(p) });
     const j = parseJsonLoose(out);
@@ -96,12 +101,16 @@ export async function buildPlan(p, rerender) {
           scene.pov = findChar(p, sc.pov, true)?.id || '';
           scene.threads = threadIds(p, sc.threads);
           scene.major = true;
+          (sc.covers || []).forEach(n => { const ev = tl[Number(n) - 1]; if (ev && !ev.backstory) ev._ch = ch; });
           ch.scenes.push(scene); made++;
         }
         if (ch.scenes.length) act.chapters.push(ch);
       }
       if (act.chapters.length) p.acts.push(act);
     }
+    // Timeline items land in the chapter of the scene that covers them.
+    tl.forEach(ev => { if (ev._ch) { ev.chapterId = ev._ch.id; delete ev._ch; } });
+    syncKnows(p);
     p.planBuilt = true;
     touch(p);
     toast(`Your plan is ready: ${made} major moments and ${p.threads.length} threads. Next, press Fill the gaps.`);
@@ -163,12 +172,12 @@ export function storyMap(p) {
           <textarea class="field" rows="6" data-book="premise" placeholder="Write it however it comes out. Who she is, who the guys are, what goes wrong, how it ends.">${esc(p.premise)}</textarea>
         </div>
         <div>
-          <label class="lbl">Big moments you already know <span class="muted">(optional)</span></label>
-          <textarea class="field" rows="6" data-book="keyMoments" placeholder="One per line, e.g.&#10;She sleeps with Jax at the Halloween party.&#10;Rook finds out and they fight.&#10;All five end up at the cabin.">${esc(p.keyMoments)}</textarea>
+          <label class="lbl">Everything else in your head <span class="muted">(order, secrets, who finds out what)</span></label>
+          <textarea class="field" rows="6" data-book="keyMoments" placeholder="Brain dump, any order. e.g.&#10;Knox and Tate grew up together (taboo).&#10;Tate is Ryan's ex, Knox doesn't know.&#10;Caleb finds out Knox slept with Tate before the cabin trip.">${esc(p.keyMoments)}</textarea>
         </div>
       </div>
       <div class="row-actions">
-        <button class="btn btn-gold sm" data-story="build" ${s.busy ? 'disabled' : ''}>${s.busy === 'build' ? 'Planning your book…' : built ? '✦ Build the plan again' : '✦ Build my plan'}</button>
+        <button class="btn btn-gold sm" data-story="build" ${s.busy ? 'disabled' : ''}>${s.busy === 'timeline' ? 'Reading your brain dump…' : s.busy === 'build' ? 'Planning your book…' : built ? '✦ Build the plan again' : '✦ Build my plan'}</button>
         <span class="muted small">${built ? 'Rebuilding keeps every scene you have written or summarised and adds new major moments.' : 'The AI lays out the major moments in acts and chapters, and makes a thread for every relationship.'}</span>
       </div>
     </section>
