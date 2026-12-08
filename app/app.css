@@ -407,3 +407,22 @@ body[data-view="library"] .ai-pill, body[data-view="settings"] .ai-pill{margin-l
 .edit-where b{color:var(--gold); font-weight:600;}
 @media (max-width:640px){ .heat{grid-template-columns:1fr 1fr;} .setup-card{padding:22px 18px;} .stepper li{font-size:10px; padding:4px 6px;} }
 .cx-main > h1{margin-bottom:18px;} .plan .how{margin-top:6px;}
+
+/* develop with AI (Codex) */
+.cx-split{display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,420px); gap:28px; align-items:start;}
+.cx-split .cx-editor{max-width:none;}
+.dev{position:sticky; top:16px; padding:16px; display:flex; flex-direction:column; gap:8px; max-height:calc(100vh - var(--top) - 40px);}
+.dev-head{display:flex; justify-content:space-between; align-items:center;}
+.dev-head .label{font-size:15px;}
+.dev-msgs{flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px; min-height:120px; padding:4px 2px;}
+.dev .msg{max-width:100%; padding:10px 12px; font-size:14px;}
+.dev .msg.user{align-self:flex-end; max-width:90%;}
+.save-row{display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:8px; padding-top:8px; border-top:1px solid var(--hair);}
+.save-row .link-btn{padding:0;}
+.dev-empty .chip-btn{display:block; width:100%; margin:0 0 6px;}
+.dev-quick{display:flex; flex-wrap:wrap;}
+.dev-quick .chip-btn{font-size:12px; padding:3px 8px;}
+.dev-composer{display:flex; gap:8px; align-items:stretch;}
+.dev-composer .btn{min-height:auto;}
+.field.flash{border-color:var(--gold); box-shadow:0 0 0 1px var(--gold); transition:box-shadow .3s;}
+@media (max-width:1180px){ .cx-split{grid-template-columns:1fr;} .dev{position:static; max-height:none;} .dev-msgs{max-height:60vh;} }

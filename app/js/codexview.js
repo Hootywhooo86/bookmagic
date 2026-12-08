@@ -3,6 +3,7 @@ import { state, $, esc, touch, go, toast, fmt } from './app.js';
 import { CODEX_TYPES, newCodexEntry, allScenes, htmlToText, countWords } from './store.js';
 import { countMentions } from './codex.js';
 import { howBox } from './help.js';
+import { mountDevelop } from './develop.js';
 
 export function renderCodex(main, p, entryId) {
   const q = (state.ui.codexFilter || '').toLowerCase();
@@ -23,11 +24,16 @@ export function renderCodex(main, p, entryId) {
       }).join('')}
       ${p.codex.length ? '' : '<p class="muted small">Your Codex is empty. Add the people, places and things in your story, and Bookmagic will spot them as you write.</p>'}
     </aside>
-    <section class="cx-main">${entry ? entryEditor(p, entry) : overview(p)}</section>
+    <section class="cx-main">${entry ? `<div class="cx-split">${entryEditor(p, entry)}<aside class="dev velvet" id="dev"></aside></div>` : overview(p)}</section>
   </div>`;
+  if (entry) mountDevelop($('#dev'), p, entry, () => {
+    const d = $('[data-f="description"]'); if (d) { d.value = entry.description; d.classList.add('flash'); setTimeout(() => d.classList.remove('flash'), 900); }
+    const v = $('[data-f="voiceSample"]'); if (v) { v.value = entry.voiceSample; const c = $('#vs-count'); if (c) c.textContent = `${countWords(entry.voiceSample)} words`; }
+  });
 
   main.oninput = e => {
     const t = e.target;
+    if (t.closest('#dev')) return;
     if (t.id === 'cx-search') {
       state.ui.codexFilter = t.value;
       const pos = t.selectionStart;
@@ -85,6 +91,7 @@ function overview(p) {
       '<b>To add one</b>, press a <b>+</b> button on the left, like <b>+ Character</b>. Type a name and a few notes. It saves as you type.',
       '<b>Bookmagic spots their names in your writing</b> and underlines them. Click an underlined name in the editor to see its notes.',
       '<b>The AI reads these notes</b> whenever that character or place is in a scene, so it gets details right.',
+      'Only have rough ideas? Open any entry and use <b>Develop with AI</b> on the right to talk it through: the look, the aesthetic, the vibe. Save the answers you like into the notes.',
       'For characters who tell the story, add a <b>voice sample</b>: a few lines that sound like them. The Voice check uses it.',
     ], { always: true })}
     <div class="cx-stats">

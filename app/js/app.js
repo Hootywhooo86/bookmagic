@@ -11,7 +11,10 @@ export const state = {
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const paras = s => esc(s).split(/\n{2,}/).map(x => `<p>${x.replace(/\n/g, '<br>')}</p>`).join('');
+const inline = x => x.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<i>$2</i>').replace(/^#{1,4}\s*/gm, '');
+export const paras = s => esc(s).split(/\n{2,}/).map(x => `<p>${inline(x).replace(/\n/g, '<br>')}</p>`).join('');
+// AI answers saved into plain-text notes lose their markdown stars and hashes.
+export const plain = s => String(s || '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/^#{1,4}\s*/gm, '').trim();
 
 export async function boot() {
   state.projects = await idb.allProjects();
