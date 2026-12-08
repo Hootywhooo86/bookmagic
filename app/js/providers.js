@@ -113,6 +113,18 @@ export const PROVIDERS = [
     ],
   },
   {
+    id: 'meta', name: 'Meta Muse (Muse Spark)', kind: 'openai',
+    adult: 'depends', adultNote: "Meta hasn't said publicly whether explicit fiction is allowed. Try one steamy scene before relying on it.",
+    baseUrl: 'https://api.meta.ai/v1',
+    keyUrl: 'https://dev.meta.ai/',
+    blurb: "Meta's Muse Spark models, with a key from Meta's developer site (dev.meta.ai). Huge memory: it can read a whole book at once.",
+    models: [
+      { id: 'muse-spark-1.3', label: 'Muse Spark 1.3', tags: ['best'], checked: true },
+      { id: 'muse-spark-1.2', label: 'Muse Spark 1.2', tags: ['value'], checked: true },
+      { id: 'muse-spark-1.2-contributor', label: 'Muse Spark 1.2 Contributor (cheaper, Meta may train on your text)', tags: ['value'], checked: true },
+    ],
+  },
+  {
     id: 'ollama', name: 'Ollama (on your computer)', kind: 'openai', noKey: true, editableUrl: true,
     adult: 'yes', adultNote: 'Runs on your computer with your own rules. Pick an uncensored model and nothing is blocked.',
     baseUrl: 'http://localhost:11434/v1',

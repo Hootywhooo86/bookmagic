@@ -3,7 +3,7 @@ import { state, $, $$, esc, paras, touch, recordWords, go, toast, fmt } from './
 import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
-import { continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, fixPrompt } from './prompts.js';
+import { continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt } from './prompts.js';
 import { uid } from './store.js';
 import { quickCheck, deepCheckPrompt } from './voice.js';
 import { providerById } from './providers.js';
@@ -41,6 +41,7 @@ export function renderWrite(main, p, sceneId) {
           <button data-cmd="highlight" class="${state.ui.noHighlight ? '' : 'on'}" title="Underline Codex names in the text">Codex marks</button>
           <button data-cmd="focus" title="Hide the side panels">Focus</button>
           <span class="grow"></span>
+          <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">✦ Find the word</button>
           <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">✦ Continue</button>
           <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">✦ Rewrite</button>
           <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">✦ Do [notes]</button>
@@ -155,10 +156,13 @@ function updateFoot() {
 
 let markTimer, panelTimer;
 function refreshMarks() {
+  if (!W || !$("#editor")) return;
   markBrackets();
   if (state.ui.noHighlight) { clearHighlights(); W.ranges = []; return; }
   W.ranges = highlightEditor($('#editor'), W.p.codex);
 }
+
+const VAGUE_RE = /\b(the thing|a thing|things?|stuff|something|whatever|kinda|sorta|kind of|sort of)\b/gi;
 
 function markBrackets() {
   if (!('highlights' in CSS)) return;
@@ -171,6 +175,15 @@ function markBrackets() {
     }
   }
   if (ranges.length) CSS.highlights.set('bracket-note', new Highlight(...ranges)); else CSS.highlights.delete('bracket-note');
+  const vague = [];
+  const w2 = document.createTreeWalker($('#editor'), NodeFilter.SHOW_TEXT);
+  while ((node = w2.nextNode())) {
+    for (const m of node.nodeValue.matchAll(VAGUE_RE)) {
+      const r = new Range(); r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length); vague.push(r);
+    }
+  }
+  if (vague.length) CSS.highlights.set('vague-word', new Highlight(...vague)); else CSS.highlights.delete('vague-word');
+  W.vague = vague.length;
   const b = $('[data-cmd="ai-brackets"]');
   if (b) b.textContent = ranges.length ? `✦ Do [notes] (${ranges.length})` : '✦ Do [notes]';
 }
@@ -188,6 +201,7 @@ function onEditorInput() {
   updateFoot();
   clearTimeout(markTimer); markTimer = setTimeout(refreshMarks, 250);
   clearTimeout(panelTimer); panelTimer = setTimeout(() => {
+    if (!W) return;
     if (['codex', 'voice'].includes(state.ui.rightTab) && !W.busy) renderPanel();
     const meta = $(`.t-scene[data-scene="${scene.id}"] .t-meta`);
     if (meta) { const pov = W.p.codex.find(e => e.id === scene.pov); meta.textContent = `${pov ? pov.name.split(' ')[0] + ' · ' : ''}${fmt(words)}`; }
@@ -299,6 +313,8 @@ function aiPanel() {
   const { scene } = cur();
   const empty = !htmlToText(scene.html);
   return `
+    ${sayPanel()}
+    ${wordPanel()}
     <div class="pblock">
       ${modelLine('draft')}
       <label class="lbl">Continue the scene</label>
@@ -318,10 +334,11 @@ function aiPanel() {
     </div>
     ${fixPanel()}
     <div class="pblock ai-out ${W.output || W.busy ? '' : 'hidden'}" id="ai-out">
-      <div class="label small gold">${{ rewrite: 'Rewrite', whole: 'Whole scene with your notes done', continue: 'Draft' }[W.outputMode] || 'Draft'} ${W.busy ? '<span class="pulse">writing…</span>' : ''}</div>
+      <div class="label small gold">${{ rewrite: 'Rewrite', whole: 'Whole scene with your notes done', continue: 'Draft', say: 'Your moment, written' }[W.outputMode] || 'Draft'} ${W.busy ? '<span class="pulse">writing…</span>' : ''}</div>
       ${W.outputMode === 'rewrite' && W.original ? `<details class="before"><summary class="small muted">Show the original</summary><p class="small muted">${esc(W.original)}</p></details>` : ''}
       ${W.retried ? '<p class="small gold">The first try barely changed anything, so Bookmagic asked again.</p>' : ''}
       <div class="ai-text" id="ai-text">${paras(W.output)}</div>
+      ${!W.busy ? driftGuard() : ''}
       <div class="row-actions">
         ${W.busy ? '<button class="btn btn-outline sm" data-ai="stop">Stop</button>' : `
           <button class="btn btn-gold sm" data-ai="accept">${W.outputMode === 'rewrite' ? 'Replace selection' : W.outputMode === 'whole' ? 'Replace the scene' : 'Insert at end'}</button>
@@ -329,6 +346,112 @@ function aiPanel() {
           <button class="btn-ghost label" data-ai="discard">Discard</button>`}
       </div>
     </div>`;
+}
+
+// Free check on every draft: does the new text still sound like the POV character? Runs on this device, no credits.
+function driftGuard() {
+  if (!W.output || W.outputMode === 'rewrite') return '';
+  const pov = W.p.codex.find(e => e.id === cur().scene.pov);
+  if (!pov || countWords(W.output) < 60) return '';
+  const q = quickCheck({ character: pov, text: W.output, corrections: W.p.corrections, others: W.p.codex.filter(e => e.type === 'character') });
+  if (q.score == null) return '';
+  const ok = q.score >= 65;
+  return `<p class="small drift ${ok ? 'good' : 'bad'}">${ok ? '✓' : '!'} Sounds like ${esc(pov.name)}: ${q.score}%. ${ok ? 'The voice holds.' : 'This has drifted. Press Try again, or use "In POV voice" after inserting.'}</p>`;
+}
+
+// ---------- say it for me ----------
+function sayPanel() {
+  const s = W.say || {};
+  const qs = s.questions || [];
+  return `
+    <div class="pblock say">
+      <label class="lbl">Say it for me</label>
+      <p class="muted small">Describe the moment however it comes out. "He does the thing with her hair and she gets all flustered" is fine. The AI asks a couple of quick questions with answers to tap, then writes it in your style.</p>
+      <textarea class="field" id="say-in" rows="3" placeholder="What do you see happening?">${esc(s.idea || '')}</textarea>
+      <div class="ai-row">
+        <button class="btn btn-gold sm" data-ai="say-ask" ${s.busy ? 'disabled' : ''}>${s.busy === 'ask' ? 'Thinking…' : '✦ Help me write it'}</button>
+        <button class="btn-ghost label" data-ai="say-write" title="Skip the questions">Just write it</button>
+      </div>
+      ${s.meaning ? `<p class="small say-meaning"><span class="muted">I think you mean:</span> ${esc(s.meaning)}</p>` : ''}
+      ${qs.map((q, i) => `
+        <div class="say-q">
+          <p class="small"><b>${esc(q.q)}</b></p>
+          <div class="chips-row">${(q.options || []).map((o, j) => `<button class="chip-btn ${q.pick === j ? 'on' : ''}" data-ai="say-pick" data-q="${i}" data-o="${j}">${esc(o)}</button>`).join('')}</div>
+          <input class="field sm say-other" data-q="${i}" placeholder="Or in your own words" value="${esc(q.other || '')}">
+        </div>`).join('')}
+      ${qs.length ? `<button class="btn btn-gold sm" data-ai="say-write">✦ Write it</button>` : ''}
+    </div>`;
+}
+
+function saveSayInputs() {
+  W.say ||= {};
+  const i = $('#say-in'); if (i) W.say.idea = i.value.trim();
+  document.querySelectorAll('.say-other').forEach(el => { const q = W.say.questions?.[Number(el.dataset.q)]; if (q) q.other = el.value.trim(); });
+}
+
+async function sayAsk() {
+  saveSayInputs();
+  const s = W.say;
+  if (!s.idea) { toast('Describe the moment first, however it comes out.'); return; }
+  s.busy = 'ask'; renderPanel();
+  try {
+    const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 900, ...sayAskPrompt(W.p, W.sceneId, s.idea) });
+    const j = parseJsonLoose(out) || {};
+    s.meaning = j.meaning || '';
+    s.questions = (j.questions || []).slice(0, 3).map(q => ({ q: q.q, options: (q.options || []).slice(0, 4), pick: null, other: '' }));
+  } catch (e) { toast(e.message, 'error'); }
+  s.busy = null; renderPanel();
+}
+
+function sayWrite() {
+  saveSayInputs();
+  const s = W.say;
+  if (!s.idea) { toast('Describe the moment first, however it comes out.'); return; }
+  const answers = (s.questions || []).map(q => ({ q: q.q, a: q.other || (q.pick != null ? q.options[q.pick] : '') }));
+  return runStream('say', sayWritePrompt(W.p, W.sceneId, s.idea, answers, Number($('#ai-words')?.value || 300)));
+}
+
+// ---------- find the word ----------
+function wordPanel() {
+  const w = W.word;
+  if (!w) return '';
+  return `
+    <div class="pblock word" id="word">
+      <div class="row-between"><label class="lbl">Find the word</label><button class="btn-ghost label" data-ai="word-close">Close</button></div>
+      <p class="small">Instead of <b>"${esc(w.phrase)}"</b>:</p>
+      ${w.busy ? '<p class="small pulse">Finding words…</p>' : `<div class="word-opts">${(w.options || []).map((o, i) => `<button class="word-opt" data-ai="word-use" data-i="${i}"><span>${esc(o.text)}</span><small class="muted">${esc(o.feel || '')}</small></button>`).join('')}</div>`}
+      <button class="btn-ghost label" data-ai="word-more">More options</button>
+    </div>`;
+}
+
+async function findWord() {
+  const sel = getSelection();
+  const ed = $('#editor');
+  const range = sel.rangeCount && ed.contains(sel.getRangeAt(0).commonAncestorContainer) && sel.toString().trim() ? sel.getRangeAt(0).cloneRange() : (W.selRange && W.selRange.toString().trim() ? W.selRange.cloneRange() : W.word?.range);
+  if (!range || !range.toString().trim()) { toast('Select a word or a few words in the text first. Dotted words like "thing" and "stuff" are good ones to try.'); return; }
+  if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
+  const phrase = range.toString().trim();
+  const block = range.startContainer.parentElement?.closest('p, div') || ed;
+  W.word = { phrase, range, busy: true, options: [] };
+  state.ui.rightTab = 'ai'; renderPanel();
+  $('#word')?.scrollIntoView({ block: 'start' });
+  try {
+    const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 600, ...wordPrompt(W.p, W.sceneId, phrase, block.textContent.slice(0, 1200)) });
+    W.word.options = (parseJsonLoose(out)?.options || []).filter(o => o.text).slice(0, 8);
+  } catch (e) { toast(e.message, 'error'); }
+  if (W.word) { W.word.busy = false; renderPanel(); }
+}
+
+function useWord(i) {
+  const w = W.word; const o = w?.options[i];
+  if (!o) return;
+  const ed = $('#editor');
+  if (!ed.contains(w.range.commonAncestorContainer)) { toast('That text changed. Select it again.'); return; }
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(w.range);
+  ed.focus();
+  document.execCommand('insertText', false, o.text);
+  W.word = null; onEditorInput(); refreshMarks(); renderPanel();
+  toast(`Swapped in "${o.text}".`);
 }
 
 function voicePanel() {
@@ -436,6 +559,12 @@ async function aiAction(el) {
     W.original = '';
     return runStream('whole', bracketPrompt(p, W.sceneId, text));
   }
+  if (kind === 'say-ask') { if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; } return sayAsk(); }
+  if (kind === 'say-write') { if (!pickModel(state.settings, 'draft')) { toast('Connect an AI first, in AI settings.', 'error'); return; } return sayWrite(); }
+  if (kind === 'say-pick') { saveSayInputs(); const q = W.say.questions[Number(el.dataset.q)]; const o = Number(el.dataset.o); q.pick = q.pick === o ? null : o; renderPanel(); return; }
+  if (kind === 'word-use') return useWord(Number(el.dataset.i));
+  if (kind === 'word-more') return findWord();
+  if (kind === 'word-close') { W.word = null; renderPanel(); return; }
   if (kind === 'fix-find') return findFixes();
   if (kind === 'fix-apply') return applyFixes();
   if (kind === 'fix-toggle') { const it = W.fix.items[Number(el.dataset.i)]; it.on = !it.on; renderPanel(); return; }
@@ -480,6 +609,7 @@ async function aiAction(el) {
 }
 
 // ---------- fix everywhere ----------
+const fixStats = f => f.stats ? `<p class="small muted">Looked through ${f.stats.scenes} scene${f.stats.scenes === 1 ? '' : 's'}. Only the ${f.stats.sent} that mention it went to the AI, in ${f.stats.requests} request${f.stats.requests === 1 ? '' : 's'}, to save your credits.</p>` : '';
 function fixPanel() {
   const f = W.fix;
   if (!f) return `<div class="pblock"><label class="lbl">Fix everywhere</label><p class="muted small">Spotted a mistake the AI made, or changed your mind about a detail? Correct it once and Bookmagic finds every place it shows up.</p><button class="btn btn-outline sm" data-cmd="ai-fix">✦ Fix everywhere</button></div>`;
@@ -494,7 +624,7 @@ function fixPanel() {
       </div>
       <label class="check small"><input type="checkbox" id="fix-remember" ${f.remember ? 'checked' : ''}> Remember this as a story fact, so the AI never repeats the mistake</label>
       ${f.done ? (f.items.length ? `
-        <p class="small">${f.items.length} place${f.items.length === 1 ? '' : 's'} to fix. Untick any you want to keep.</p>
+        ${fixStats(f)}<p class="small">${f.items.length} place${f.items.length === 1 ? '' : 's'} to fix. Untick any you want to keep.</p>
         ${f.items.map((it, i) => `
           <div class="fix-item ${it.on ? '' : 'off'}">
             <label class="check small"><input type="checkbox" data-ai="fix-toggle" data-i="${i}" ${it.on ? 'checked' : ''}> <b>${esc(it.where)}</b></label>
@@ -503,8 +633,24 @@ function fixPanel() {
             ${it.why ? `<p class="small muted">${esc(it.why)}</p>` : ''}
           </div>`).join('')}
         <button class="btn btn-gold sm" data-ai="fix-apply" ${on ? '' : 'disabled'}>Apply ${on} fix${on === 1 ? '' : 'es'}</button>`
-        : '<p class="small good">Nothing in that part of the book contradicts it.</p>') : ''}
+        : fixStats(f) + '<p class="small good">Nothing in that part of the book contradicts it.</p>') : ''}
     </div>`;
+}
+
+// Saves credits: only scenes and paragraphs that mention the subject are sent, several scenes per request.
+const STOP = new Set('that this with from have has had were was been being they them their there then than what when where which while would could should into onto about after before again just only also very much more most some such your yours ours mine his hers its not nor but and the for are now never ever always still ago once does doing done said says like make made will shall can cant dont didnt isnt wasnt anymore longer'.split(' '));
+function fixKeys(p, correction) {
+  const keys = new Set();
+  for (const w of correction.toLowerCase().match(/[a-z']{4,}/g) || []) if (!STOP.has(w.replace(/'/g, ''))) keys.add(w.replace(/'s$/, '').slice(0, 6));
+  for (const e of p.codex) for (const n of [e.name, ...e.aliases]) if (n && correction.toLowerCase().includes(n.toLowerCase())) n.toLowerCase().split(/\s+/).filter(x => x.length > 2).forEach(x => keys.add(x.slice(0, 6)));
+  return [...keys];
+}
+function excerptFor(html, keys) {
+  const paras = htmlToText(html).split(/\n+/).map(x => x.trim()).filter(Boolean);
+  if (!keys.length) return paras.join('\n\n');
+  const keep = new Set();
+  paras.forEach((t, i) => { const l = t.toLowerCase(); if (keys.some(k => l.includes(k))) { keep.add(i); if (i + 1 < paras.length) keep.add(i + 1); } });
+  return [...keep].sort((a, b) => a - b).map(i => paras[i]).join('\n\n');
 }
 
 async function findFixes() {
@@ -515,16 +661,28 @@ async function findFixes() {
   if (!f.correction) { toast('Type the correction first.'); return; }
   if (!pickModel(state.settings, 'voice')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
   const { chapter } = cur();
-  const targets = allScenes(W.p).filter(x => (f.scope === 'book' || x.chapter === chapter) && htmlToText(x.scene.html).length > 20);
+  const keys = fixKeys(W.p, f.correction);
+  const all = allScenes(W.p).filter(x => (f.scope === 'book' || x.chapter === chapter) && htmlToText(x.scene.html).length > 20);
+  const relevant = all.map((loc, i) => ({ loc, tag: 'S' + (i + 1), where: `${loc.chapter.title} · ${loc.scene.title}`, excerpt: excerptFor(loc.scene.html, keys) })).filter(x => x.excerpt);
+  const batches = [];
+  let curB = [], size = 0;
+  for (const it of relevant) {
+    if (curB.length && size + it.excerpt.length > 9000) { batches.push(curB); curB = []; size = 0; }
+    curB.push(it); size += it.excerpt.length;
+  }
+  if (curB.length) batches.push(curB);
   f.items = []; f.done = false;
-  for (const [i, loc] of targets.entries()) {
-    f.busy = `Reading scene ${i + 1} of ${targets.length}…`;
+  f.stats = { scenes: all.length, sent: relevant.length, requests: batches.length };
+  for (const [i, batch] of batches.entries()) {
+    f.busy = `Checking part ${i + 1} of ${batches.length}…`;
     renderPanel();
     try {
-      const out = await completeText({ settings: state.settings, task: 'voice', maxTokens: 3000, ...fixPrompt(W.p, loc, f.correction) });
+      const out = await completeText({ settings: state.settings, task: 'voice', maxTokens: 3000, ...fixBatchPrompt(W.p, batch, f.correction) });
       const j = parseJsonLoose(out);
-      (j?.edits || []).filter(e => e.find && e.replace && e.find !== e.replace).forEach(e =>
-        f.items.push({ id: uid(), sceneId: loc.scene.id, where: `${loc.chapter.title} · ${loc.scene.title}`, find: e.find, replace: e.replace, why: e.why || '', on: true }));
+      (j?.edits || []).filter(e => e.find && e.replace && e.find !== e.replace).forEach(e => {
+        const it = batch.find(b => b.tag === e.scene && htmlToText(b.loc.scene.html).includes(e.find)) || batch.find(b => htmlToText(b.loc.scene.html).includes(e.find)) || batch.find(b => b.tag === e.scene);
+        if (it) f.items.push({ id: uid(), sceneId: it.loc.scene.id, where: it.where, find: e.find, replace: e.replace, why: e.why || '', on: true });
+      });
     } catch (e) { toast(e.message, 'error'); break; }
   }
   f.busy = null; f.done = true;
@@ -615,6 +773,7 @@ function bindWrite(main) {
       else if (cmd === 'focus') { document.body.classList.toggle('focus-mode'); }
       else if (cmd === 'ai-continue') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'continue' } }); }
       else if (cmd === 'ai-rewrite') { state.ui.rightTab = 'ai'; renderPanel(); toast('Pick how to rewrite it on the right.'); }
+      else if (cmd === 'ai-word') { findWord(); }
       else if (cmd === 'ai-brackets') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'brackets' } }); }
       else if (cmd === 'ai-fix') { state.ui.rightTab = 'ai'; W.fix ||= { items: [], remember: true, scope: 'chapter' }; renderPanel(); setTimeout(() => { $('#fix-in')?.focus(); $('#fix-in')?.scrollIntoView({ block: 'center' }); }, 50); }
       return;

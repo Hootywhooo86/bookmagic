@@ -455,3 +455,17 @@ details.before summary{cursor:pointer;}
 .source p{margin:4px 0 0;}
 .source .check{margin:0; white-space:nowrap;}
 @media (max-width:900px){.style-grid{grid-template-columns:1fr;}}
+
+/* ---------- Say it for me, Find the word, drift guard ---------- */
+::highlight(vague-word){text-decoration:underline dotted; text-decoration-color:rgba(227,169,155,.8); text-decoration-thickness:2px; text-underline-offset:5px;}
+.say{border-left:2px solid var(--gold);}
+.say .field{width:100%;}
+.say-meaning{border-left:2px solid var(--hair-strong); padding-left:10px; margin:10px 0;}
+.say-q{margin:12px 0;}
+.say-q p{margin:0 0 6px;}
+.say-other{width:100%; margin-top:2px;}
+.word-opts{display:grid; gap:6px; margin:8px 0;}
+.word-opt{display:flex; justify-content:space-between; gap:10px; align-items:baseline; text-align:left; padding:8px 10px; border:1px solid var(--hair); color:var(--champagne); font-family:var(--serif, inherit); font-size:15px;}
+.word-opt:hover{border-color:var(--gold); color:var(--gold);}
+.drift{margin:8px 0 0; padding:6px 10px; border:1px solid var(--hair);}
+.drift.bad{border-color:rgba(227,169,155,.4);}
