@@ -2,15 +2,15 @@
 
 **Your books will come out like magic.**
 
-A spellbook for writing novels with a consistent voice. Part of the 128bit family.
+A spellbook for writing novels with a consistent voice.
 
 ## What it is
 
 Drop in a voice sample for each point of view. The spellbook learns how each character sounds. Write a chapter, cast the spell, and every drift gets flagged before it spreads. Tell it a correction once and it sticks, forever.
 
-## The line
+## Look
 
-bookmagic = the family spellbook. Finished chapters pay XP into 128bitlife.
+Same house style as Boyfriend Book Box ("Dark Luxe"): velvet black, brushed gold, champagne text, Allura script accents, Barlow Condensed headings, Nunito Sans body.
 
 ## Live
 
@@ -22,7 +22,6 @@ https://hootywhooo86.github.io/bookmagic/
 - A living spellbook that grows from samples and corrections
 - Write and cast the spell: a small on-device consistency check with a score and drift flags
 - Corrections that stick: pinned corrections are honoured on every check after
-- Quest bar: first chapter checked pays +25 XP
 
 ## Open questions
 

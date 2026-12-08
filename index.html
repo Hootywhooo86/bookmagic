@@ -5,150 +5,205 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bookmagic — Your books will come out like magic</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Allura&family=Barlow+Condensed:wght@300;400;500&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
+  /* House style: "Dark Luxe", shared with Boyfriend Book Box.
+     Velvet black, brushed gold, champagne text. Allura for one short script line,
+     Barlow Condensed (light, uppercase, wide) for headings and labels, Nunito Sans for reading. */
   :root{
-    --bg:#14092b; --panel:#1e0f3d; --panel2:#25134a; --gold:#f5c542; --purple:#a855f7;
-    --orange:#ff7a1a; --ink:#f3efff; --muted:#b9a8e0; --line:#3d2a6b; --good:#4ade80; --warn:#f87171;
+    color-scheme:dark;
+    --ink:#09080a; --char:#131115; --char2:#1b181d;
+    --champagne:#efe6da; --muted:#b3a99e; --gold:#d7b58c; --rose:#e3a99b;
+    --hair:rgba(215,181,140,.22); --hair-strong:rgba(215,181,140,.45);
+    --gold-gradient:linear-gradient(100deg,#b38b55 0%,#f1dcb5 42%,#d7b58c 60%,#a07a48 100%);
+    --display:'Barlow Condensed', sans-serif; --script:'Allura', cursive; --sans:'Nunito Sans', sans-serif;
   }
   *{box-sizing:border-box; margin:0; padding:0;}
-  body{background:var(--bg); color:var(--ink); font-family:Verdana, Geneva, sans-serif; line-height:1.55; padding:0 0 48px;}
-  .px{font-family:'Press Start 2P', monospace;}
-  header{text-align:center; padding:44px 16px 8px;}
-  .wand{font-size:44px; display:block; margin-bottom:14px;}
-  h1{font-family:'Press Start 2P', monospace; font-size:clamp(28px,7vw,52px); color:var(--gold);
-     text-shadow:4px 4px 0 #6b21a8, 8px 8px 0 rgba(0,0,0,.45); letter-spacing:2px;}
-  .tag{margin-top:18px; font-family:'Press Start 2P', monospace; font-size:clamp(11px,2.6vw,15px); color:var(--purple); line-height:1.9;}
-  .sub{margin:16px auto 0; max-width:560px; color:var(--muted); font-size:15px;}
-  .wrap{max-width:860px; margin:0 auto; padding:0 16px;}
-  /* quest bar */
-  .quest{margin:28px 0 8px; background:var(--panel); border:3px solid var(--line); padding:14px 16px;
-    box-shadow:6px 6px 0 rgba(0,0,0,.4);}
-  .quest .px{font-size:11px; color:var(--gold);}
-  .bar{height:18px; background:#0d0619; border:2px solid var(--line); margin-top:10px; overflow:hidden;}
-  .bar > div{height:100%; width:0%; background:repeating-linear-gradient(45deg, var(--gold) 0 10px, #e0a92e 10px 20px); transition:width .6s;}
-  .quest small{color:var(--muted);}
-  section{margin-top:28px;}
-  h2{font-family:'Press Start 2P', monospace; font-size:15px; color:var(--gold); margin-bottom:6px;}
-  h2 .n{color:var(--purple);}
-  .lede{color:var(--muted); font-size:14px; margin-bottom:14px;}
-  .card{background:var(--panel); border:3px solid var(--line); padding:16px; box-shadow:6px 6px 0 rgba(0,0,0,.4);}
-  .steps{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px;}
-  .step{background:var(--panel); border:3px solid var(--line); padding:14px; text-align:center; box-shadow:5px 5px 0 rgba(0,0,0,.4);}
-  .step .big{font-size:26px; display:block; margin-bottom:8px;}
-  .step .px{font-size:9px; color:var(--gold); line-height:1.8; display:block; margin-bottom:6px;}
-  .step p{font-size:13px; color:var(--muted);}
-  /* voice cards */
-  .voices{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px;}
-  .voice{background:var(--panel); border:3px solid var(--line); padding:14px; box-shadow:5px 5px 0 rgba(0,0,0,.4);}
-  .voice.sel{border-color:var(--gold);}
-  .voice .px{font-size:11px; color:var(--purple); display:block; margin-bottom:8px;}
-  .voice .status{font-size:12px; color:var(--muted); min-height:34px;}
-  .voice .status.ok{color:var(--good);}
-  .voice textarea{width:100%; min-height:64px; margin-top:8px; background:#0d0619; color:var(--ink);
-    border:2px solid var(--line); padding:8px; font-family:inherit; font-size:13px; resize:vertical;}
-  button{font-family:'Press Start 2P', monospace; font-size:10px; background:var(--gold); color:#2a1500;
-    border:0; padding:11px 14px; cursor:pointer; box-shadow:4px 4px 0 rgba(0,0,0,.5); margin-top:8px;}
-  button:active{transform:translate(2px,2px); box-shadow:2px 2px 0 rgba(0,0,0,.5);}
-  button.ghost{background:var(--panel2); color:var(--ink); border:2px solid var(--line); box-shadow:none;}
-  button.purple{background:var(--purple); color:#fff;}
-  /* spellbook */
-  .rule{display:flex; gap:10px; align-items:flex-start; padding:10px 4px; border-bottom:2px dashed var(--line); font-size:14px;}
-  .rule:last-child{border-bottom:0;}
-  .rule .dot{color:var(--gold); flex:0 0 auto;}
-  .rule small{display:block; color:var(--muted);}
-  /* write and check */
-  .povpick{display:flex; flex-wrap:wrap; gap:8px; margin:10px 0;}
-  .povpick button{margin-top:0;}
-  .povpick button.on{background:var(--purple); color:#fff;}
-  #excerpt{width:100%; min-height:150px; background:#0d0619; color:var(--ink); border:2px solid var(--line);
-    padding:12px; font-family:inherit; font-size:15px; line-height:1.6; resize:vertical;}
-  .result{margin-top:14px; display:none;}
+  html{background:var(--ink);}
+  body{
+    background-color:var(--ink); color:var(--champagne); font-family:var(--sans); line-height:1.6;
+    -webkit-font-smoothing:antialiased; padding:0 0 56px;
+    background-image:
+      radial-gradient(1200px 600px at 85% -10%, rgba(215,181,140,.09), transparent 60%),
+      radial-gradient(900px 500px at -10% 30%, rgba(201,149,138,.06), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-attachment:fixed;
+  }
+  ::selection{background:rgba(215,181,140,.35); color:#fff;}
+  :focus-visible{outline:2px solid var(--gold); outline-offset:3px;}
+  input::placeholder, textarea::placeholder{color:rgba(179,169,158,.7);}
+
+  /* Building blocks */
+  .label{font-family:var(--display); text-transform:uppercase; letter-spacing:.16em; font-weight:400;}
+  .script{font-family:var(--script); color:var(--gold); font-weight:400; line-height:1;}
+  .gold-text{background:linear-gradient(100deg,#9c7643 0%,#f3e1bf 38%,#d7b58c 55%,#8f6c3e 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .gold-line{height:1px; background:linear-gradient(90deg, transparent, rgba(215,181,140,.7), transparent);}
+  .diamond{display:inline-block; width:6px; height:6px; transform:rotate(45deg); background:var(--gold); flex:0 0 auto;}
+  .velvet{background:linear-gradient(180deg, rgba(27,24,29,.94), rgba(19,17,21,.94)); border:1px solid var(--hair);}
+  .glow{box-shadow:0 0 0 1px var(--hair-strong), 0 30px 80px -30px rgba(215,181,140,.35);}
+  .corners{position:relative;}
+  .corners::before, .corners::after{content:""; position:absolute; width:22px; height:22px; border-color:var(--gold); pointer-events:none;}
+  .corners::before{top:-1px; left:-1px; border-top:1px solid; border-left:1px solid;}
+  .corners::after{bottom:-1px; right:-1px; border-bottom:1px solid; border-right:1px solid;}
+
+  .btn{font-family:var(--display); text-transform:uppercase; letter-spacing:.18em; font-size:1rem;
+    display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 1.3rem;
+    margin-top:10px; cursor:pointer; position:relative; overflow:hidden; border:0;
+    transition:color .2s, border-color .2s, background-position .9s ease, box-shadow .4s ease;}
+  .btn-gold{background:var(--gold-gradient); background-size:160% 100%; color:#0b0b0c;
+    box-shadow:0 10px 30px -12px rgba(215,181,140,.55);}
+  .btn-gold:hover, .btn-gold:focus-visible{background-position:100% 50%;
+    box-shadow:0 14px 36px -12px rgba(215,181,140,.75), 0 0 0 1px rgba(243,225,191,.35) inset;}
+  .btn-gold::after{content:""; position:absolute; inset:0 auto 0 0; width:55%; pointer-events:none;
+    transform:translateX(-160%) skewX(-22deg);
+    background:linear-gradient(90deg, transparent, rgba(255,252,240,.6), transparent); mix-blend-mode:soft-light;
+    animation:glint 7s cubic-bezier(.45,0,.2,1) infinite 1.2s;}
+  .btn-outline{background:transparent; color:var(--champagne); border:1px solid rgba(239,230,218,.45);}
+  .btn-outline:hover{border-color:var(--gold); color:var(--gold);}
+  .btn-outline.on{border-color:var(--gold); color:var(--gold); background:rgba(215,181,140,.08);}
+  @keyframes glint{0%,70%{transform:translateX(-160%) skewX(-22deg);} 85%,100%{transform:translateX(260%) skewX(-22deg);}}
+  @media (prefers-reduced-motion:reduce){.btn-gold::after{animation:none;}}
+
+  .field{width:100%; background:rgba(9,8,10,.7); color:var(--champagne); border:1px solid var(--hair);
+    padding:12px; font-family:var(--sans); font-size:15px; line-height:1.6; resize:vertical; border-radius:0;}
+  .field:focus{border-color:var(--gold); outline:none;}
+
+  /* Layout */
+  .wrap{max-width:900px; margin:0 auto; padding:0 20px;}
+  header{text-align:center; padding:72px 20px 24px;}
+  header .script{font-size:clamp(34px,6vw,48px); display:block; margin-bottom:6px;}
+  h1{font-family:var(--display); font-weight:300; text-transform:uppercase; letter-spacing:.22em;
+    font-size:clamp(44px,10vw,84px); line-height:1;}
+  .tag{margin-top:18px; color:var(--muted); font-size:13px;}
+  .sub{margin:20px auto 0; max-width:560px; color:var(--muted); font-size:16px;}
+  header .gold-line{max-width:320px; margin:36px auto 0;}
+
+  section{margin-top:56px;}
+  .eyebrow{display:flex; align-items:center; gap:12px; color:var(--gold); font-size:14px; margin-bottom:6px;}
+  h2{font-family:var(--display); font-weight:300; text-transform:uppercase; letter-spacing:.14em;
+    font-size:clamp(26px,4.4vw,34px); line-height:1.15;}
+  .lede{color:var(--muted); font-size:15px; margin:10px 0 20px; max-width:620px;}
+  .card{padding:22px;}
+
+  .steps{display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:14px;}
+  .step{padding:20px 16px;}
+  .step .num{font-family:var(--display); font-weight:300; font-size:30px; display:block; margin-bottom:6px;}
+  .step .label{font-size:15px; color:var(--champagne); display:block; margin-bottom:6px;}
+  .step p{font-size:14px; color:var(--muted);}
+
+  .voices{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px;}
+  .voice{padding:20px;}
+  .voice .pov{font-size:18px; color:var(--champagne); display:block; margin-bottom:6px;}
+  .voice.sel{box-shadow:0 0 0 1px var(--hair-strong), 0 30px 80px -30px rgba(215,181,140,.35);}
+  .voice.sel .pov{color:var(--gold);}
+  .voice .status{font-size:13px; color:var(--muted); min-height:22px;}
+  .voice .status.ok{color:var(--gold);}
+  .voice textarea{min-height:90px; margin-top:10px; font-size:14px;}
+  .voice .btn{margin-right:6px;}
+
+  .rule, .corr{display:flex; gap:14px; align-items:baseline; padding:14px 2px; border-bottom:1px solid var(--hair); font-size:15px;}
+  .rule:last-child, .corr:last-child{border-bottom:0;}
+  .rule .diamond, .corr .diamond{transform:translateY(-2px) rotate(45deg);}
+  .rule small{display:block; color:var(--muted); font-size:13px;}
+
+  .povpick{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;}
+  .povpick .btn{margin-top:0; min-height:38px; font-size:.9rem; padding:0 1rem;}
+  #excerpt{min-height:170px;}
+  .result{margin-top:22px; padding-top:18px; border-top:1px solid var(--hair); display:none;}
   .result.show{display:block;}
-  .score{font-family:'Press Start 2P', monospace; font-size:26px; color:var(--gold);}
-  .verdict{font-size:15px; margin:8px 0;}
-  .flag{font-size:14px; padding:6px 0; color:var(--muted);}
-  .flag b{color:var(--ink);}
-  /* corrections */
-  .corr-row{display:flex; gap:8px; margin-top:10px;}
-  .corr-row input{flex:1; background:#0d0619; color:var(--ink); border:2px solid var(--line); padding:11px; font-family:inherit; font-size:14px;}
-  .corr{display:flex; gap:10px; align-items:flex-start; padding:10px 4px; border-bottom:2px dashed var(--line); font-size:14px;}
-  .corr:last-child{border-bottom:0;}
-  .corr .x{color:var(--warn); cursor:pointer; flex:0 0 auto; background:none; border:0; font-size:16px; padding:0; box-shadow:none; margin:0;}
-  .empty{color:var(--muted); font-size:14px; padding:8px 4px;}
-  footer{margin-top:36px; text-align:center; color:var(--muted); font-size:13px;}
-  footer .px{font-size:9px; color:var(--purple); line-height:2;}
-  .note{font-size:12px; color:var(--muted); margin-top:10px;}
+  .score{font-family:var(--display); font-weight:300; font-size:56px; line-height:1;}
+  .verdict{font-size:17px; margin:10px 0 6px;}
+  .flag{display:flex; gap:12px; align-items:baseline; font-size:14px; padding:6px 0; color:var(--muted);}
+  .flag .diamond{transform:translateY(-2px) rotate(45deg);}
+  .flag b{color:var(--champagne); font-weight:700;}
+
+  .corr-row{display:flex; gap:10px; align-items:stretch;}
+  .corr-row .btn{margin-top:0; white-space:nowrap;}
+  .corr .x{margin-left:auto; color:var(--rose); cursor:pointer; background:none; border:0; font-size:15px; padding:0 4px;}
+  .empty{color:var(--muted); font-size:14px; padding:12px 2px;}
+  .note{font-size:13px; color:var(--muted); margin-top:14px;}
+
+  footer{margin-top:72px; text-align:center; color:var(--muted); font-size:14px;}
+  footer .gold-line{max-width:420px; margin:0 auto 28px;}
+  footer .script{font-size:30px; display:block; margin-bottom:6px;}
+  footer .label{font-size:13px; color:var(--champagne);}
+  footer p + p{margin-top:8px;}
+  @media (max-width:520px){ .corr-row{flex-direction:column;} }
 </style>
 </head>
 <body>
 <header>
-  <span class="wand">✦🪄✦</span>
-  <h1>BOOKMAGIC</h1>
-  <p class="tag">YOUR BOOKS WILL COME OUT LIKE MAGIC</p>
+  <span class="script">once upon a draft,</span>
+  <h1 class="gold-text">Bookmagic</h1>
+  <p class="tag label">Your books will come out like magic</p>
   <p class="sub">Drop in a voice sample. The spellbook learns how each character sounds.
   Write a chapter, cast the spell, and every drift gets flagged. Corrections stick, forever.</p>
+  <div class="gold-line"></div>
 </header>
 
 <div class="wrap">
 
-  <div class="quest">
-    <span class="px">✦ QUEST: FIRST CHAPTER CHECKED &nbsp;+25 XP</span>
-    <div class="bar"><div id="questFill"></div></div>
-    <small id="questText">0 / 1 chapters checked — finished chapters pay XP into 128bitlife.</small>
-  </div>
-
   <section>
-    <h2><span class="n">01</span> HOW THE MAGIC WORKS</h2>
+    <div class="eyebrow label"><span class="diamond"></span>01</div>
+    <h2>How the magic works</h2>
+    <p class="lede">Five steps, from a single paragraph to a whole book that sounds like itself.</p>
     <div class="steps">
-      <div class="step"><span class="big">📖</span><span class="px">DROP A SAMPLE</span><p>Paste a paragraph that sounds right for each voice.</p></div>
-      <div class="step"><span class="big">✦</span><span class="px">SPELLBOOK LEARNS</span><p>The guide builds itself from your samples.</p></div>
-      <div class="step"><span class="big">✍️</span><span class="px">WRITE A CHAPTER</span><p>Write it your way, in any voice.</p></div>
-      <div class="step"><span class="big">🪄</span><span class="px">CAST THE SPELL</span><p>Drift gets flagged before it spreads.</p></div>
-      <div class="step"><span class="big">📌</span><span class="px">CORRECTIONS STICK</span><p>Fix it once. It stays fixed, every chapter after.</p></div>
+      <div class="step velvet"><span class="num gold-text">I</span><span class="label">Drop a sample</span><p>Paste a paragraph that sounds right for each voice.</p></div>
+      <div class="step velvet"><span class="num gold-text">II</span><span class="label">Spellbook learns</span><p>The guide builds itself from your samples.</p></div>
+      <div class="step velvet"><span class="num gold-text">III</span><span class="label">Write a chapter</span><p>Write it your way, in any voice.</p></div>
+      <div class="step velvet"><span class="num gold-text">IV</span><span class="label">Cast the spell</span><p>Drift gets flagged before it spreads.</p></div>
+      <div class="step velvet"><span class="num gold-text">V</span><span class="label">Corrections stick</span><p>Fix it once. It stays fixed, every chapter after.</p></div>
     </div>
   </section>
 
   <section>
-    <h2><span class="n">02</span> THE FIVE VOICES</h2>
+    <div class="eyebrow label"><span class="diamond"></span>02</div>
+    <h2>The five voices</h2>
     <p class="lede">One card per point of view. Paste a sample that sounds right and save it. The spell gets sharper with every sample.</p>
     <div class="voices" id="voices"></div>
   </section>
 
   <section>
-    <h2><span class="n">03</span> THE SPELLBOOK</h2>
+    <div class="eyebrow label"><span class="diamond"></span>03</div>
+    <h2>The spellbook</h2>
     <p class="lede">The living style guide. It grows from your samples and your corrections.</p>
-    <div class="card" id="spellbook"></div>
+    <div class="card velvet" id="spellbook"></div>
   </section>
 
   <section>
-    <h2><span class="n">04</span> WRITE &amp; CAST THE SPELL</h2>
+    <div class="eyebrow label"><span class="diamond"></span>04</div>
+    <h2>Write &amp; cast the spell</h2>
     <p class="lede">Paste a chapter excerpt, pick whose voice it should be, and cast the spell.</p>
-    <div class="card">
+    <div class="card velvet corners glow">
       <div class="povpick" id="povpick"></div>
-      <textarea id="excerpt" placeholder="Paste your chapter excerpt here..."></textarea>
-      <button class="purple" onclick="castSpell()">🪄 CAST THE SPELL</button>
-      <button class="ghost" onclick="clearExcerpt()">Clear</button>
+      <textarea id="excerpt" class="field" placeholder="Paste your chapter excerpt here..."></textarea>
+      <button class="btn btn-gold" onclick="castSpell()">Cast the spell</button>
+      <button class="btn btn-outline" onclick="clearExcerpt()">Clear</button>
       <div class="result" id="result"></div>
       <p class="note">Demo check: this page runs a small on-device check against your saved samples and corrections. The full app will run a deeper check.</p>
     </div>
   </section>
 
   <section>
-    <h2><span class="n">05</span> CORRECTIONS THAT STICK</h2>
+    <div class="eyebrow label"><span class="diamond"></span>05</div>
+    <h2>Corrections that stick</h2>
     <p class="lede">Tell it once and it remembers. Every check after this one honours the corrections below.</p>
-    <div class="card">
+    <div class="card velvet">
       <div class="corr-row">
-        <input id="corrInput" placeholder="e.g. POV Two never says &quot;actually&quot;..." onkeydown="if(event.key==='Enter')addCorrection()">
-        <button onclick="addCorrection()">Pin it</button>
+        <input id="corrInput" class="field" placeholder="e.g. POV Two never says &quot;actually&quot;..." onkeydown="if(event.key==='Enter')addCorrection()">
+        <button class="btn btn-gold" onclick="addCorrection()">Pin it</button>
       </div>
       <div id="corrList" style="margin-top:8px;"></div>
     </div>
   </section>
 
   <footer>
-    <p class="px">BOOKMAGIC · PART OF THE 128BIT FAMILY</p>
-    <p>Finished chapters pay XP into 128bitlife. Your samples and corrections stay on your device.</p>
+    <div class="gold-line"></div>
+    <span class="script">the end, for now.</span>
+    <p class="label">Bookmagic</p>
+    <p>Your samples and corrections stay on your device.</p>
   </footer>
 </div>
 
@@ -174,12 +229,12 @@ function distinctive(t){
 function renderVoices(){
   document.getElementById("voices").innerHTML = POVS.map((p,i)=>{
     const s = store.samples[i]||"";
-    return `<div class="voice ${i===selected?'sel':''}">
-      <span class="px">${p.toUpperCase()}</span>
-      <div class="status ${s?'ok':''}">${s ? "✦ Voice captured ("+words(s).length+" words)" : "Awaiting a sample..."}</div>
-      <textarea id="sample-${i}" placeholder="Paste a paragraph in this voice...">${s.replace(/</g,"&lt;")}</textarea>
-      <button onclick="saveSample(${i})">${s?"Update sample":"Save sample"}</button>
-      <button class="ghost" onclick="pickPov(${i})">Check as this voice</button>
+    return `<div class="voice velvet ${i===selected?'sel':''}">
+      <span class="label pov">${p}</span>
+      <div class="status ${s?'ok':''}">${s ? "Voice captured ("+words(s).length+" words)" : "Awaiting a sample..."}</div>
+      <textarea id="sample-${i}" class="field" placeholder="Paste a paragraph in this voice...">${s.replace(/</g,"&lt;")}</textarea>
+      <button class="btn btn-gold" onclick="saveSample(${i})">${s?"Update sample":"Save sample"}</button>
+      <button class="btn btn-outline" onclick="pickPov(${i})">Check as this voice</button>
     </div>`;
   }).join("");
 }
@@ -191,21 +246,21 @@ function saveSample(i){
 function pickPov(i){ selected=i; renderVoices(); renderPick(); }
 function renderPick(){
   document.getElementById("povpick").innerHTML = POVS.map((p,i)=>
-    `<button class="${i===selected?'on':''}" onclick="pickPov(${i})">${p}</button>`).join("");
+    `<button class="btn btn-outline ${i===selected?'on':''}" onclick="pickPov(${i})">${p}</button>`).join("");
 }
 function renderSpellbook(){
   const rules = STARTER_RULES.slice();
   Object.keys(store.samples).forEach(i=>{
     rules.push({t:POVS[i]+" voice: sample on file.", s:"Checked against "+words(store.samples[i]).length+" words of your sample."});
   });
-  store.corrections.forEach(c=> rules.push({t:"📌 "+c, s:"Pinned correction. Honoured on every check."}));
+  store.corrections.forEach(c=> rules.push({t:c, s:"Pinned correction. Honoured on every check."}));
   document.getElementById("spellbook").innerHTML = rules.map(r=>
-    `<div class="rule"><span class="dot">✦</span><div>${r.t}<small>${r.s}</small></div></div>`).join("");
+    `<div class="rule"><span class="diamond"></span><div>${r.t}<small>${r.s}</small></div></div>`).join("");
 }
 function renderCorrections(){
   const el = document.getElementById("corrList");
   el.innerHTML = store.corrections.length ? store.corrections.map((c,i)=>
-    `<div class="corr"><span>📌</span><div style="flex:1">${c.replace(/</g,"&lt;")}</div><button class="x" onclick="delCorrection(${i})" title="Remove">✕</button></div>`).join("")
+    `<div class="corr"><span class="diamond"></span><div style="flex:1">${c.replace(/</g,"&lt;")}</div><button class="x" onclick="delCorrection(${i})" title="Remove">✕</button></div>`).join("")
     : `<div class="empty">No corrections pinned yet. The first one you pin will be honoured forever.</div>`;
 }
 function addCorrection(){
@@ -243,20 +298,13 @@ function castSpell(){
   const verdict = score >= 85 ? `Reads true to ${POVS[selected]}. The voice holds.` :
                   score >= 65 ? `Mostly ${POVS[selected]}, with a little drift at the edges.` :
                   `Drift detected. This does not sound like ${POVS[selected]} yet.`;
-  store.checked++; save(); renderQuest();
+  store.checked++; save();
   res.className="result show";
-  res.innerHTML = `<div class="score">${score}% ✦</div><p class="verdict">${verdict}</p>` +
-    flags.map(f=>`<div class="flag">✦ ${f}</div>`).join("") +
-    `<p class="note">Chapters checked: ${store.checked}. First check paid +25 XP.</p>`;
+  res.innerHTML = `<div class="score gold-text">${score}%</div><p class="verdict">${verdict}</p>` +
+    flags.map(f=>`<div class="flag"><span class="diamond"></span><div>${f}</div></div>`).join("") +
+    `<p class="note">Chapters checked so far: ${store.checked}.</p>`;
 }
-function renderQuest(){
-  const done = store.checked>0;
-  document.getElementById("questFill").style.width = done?"100%":"0%";
-  document.getElementById("questText").textContent = done
-    ? `${store.checked} chapter${store.checked>1?"s":""} checked — quest complete, +25 XP paid into 128bitlife.`
-    : `0 / 1 chapters checked — finished chapters pay XP into 128bitlife.`;
-}
-renderVoices(); renderPick(); renderSpellbook(); renderCorrections(); renderQuest();
+renderVoices(); renderPick(); renderSpellbook(); renderCorrections();
 </script>
 </body>
 </html>
