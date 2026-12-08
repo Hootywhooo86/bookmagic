@@ -7,6 +7,7 @@ import { allScenes, findScene, htmlToText } from './store.js';
 import { mentionsIn } from './codex.js';
 import { narrationText, genreText } from './setup.js';
 import { styleBlock } from './style.js';
+import { relationsBlock } from './relations.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
 
@@ -72,6 +73,7 @@ export function sceneContext(p, sceneId, { upToText } = {}) {
     voiceLock(p, pov),
     codexBlock(mentioned),
     threadsBlock(p, scene),
+    relationsBlock(p, loc.chapter.id),
     correctionsBlock(p, scene.pov),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
     scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',

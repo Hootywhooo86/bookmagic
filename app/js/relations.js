@@ -1,0 +1,277 @@
+// Relationships: built for books with many love interests.
+// - Board: one lane per love interest, chapters across. Shows where each one appears, where he goes
+//   quiet, and the relationship stage he has reached by each chapter.
+// - Stages: the AI is told each love interest's stage at the scene it writes, so nobody acts more
+//   intimate than they have earned yet. Each love interest also gets his own heat pace.
+// - Setups and payoffs: "one-night stand with Jax, ch 2" leads to "Rook gets jealous, ch 4".
+//   A setup with no payoff is flagged, and the AI can suggest what should follow.
+import { state, $, esc, touch, toast } from './app.js';
+import { allScenes, htmlToText, newScene, uid } from './store.js';
+import { countMentions } from './codex.js';
+import { completeText, parseJsonLoose, pickModel } from './ai.js';
+import { bookSystem } from './prompts.js';
+import { howBox, handleHowClick } from './help.js';
+
+export const STAGES = ['Strangers', 'Noticing', 'Flirting', 'First kiss', 'Hooked up', 'Jealousy or conflict', 'Falling', 'Committed'];
+export const PACES = [
+  { id: 'slow', label: 'Slow burn' },
+  { id: 'medium', label: 'Steady' },
+  { id: 'fast', label: 'Fast burn' },
+  { id: 'instant', label: 'Instant heat' },
+];
+
+const R = () => (state.ui.rel ||= {});
+export const chaptersOf = p => p.acts.flatMap(a => a.chapters);
+export const lovers = p => p.codex.filter(e => e.type === 'character' && e.love);
+export function leadOf(p) {
+  return p.codex.find(e => e.id === p.lead) || p.codex.find(e => e.type === 'character' && e.role === 'pov' && !e.love) || p.codex.find(e => e.type === 'character' && !e.love);
+}
+
+export function ensureRel(p) {
+  p.setups ||= [];
+  return p;
+}
+
+// Stage of a love interest at a chapter: the last stage set at or before it.
+export function stageAt(p, loveId, chapterId) {
+  let stage = '';
+  for (const c of chaptersOf(p)) {
+    if (c.rel?.[loveId]) stage = c.rel[loveId];
+    if (c.id === chapterId) break;
+  }
+  return stage;
+}
+
+function presence(p, e, ch) {
+  return ch.scenes.filter(s => s.pov === e.id || countMentions(e, s.summary + '\n' + htmlToText(s.html)) > 0).length;
+}
+
+// ---------- what the AI sees when it writes a scene ----------
+export function relationsBlock(p, chapterId) {
+  ensureRel(p);
+  const ls = lovers(p);
+  const lines = [];
+  if (ls.length) {
+    const lead = leadOf(p);
+    lines.push(`RELATIONSHIPS AT THIS POINT IN THE BOOK${lead ? ` (with ${lead.name})` : ''}. Nobody acts more intimate than their stage allows; a stage only moves forward on the page:`);
+    for (const e of ls) {
+      const st = stageAt(p, e.id, chapterId) || 'Strangers';
+      const pace = PACES.find(x => x.id === e.pace);
+      lines.push(`- ${e.name}: ${st}${pace ? `; his pace is ${pace.label.toLowerCase()}` : ''}${e.loveNote ? `; ${e.loveNote}` : ''}`);
+    }
+  }
+  const chs = chaptersOf(p);
+  const idx = chs.findIndex(c => c.id === chapterId);
+  const open = p.setups.filter(s => {
+    const ci = chs.findIndex(c => c.id === s.chapterId);
+    return ci >= 0 && ci <= idx && !s.effects.some(f => f.chapterId && chs.findIndex(c => c.id === f.chapterId) <= idx);
+  });
+  if (open.length) lines.push('THINGS THAT HAVE HAPPENED AND STILL MATTER (let them colour how people act):\n' + open.map(s => `- ${s.cause}${s.effects.length ? ` (it will lead to: ${s.effects.map(f => f.text).join('; ')})` : ''}`).join('\n'));
+  return lines.join('\n');
+}
+
+export function setupsForPlanning(p) {
+  ensureRel(p);
+  const chs = chaptersOf(p);
+  const t = id => chs.find(c => c.id === id)?.title || 'no chapter yet';
+  if (!p.setups.length) return '';
+  return 'SETUPS AND PAYOFFS:\n' + p.setups.map(s => `- ${s.cause} (${t(s.chapterId)}) -> ${s.effects.length ? s.effects.map(f => `${f.text} (${t(f.chapterId)})`).join('; ') : 'NO PAYOFF YET'}`).join('\n');
+}
+
+// ---------- prompts ----------
+const ROLE = 'You are a story architect for romance with several love interests. You track how each relationship moves and make sure every big moment has consequences. Reply with JSON only.';
+
+function outline(p) {
+  return chaptersOf(p).map((c, i) => `[C${i + 1}] ${c.title}\n` + c.scenes.map(s => `    - ${s.title}: ${s.summary || '(no summary)'}`).join('\n')).join('\n');
+}
+
+function fillPrompt(p) {
+  const ls = lovers(p).map(e => e.name).join(', ');
+  return {
+    system: bookSystem(p, ROLE),
+    messages: [{ role: 'user', content: `LOVE INTERESTS: ${ls}\nHEROINE / LEAD: ${leadOf(p)?.name || 'the narrator'}\nSTAGES (in order): ${STAGES.join(', ')}\n\nTHE PLAN, BY CHAPTER:\n${outline(p)}\n\n1. For each love interest, say which stage the relationship reaches in which chapter (only where it changes).\n2. List the setups: big moments that should have consequences later (a hookup, a lie, a betrayal, a secret, a promise). For each, give the chapter, and what it leads to if the plan already shows it (with that chapter), or an empty list if nothing pays it off yet.\n\nReturn JSON exactly like: {"stages":[{"who":"name","chapter":"C3","stage":"First kiss"}],"setups":[{"cause":"...","chapter":"C2","effects":[{"text":"...","chapter":"C4"}]}]}` }],
+  };
+}
+
+function followPrompt(p, s) {
+  const chs = chaptersOf(p);
+  return {
+    system: bookSystem(p, ROLE),
+    messages: [{ role: 'user', content: `LOVE INTERESTS: ${lovers(p).map(e => `${e.name} (${stageAt(p, e.id, s.chapterId) || 'Strangers'})`).join(', ')}\n\nTHE PLAN, BY CHAPTER:\n${outline(p)}\n\nTHIS HAPPENS in ${chs.find(c => c.id === s.chapterId)?.title || 'the book'}:\n${s.cause}\n${s.effects.length ? `Already planned to follow: ${s.effects.map(f => f.text).join('; ')}\n` : ''}\nSuggest 4 different consequences that should follow, each rippling through the other love interests (jealousy, rivalry, protectiveness, a confrontation, a secret kept, a make-up). Each gets a 1 to 2 sentence description and the chapter tag it fits best (after the setup).\n\nReturn JSON exactly like: {"options":[{"text":"...","chapter":"C4"}]}` }],
+  };
+}
+
+const chapterFromTag = (p, tag) => chaptersOf(p)[Number(String(tag || '').replace(/\D/g, '')) - 1]?.id || '';
+const findLover = (p, name) => { const n = String(name || '').toLowerCase().trim(); return lovers(p).find(e => e.name.toLowerCase() === n || e.name.toLowerCase().split(/\s+/)[0] === n.split(/\s+/)[0] || e.aliases.some(a => a.toLowerCase() === n)); };
+
+async function fillFromPlan(p, rerender) {
+  if (!lovers(p).length) { toast('Pick your love interests first.'); return; }
+  if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
+  R().busy = 'fill'; rerender();
+  try {
+    const j = parseJsonLoose(await completeText({ settings: state.settings, task: 'chat', maxTokens: 5000, ...fillPrompt(p) })) || {};
+    let st = 0, su = 0;
+    for (const x of j.stages || []) {
+      const e = findLover(p, x.who); const ch = chaptersOf(p).find(c => c.id === chapterFromTag(p, x.chapter));
+      if (!e || !ch || !STAGES.includes(x.stage)) continue;
+      (ch.rel ||= {})[e.id] = x.stage; st++;
+    }
+    for (const x of j.setups || []) {
+      if (!x.cause || p.setups.some(s => s.cause.toLowerCase() === x.cause.toLowerCase())) continue;
+      p.setups.push({ id: uid(), cause: x.cause, chapterId: chapterFromTag(p, x.chapter), effects: (x.effects || []).filter(f => f.text).map(f => ({ id: uid(), text: f.text, chapterId: chapterFromTag(p, f.chapter) })) });
+      su++;
+    }
+    touch(p);
+    toast(`Filled in ${st} stage changes and ${su} setups from your plan.`);
+  } catch (e) { toast(e.message, 'error'); }
+  R().busy = null; rerender();
+}
+
+async function suggestFollow(p, s, rerender) {
+  if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
+  R().busy = s.id; rerender();
+  try {
+    const j = parseJsonLoose(await completeText({ settings: state.settings, task: 'chat', maxTokens: 1500, ...followPrompt(p, s) })) || {};
+    R().options = { setupId: s.id, list: (j.options || []).filter(o => o.text).map(o => ({ text: o.text, chapterId: chapterFromTag(p, o.chapter) })) };
+  } catch (e) { toast(e.message, 'error'); }
+  R().busy = null; rerender();
+}
+
+// ---------- view ----------
+export function renderRelations(main, p) {
+  ensureRel(p);
+  const r = R();
+  const chs = chaptersOf(p);
+  const ls = lovers(p);
+  const chars = p.codex.filter(e => e.type === 'character');
+  const lead = leadOf(p);
+  const chOpts = sel => `<option value="">No chapter yet</option>${chs.map((c, i) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${i + 1}. ${esc(c.title)}</option>`).join('')}`;
+  const totals = ls.map(e => ({ e, scenes: chs.reduce((n, c) => n + presence(p, e, c), 0) }));
+  const maxScenes = Math.max(1, ...totals.map(t => t.scenes));
+  const open = p.setups.filter(s => !s.effects.some(f => f.chapterId));
+
+  main.innerHTML = `
+  <div class="relpage wrap-wide">
+    <div class="eyebrow label"><span class="diamond"></span>Relationships</div>
+    <h1 class="display">Every love interest, at a glance</h1>
+    ${howBox('rel', 'What is this page?', [
+      'Each love interest gets a <b>lane</b>. Chapters run left to right. A filled square means he is in that chapter.',
+      'Set the <b>stage</b> each relationship reaches (Flirting, First kiss, Hooked up…). The AI follows it, so nobody acts closer than they have earned yet.',
+      'Give each guy his own <b>pace</b>, so one slow burn never turns into another guy\'s fast burn.',
+      '<b>Setups and payoffs</b>: log a big moment (a hookup, a lie) and what it leads to. Anything with no payoff yet is flagged, and the AI can suggest what follows.',
+      'Short on time? Press <b>Fill from my plan</b> and the AI reads your Plan and fills in stages and setups for you.',
+    ])}
+
+    <section class="velvet card">
+      <h2 class="display sm">Who are the love interests?</h2>
+      <p class="muted small">Click to mark each one. ${lead ? `The lead is <b>${esc(lead.name)}</b>.` : ''} Change the lead: <select class="field xs" data-rel="lead">${chars.map(c => `<option value="${c.id}" ${lead?.id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></p>
+      <div class="chips-pick">${chars.filter(c => c.id !== lead?.id).map(c => `<button class="pick ${c.love ? 'on' : ''}" data-rel="love" data-id="${c.id}">${esc(c.name)}</button>`).join('') || '<p class="empty">Add characters in the Codex first.</p>'}</div>
+    </section>
+
+    ${ls.length ? `
+    <section class="velvet card corners glow">
+      <div class="row-between"><h2 class="display sm">The board</h2>
+        <button class="btn btn-gold sm" data-rel="fill" ${r.busy ? 'disabled' : ''}>${r.busy === 'fill' ? 'Reading your plan…' : '✦ Fill from my plan'}</button></div>
+      <div class="board-wrap"><table class="board">
+        <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th title="${esc(c.title)}"><span class="ch-n">${i + 1}</span><span class="ch-t">${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</span></th>`).join('')}</tr></thead>
+        <tbody>${ls.map(e => {
+          let quiet = 0, maxQuiet = 0, seen = false;
+          const cells = chs.map(c => {
+            const n = presence(p, e, c);
+            if (n) { if (seen) maxQuiet = Math.max(maxQuiet, quiet); quiet = 0; seen = true; } else quiet++;
+            const set = c.rel?.[e.id] || '';
+            const cur = stageAt(p, e.id, c.id);
+            return `<td class="${n ? 'in' : ''} ${set ? 'moved' : ''}">
+              <div class="cell-n">${n ? `${n} scene${n > 1 ? 's' : ''}` : '–'}</div>
+              <select class="stage-sel" data-rel="stage" data-love="${e.id}" data-ch="${c.id}" title="Stage reached in this chapter">
+                <option value="">${set ? '(clear)' : cur ? '· ' + esc(cur) : '· Strangers'}</option>
+                ${STAGES.map(s => `<option ${s === set ? 'selected' : ''}>${s}</option>`).join('')}
+              </select></td>`;
+          }).join('');
+          const t = totals.find(x => x.e === e);
+          return `<tr>
+            <th class="lane-h">
+              <a href="#/b/${p.id}/codex/${e.id}" class="lane-name">${esc(e.name)}</a>
+              <select class="field xs" data-rel="pace" data-id="${e.id}"><option value="">Pace…</option>${PACES.map(x => `<option value="${x.id}" ${e.pace === x.id ? 'selected' : ''}>${x.label}</option>`).join('')}</select>
+              <span class="bal" title="Scenes he appears in"><span style="width:${Math.round(t.scenes / maxScenes * 100)}%"></span></span>
+              ${maxQuiet >= 3 ? `<span class="tgap" title="Missing for ${maxQuiet} chapters in a row">quiet ${maxQuiet} ch</span>` : ''}
+            </th>${cells}</tr>`;
+        }).join('')}</tbody>
+      </table></div>
+      <p class="muted small">Filled squares: he's in that chapter. Gold edge: the relationship moves to a new stage there. The bar by each name shows how much of the book he gets.</p>
+    </section>
+
+    <section class="velvet card">
+      <div class="row-between"><h2 class="display sm">Setups and payoffs</h2>${open.length ? `<span class="chip warn">${open.length} with no payoff yet</span>` : ''}</div>
+      <p class="muted small">A big moment, and what it leads to. Example: "Rosa sleeps with Jax at the party" leads to "Rook sees the hickey and goes cold".</p>
+      <div class="setup-add">
+        <input class="field" id="setup-cause" placeholder="What happens? e.g. Rosa sleeps with Jax at the Halloween party">
+        <select class="field sm" id="setup-ch">${chOpts('')}</select>
+        <button class="btn btn-outline sm" data-rel="add-setup">Add</button>
+      </div>
+      ${p.setups.map(s => {
+        const pending = !s.effects.some(f => f.chapterId);
+        const opts = r.options?.setupId === s.id ? r.options.list : null;
+        return `
+        <div class="setup-item ${pending ? 'pending' : ''}">
+          <div class="row-between">
+            <div><b>${esc(s.cause)}</b> <span class="muted small">· ${esc(chs.find(c => c.id === s.chapterId)?.title || 'no chapter yet')}</span> ${pending ? '<span class="chip warn">no payoff yet</span>' : ''}</div>
+            <button class="x" data-rel="del-setup" data-id="${s.id}" title="Remove">✕</button>
+          </div>
+          ${s.effects.map(f => `
+            <div class="effect"><span class="arrow">→</span><span class="grow">${esc(f.text)}</span>
+              <select class="field xs" data-rel="effect-ch" data-s="${s.id}" data-f="${f.id}">${chOpts(f.chapterId)}</select>
+              <button class="link-btn small" data-rel="effect-scene" data-s="${s.id}" data-f="${f.id}" ${f.chapterId ? '' : 'disabled title="Pick a chapter first"'}>+ Add as scene</button>
+              <button class="x" data-rel="del-effect" data-s="${s.id}" data-f="${f.id}">✕</button></div>`).join('')}
+          <div class="effect-add">
+            <input class="field sm" data-effect-in="${s.id}" placeholder="Leads to… e.g. Rook finds out and gets jealous">
+            <button class="btn-ghost label" data-rel="add-effect" data-s="${s.id}">+ Add</button>
+            <button class="btn btn-outline sm" data-rel="follow" data-s="${s.id}" ${r.busy ? 'disabled' : ''}>${r.busy === s.id ? 'Thinking…' : '✦ What should follow?'}</button>
+          </div>
+          ${opts ? `<div class="follow-opts">${opts.map((o, i) => `<button class="follow-opt" data-rel="use-follow" data-s="${s.id}" data-i="${i}"><span>${esc(o.text)}</span><small class="muted">${esc(chs.find(c => c.id === o.chapterId)?.title || '')}</small></button>`).join('')}</div>` : ''}
+        </div>`;
+      }).join('') || '<p class="empty">No setups yet. Add one above, or press Fill from my plan.</p>'}
+    </section>` : '<p class="empty">Mark your love interests above to see the board.</p>'}
+  </div>`;
+
+  const rerender = () => { const y = scrollY; renderRelations(main, p); scrollTo(0, y); };
+  main.onclick = async e => {
+    if (await handleHowClick(e, rerender)) return;
+    const b = e.target.closest('[data-rel]');
+    if (!b || b.tagName === 'SELECT') return;
+    const op = b.dataset.rel;
+    const S = id => p.setups.find(x => x.id === id);
+    if (op === 'love') { const c = p.codex.find(x => x.id === b.dataset.id); c.love = !c.love; touch(p); rerender(); }
+    else if (op === 'fill') fillFromPlan(p, rerender);
+    else if (op === 'add-setup') {
+      const v = $('#setup-cause').value.trim();
+      if (!v) { toast('Type what happens first.'); return; }
+      p.setups.push({ id: uid(), cause: v, chapterId: $('#setup-ch').value, effects: [] }); touch(p); rerender();
+    } else if (op === 'del-setup') { p.setups = p.setups.filter(x => x.id !== b.dataset.id); touch(p); rerender(); }
+    else if (op === 'add-effect') {
+      const inp = main.querySelector(`[data-effect-in="${b.dataset.s}"]`); const v = inp.value.trim();
+      if (!v) { toast('Type what it leads to.'); return; }
+      S(b.dataset.s).effects.push({ id: uid(), text: v, chapterId: '' }); touch(p); rerender();
+    } else if (op === 'del-effect') { const s = S(b.dataset.s); s.effects = s.effects.filter(f => f.id !== b.dataset.f); touch(p); rerender(); }
+    else if (op === 'follow') suggestFollow(p, S(b.dataset.s), rerender);
+    else if (op === 'use-follow') {
+      const o = r.options.list[Number(b.dataset.i)];
+      S(b.dataset.s).effects.push({ id: uid(), text: o.text, chapterId: o.chapterId }); r.options = null; touch(p); rerender();
+      toast('Added. Press "+ Add as scene" to put it in your plan.');
+    } else if (op === 'effect-scene') {
+      const s = S(b.dataset.s); const f = s.effects.find(x => x.id === b.dataset.f);
+      const ch = chs.find(c => c.id === f.chapterId); if (!ch) return;
+      const sc = newScene(f.text.split(/[.!?]/)[0].slice(0, 50));
+      sc.summary = f.text; sc.gap = true; ch.scenes.push(sc); touch(p);
+      toast(`Added to ${ch.title} in your Plan.`);
+    }
+  };
+  main.onchange = e => {
+    const t = e.target; const op = t.dataset.rel;
+    if (op === 'lead') { p.lead = t.value; p.codex.find(c => c.id === t.value).love = false; touch(p); rerender(); }
+    else if (op === 'pace') { p.codex.find(c => c.id === t.dataset.id).pace = t.value; touch(p); }
+    else if (op === 'stage') { const ch = chs.find(c => c.id === t.dataset.ch); ch.rel ||= {}; if (t.value) ch.rel[t.dataset.love] = t.value; else delete ch.rel[t.dataset.love]; touch(p); rerender(); }
+    else if (op === 'effect-ch') { const s = p.setups.find(x => x.id === t.dataset.s); s.effects.find(f => f.id === t.dataset.f).chapterId = t.value; touch(p); rerender(); }
+  };
+  main.oninput = null;
+}

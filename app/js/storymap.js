@@ -8,6 +8,7 @@ import { state, $, esc, touch, toast } from './app.js';
 import { allScenes, newAct, newChapter, newScene, newCodexEntry, uid, htmlToText } from './store.js';
 import { completeText, parseJsonLoose, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
+import { setupsForPlanning, lovers, stageAt, chaptersOf } from './relations.js';
 
 const COLORS = ['#d7b58c', '#e3a99b', '#a9c3a0', '#9fb4d6', '#c9a3d4', '#e0c872', '#8fd0c4', '#d99a6c', '#b8b0a6', '#f0a0b8', '#a8c8e8', '#c8d890'];
 const S = () => (state.ui.story ||= {});
@@ -54,7 +55,7 @@ function gapPrompt(p, direction) {
   const threads = p.threads.map(t => `- ${t.name} [${t.kind}]: ${t.arc || ''}`).join('\n');
   return {
     system: bookSystem(p, PLAN_ROLE),
-    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT:\n"""\n${p.premise || '(not written yet)'}\n"""\n\nCAST:\n${castList(p)}\n\nTHREADS:\n${threads || '(none)'}\n\nTHE PLAN SO FAR, IN ORDER:\n${outline}\n\n${direction ? `THE AUTHOR WANTS THIS TO HAPPEN (work it in and follow its consequences):\n${direction}\n\n` : ''}Find the gaps: places where the story jumps, where a big moment has no fallout yet (e.g. a one-night stand that should make someone jealous a few days later), where a thread disappears for too long, or where a relationship moves too fast. Propose 4 to 10 new scenes to fill them. Keep every thread alive and let them collide: what one love interest does should ripple to the others.\n\nEach proposal says which scene it goes after (a tag like "S3"), a short title, a 2 to 3 sentence summary, the POV character's name, the thread names it moves, and one line on why it is needed.\n\nReturn JSON exactly like: {"proposals":[{"after":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}]}` }],
+    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT:\n"""\n${p.premise || '(not written yet)'}\n"""\n\nCAST:\n${castList(p)}\n\nTHREADS:\n${threads || '(none)'}\n\n${setupsForPlanning(p) ? setupsForPlanning(p) + '\n\n' : ''}${lovers(p).length ? 'WHERE EACH RELATIONSHIP ENDS UP: ' + lovers(p).map(e => `${e.name}: ${stageAt(p, e.id, chaptersOf(p).at(-1)?.id) || 'not set'}`).join('; ') + '\n\n' : ''}THE PLAN SO FAR, IN ORDER:\n${outline}\n\n${direction ? `THE AUTHOR WANTS THIS TO HAPPEN (work it in and follow its consequences):\n${direction}\n\n` : ''}Find the gaps: setups marked NO PAYOFF YET first, then places where the story jumps, where a big moment has no fallout yet (e.g. a one-night stand that should make someone jealous a few days later), where a thread disappears for too long, or where a relationship moves too fast. Propose 4 to 10 new scenes to fill them. Keep every thread alive and let them collide: what one love interest does should ripple to the others.\n\nEach proposal says which scene it goes after (a tag like "S3"), a short title, a 2 to 3 sentence summary, the POV character's name, the thread names it moves, and one line on why it is needed.\n\nReturn JSON exactly like: {"proposals":[{"after":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}]}` }],
   };
 }
 
@@ -71,7 +72,14 @@ export async function buildPlan(p, rerender) {
     // Threads: keep the author's, add new ones.
     for (const t of j.threads || []) {
       if (!t.name || p.threads.some(x => x.name.toLowerCase() === t.name.toLowerCase())) continue;
-      p.threads.push({ id: uid(), name: t.name, kind: t.kind || 'romance', arc: t.arc || '', who: (t.who || []).map(n => findChar(p, n, true)?.id).filter(Boolean), color: COLORS[p.threads.length % COLORS.length] });
+      const who = (t.who || []).map(n => findChar(p, n, true)).filter(Boolean);
+      p.threads.push({ id: uid(), name: t.name, kind: t.kind || 'romance', arc: t.arc || '', who: who.map(e => e.id), color: COLORS[p.threads.length % COLORS.length] });
+      // A romance thread pairs the lead with a love interest: mark him for the Relationships tab.
+      if ((t.kind || 'romance') === 'romance' && who.length === 2) {
+        const lead = p.codex.find(e => e.id === p.lead) || p.codex.find(e => e.role === 'pov') || who[0];
+        p.lead ||= lead.id;
+        who.filter(e => e.id !== p.lead).forEach(e => { e.love = true; });
+      }
     }
     // Remove the empty placeholder scenes/chapters/acts, keep anything the author has written.
     p.acts.forEach(a => a.chapters.forEach(c => { c.scenes = c.scenes.filter(sc => !isEmptyScene(sc)); }));
