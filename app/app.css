@@ -586,3 +586,10 @@ body[data-view="library"] .ai-pill, body[data-view="settings"] .ai-pill{margin-l
 .topbar .tabs .tab{white-space:nowrap;}
 @media (max-width:1380px){ .tab{padding:8px 8px; font-size:13px;} .topbar .goal .goal-track{display:none;} .book-title{max-width:140px;} }
 @media (max-width:1180px){ .topbar .goal, .draft-tag{display:none;} }
+.board.secrets td{min-width:130px;}
+.board.secrets .lane-h b{display:inline-block; max-width:220px; margin-bottom:4px;}
+.board.secrets td.in{background:rgba(169,195,160,.18);}
+.repeats{display:grid; gap:4px; margin-top:8px;}
+.rep{border-bottom:1px solid var(--hair); padding:4px 0; font-size:14px;}
+.spice-ai{margin-top:10px;}
+.board.secrets .lane-h .x{margin-left:6px;}

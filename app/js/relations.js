@@ -29,6 +29,7 @@ export function leadOf(p) {
 
 export function ensureRel(p) {
   p.setups ||= [];
+  p.secrets ||= [];
   return p;
 }
 
@@ -67,6 +68,15 @@ export function relationsBlock(p, chapterId) {
     return ci >= 0 && ci <= idx && !s.effects.some(f => f.chapterId && chs.findIndex(c => c.id === f.chapterId) <= idx);
   });
   if (open.length) lines.push('THINGS THAT HAVE HAPPENED AND STILL MATTER (let them colour how people act):\n' + open.map(s => `- ${s.cause}${s.effects.length ? ` (it will lead to: ${s.effects.map(f => f.text).join('; ')})` : ''}`).join('\n'));
+  const secrets = (p.secrets || []).filter(x => { const ci = chs.findIndex(c => c.id === x.chapterId); return ci < 0 || ci <= idx; });
+  if (secrets.length) {
+    const chars = p.codex.filter(e => e.type === 'character');
+    lines.push('SECRETS (who knows what at this point). A character who does not know must not act on it or hint they know:\n' + secrets.map(x => {
+      const knows = chars.filter(c => { const k = x.knows?.[c.id]; if (!k) return false; const ki = chs.findIndex(ch => ch.id === k); return k === 'always' || (ki >= 0 && ki <= idx); });
+      const not = chars.filter(c => !knows.includes(c));
+      return `- ${x.text}. Knows: ${knows.map(c => c.name).join(', ') || 'nobody yet'}. Does NOT know: ${not.map(c => c.name).join(', ') || 'nobody'}.`;
+    }).join('\n'));
+  }
   return lines.join('\n');
 }
 
@@ -231,7 +241,10 @@ export function renderRelations(main, p) {
           ${opts ? `<div class="follow-opts">${opts.map((o, i) => `<button class="follow-opt" data-rel="use-follow" data-s="${s.id}" data-i="${i}"><span>${esc(o.text)}</span><small class="muted">${esc(chs.find(c => c.id === o.chapterId)?.title || '')}</small></button>`).join('')}</div>` : ''}
         </div>`;
       }).join('') || '<p class="empty">No setups yet. Add one above, or press Fill from my plan.</p>'}
-    </section>` : '<p class="empty">Mark your love interests above to see the board.</p>'}
+    </section>
+
+    ${secretsView(p, chs, chars)}
+    ${spiceView(p)}` : '<p class="empty">Mark your love interests above to see the board.</p>'}
   </div>`;
 
   const rerender = () => { const y = scrollY; renderRelations(main, p); scrollTo(0, y); };
@@ -254,6 +267,13 @@ export function renderRelations(main, p) {
       S(b.dataset.s).effects.push({ id: uid(), text: v, chapterId: '' }); touch(p); rerender();
     } else if (op === 'del-effect') { const s = S(b.dataset.s); s.effects = s.effects.filter(f => f.id !== b.dataset.f); touch(p); rerender(); }
     else if (op === 'follow') suggestFollow(p, S(b.dataset.s), rerender);
+    else if (op === 'add-secret') {
+      const v = $('#secret-text').value.trim();
+      if (!v) { toast('Type the secret first.'); return; }
+      p.secrets.push({ id: uid(), text: v, chapterId: $('#secret-ch').value, knows: {} }); touch(p); rerender();
+    } else if (op === 'del-secret') { p.secrets = p.secrets.filter(x => x.id !== b.dataset.id); touch(p); rerender(); }
+    else if (op === 'spice-scan') { r.spice = phraseRepeats(p); r.spiceAi = null; rerender(); }
+    else if (op === 'spice-ai') spiceAi(p, rerender);
     else if (op === 'use-follow') {
       const o = r.options.list[Number(b.dataset.i)];
       S(b.dataset.s).effects.push({ id: uid(), text: o.text, chapterId: o.chapterId }); r.options = null; touch(p); rerender();
@@ -271,7 +291,100 @@ export function renderRelations(main, p) {
     if (op === 'lead') { p.lead = t.value; p.codex.find(c => c.id === t.value).love = false; touch(p); rerender(); }
     else if (op === 'pace') { p.codex.find(c => c.id === t.dataset.id).pace = t.value; touch(p); }
     else if (op === 'stage') { const ch = chs.find(c => c.id === t.dataset.ch); ch.rel ||= {}; if (t.value) ch.rel[t.dataset.love] = t.value; else delete ch.rel[t.dataset.love]; touch(p); rerender(); }
+    else if (op === 'knows') { const x = p.secrets.find(z => z.id === t.dataset.s); x.knows ||= {}; if (t.value) x.knows[t.dataset.c] = t.value; else delete x.knows[t.dataset.c]; touch(p); }
+    else if (op === 'secret-ch') { p.secrets.find(z => z.id === t.dataset.s).chapterId = t.value; touch(p); }
     else if (op === 'effect-ch') { const s = p.setups.find(x => x.id === t.dataset.s); s.effects.find(f => f.id === t.dataset.f).chapterId = t.value; touch(p); rerender(); }
   };
   main.oninput = null;
+}
+
+
+// ---------- who knows what ----------
+function secretsView(p, chs, chars) {
+  const opts = (sel, withAlways) => `<option value="">${withAlways ? "Doesn't know" : 'From the start'}</option>${withAlways ? `<option value="always" ${sel === 'always' ? 'selected' : ''}>Always knew</option>` : ''}${chs.map((c, i) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${withAlways ? 'Finds out in ' : ''}${i + 1}. ${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</option>`).join('')}`;
+  return `
+    <section class="velvet card">
+      <h2 class="display sm">Who knows what</h2>
+      <p class="muted small">Secrets, and when each person finds out. The AI never lets someone act on a secret before they know it.</p>
+      <div class="setup-add">
+        <input class="field" id="secret-text" placeholder="The secret, e.g. Rosa slept with Jax">
+        <select class="field sm" id="secret-ch">${opts('', false).replace('From the start', 'True from the start')}</select>
+        <button class="btn btn-outline sm" data-rel="add-secret">Add</button>
+      </div>
+      ${(p.secrets || []).length ? `<div class="board-wrap"><table class="board secrets">
+        <thead><tr><th class="lane-h">Secret</th>${chars.map(c => `<th>${esc(c.name.split(/\s+/)[0])}</th>`).join('')}</tr></thead>
+        <tbody>${p.secrets.map(x => `<tr>
+          <th class="lane-h"><b>${esc(x.text)}</b><button class="x" data-rel="del-secret" data-id="${x.id}" title="Remove">✕</button>
+            <select class="field xs" data-rel="secret-ch" data-s="${x.id}" title="When it becomes true">${opts(x.chapterId, false).replace('From the start', 'True from the start')}</select></th>
+          ${chars.map(c => `<td class="${x.knows?.[c.id] ? 'in' : ''}"><select class="stage-sel" data-rel="knows" data-s="${x.id}" data-c="${c.id}">${opts(x.knows?.[c.id] || '', true)}</select></td>`).join('')}
+        </tr>`).join('')}</tbody></table></div>` : '<p class="empty">No secrets yet.</p>'}
+    </section>`;
+}
+
+// ---------- spice check: repeated moves across steamy scenes ----------
+const COMMON = new Set('the a an and or but of to in on at for with his her he she i me my you your it its was were is be as that this then than so we they them their him from into up down out over just like not no'.split(' '));
+export function phraseRepeats(p, n = 4) {
+  const scenes = allScenes(p).filter(x => htmlToText(x.scene.html).trim());
+  const spicy = scenes.filter(x => x.scene.spicy);
+  const pool = spicy.length >= 2 ? spicy : scenes;
+  const seen = new Map(), wordsOf = new Map();
+  for (const x of pool) {
+    const words = htmlToText(x.scene.html).toLowerCase().replace(/[^a-z'\s]/g, ' ').split(/\s+/).filter(Boolean);
+    wordsOf.set(x.scene.title, words);
+    const here = new Set();
+    for (let i = 0; i + n <= words.length; i++) {
+      const g = words.slice(i, i + n);
+      if (g.filter(w => !COMMON.has(w)).length < 2) continue;
+      here.add(g.join(' '));
+    }
+    for (const g of here) { if (!seen.has(g)) seen.set(g, []); seen.get(g).push(x.scene.title); }
+  }
+  // Overlapping 4-word runs from one long repeated passage are merged back into one phrase.
+  const groups = new Map();
+  for (const [g, where] of seen) if (where.length >= 2) { const k = where.join('|'); if (!groups.has(k)) groups.set(k, new Set()); groups.get(k).add(g); }
+  const list = [];
+  for (const [k, grams] of groups) {
+    const where = k.split('|');
+    const words = wordsOf.get(where[0]) || [];
+    let run = null;
+    for (let i = 0; i + n <= words.length; i++) {
+      if (grams.has(words.slice(i, i + n).join(' '))) { run = run ? { ...run, end: i + n } : { start: i, end: i + n }; }
+      else if (run && i >= run.end) { list.push({ phrase: words.slice(run.start, run.end).join(' '), where }); run = null; }
+    }
+    if (run) list.push({ phrase: words.slice(run.start, run.end).join(' '), where });
+  }
+  list.sort((a, b) => b.where.length - a.where.length || b.phrase.length - a.phrase.length).splice(25);
+  return { onlySpicy: spicy.length >= 2, checked: pool.length, list };
+}
+
+async function spiceAi(p, rerender) {
+  const spicy = allScenes(p).filter(x => x.scene.spicy && htmlToText(x.scene.html).trim());
+  if (spicy.length < 2) { toast('Tick "Steamy scene" on at least two scenes first (Write, Scene tab).'); return; }
+  if (!pickModel(state.settings, 'voice')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
+  R().busy = 'spice'; rerender();
+  const body = spicy.map((x, i) => `[${i + 1}] ${x.chapter.title} / ${x.scene.title} (with ${lovers(p).filter(e => countMentions(e, htmlToText(x.scene.html)) > 0).map(e => e.name).join(', ') || 'unknown'}):\n${x.scene.summary || ''}\n"""\n${htmlToText(x.scene.html).slice(0, 2500)}\n"""`).join('\n\n');
+  try {
+    const out = await completeText({ settings: state.settings, task: 'voice', maxTokens: 2000, system: bookSystem(p, 'You are a frank, skilled editor of explicit romance. You spot repetition across sex scenes so each one feels distinct to its partner and moment. Reply with JSON only.'),
+      messages: [{ role: 'user', content: `THE STEAMY SCENES (excerpts):\n\n${body}\n\nFind what repeats across these scenes: the same acts in the same order, the same body beats or reactions, the same phrases or metaphors, the same setting or position, and any love interest whose scenes feel interchangeable with another's. For each, say which scenes and give one concrete way to make it distinct for that partner.\n\nReturn JSON exactly like: {"repeats":[{"what":"...","scenes":[1,3],"fix":"..."}],"summary":"one line"}` }] });
+    R().spiceAi = parseJsonLoose(out) || { summary: 'The AI did not send back a result. Try again.', repeats: [] };
+    R().spiceScenes = spicy.map(x => x.scene.title);
+  } catch (e) { toast(e.message, 'error'); }
+  R().busy = null; rerender();
+}
+
+function spiceView(p) {
+  const r = R();
+  const sp = r.spice, ai = r.spiceAi;
+  return `
+    <section class="velvet card">
+      <h2 class="display sm">Spice check</h2>
+      <p class="muted small">With many partners, sex scenes start to repeat: the same moves, phrases and body beats. Mark scenes as "Steamy scene" in Write (Scene tab), then check them here.</p>
+      <div class="row-actions">
+        <button class="btn btn-outline sm" data-rel="spice-scan">Find repeated phrases · free</button>
+        <button class="btn btn-gold sm" data-rel="spice-ai" ${r.busy ? 'disabled' : ''}>${r.busy === 'spice' ? 'Reading your scenes…' : '✦ Check for repeated moves'}</button>
+      </div>
+      ${sp ? `<p class="small muted">Checked ${sp.checked} ${sp.onlySpicy ? 'steamy ' : ''}scene${sp.checked === 1 ? '' : 's'}${sp.onlySpicy ? '' : ' (mark steamy scenes to check only those)'}.</p>
+        ${sp.list.length ? `<div class="repeats">${sp.list.map(x => `<div class="rep"><b>"${esc(x.phrase)}"</b> <span class="muted small">in ${x.where.length} scenes: ${esc(x.where.join(', '))}</span></div>`).join('')}</div>` : '<p class="small good">No phrases repeat across scenes.</p>'}` : ''}
+      ${ai ? `<div class="spice-ai"><p class="small"><b>${esc(ai.summary || '')}</b></p>${(ai.repeats || []).map(x => `<div class="setup-item"><b>${esc(x.what)}</b> <span class="muted small">· ${esc((x.scenes || []).map(i => r.spiceScenes?.[i - 1] || i).join(', '))}</span><p class="small">${esc(x.fix || '')}</p></div>`).join('')}</div>` : ''}
+    </section>`;
 }

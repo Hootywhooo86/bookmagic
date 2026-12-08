@@ -278,6 +278,7 @@ function scenePanel() {
       <label class="lbl">Summary and beats <button class="link-btn" data-ai="summary" title="Write the summary from the scene text">✦ Summarise</button></label>
       <p class="muted small help">A few lines on what happens. It shows on your Plan, and the AI follows it when it helps you write.</p>
       <textarea class="field" rows="6" data-scene-field="summary" placeholder="e.g. Mara meets the clerk at the dock and decides she doesn't like him.">${esc(scene.summary)}</textarea>
+      <label class="check small"><input type="checkbox" data-scene-spicy ${scene.spicy ? 'checked' : ''}> Steamy scene <span class="muted">(the Spice check compares these for repeated moves)</span></label>
     </div>
     <div class="pblock row-actions">
       <button class="btn btn-outline sm" data-scene-move="-1" ${idx === 0 ? 'disabled' : ''}>Move up</button>
@@ -912,7 +913,10 @@ function bindWrite(main) {
       if (f === 'pov') { renderTree(); W.deep = null; }
     }
   });
-  main.addEventListener('change', e => { if (e.target.dataset.sceneField === 'pov') renderPanel(); });
+  main.addEventListener('change', e => {
+    if (e.target.dataset.sceneField === 'pov') renderPanel();
+    if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; touch(W.p); }
+  });
 }
 
 function openSceneHeadOnly() {
