@@ -5,6 +5,7 @@ import { completeText, pickModel } from './ai.js';
 import { summaryPrompt } from './prompts.js';
 import { NARRATION, genrePicker, genreClick } from './setup.js';
 import { howBox, handleHowClick } from './help.js';
+import { storyMap, buildPlan, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 
 export function renderPlan(main, p) {
   const povFilter = state.ui.povFilter || '';
@@ -45,7 +46,9 @@ export function renderPlan(main, p) {
       'Type in a card to write a short summary of what happens. It saves as you type.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
+      'New: write what your book is about in the <b>Story map</b> and press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
     ])}
+    ${storyMap(p)}
     <div class="plan-tools">
       <label class="small">Show POV
         <select class="field sm" data-plan="pov"><option value="">Everyone</option>${chars.map(c => `<option value="${c.id}" ${c.id === povFilter ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
@@ -68,7 +71,8 @@ export function renderPlan(main, p) {
                     <a class="label" href="#/b/${p.id}/write/${s.id}">${esc(s.title)}</a>
                     <span class="chip st-${s.status.toLowerCase()}">${s.status}</span>
                   </header>
-                  <div class="small muted">${pov ? 'POV ' + esc(pov.name) : 'No POV'} · ${fmt(s.words)} words</div>
+                  <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}${pov ? 'POV ' + esc(pov.name) : 'No POV'} · ${fmt(s.words)} words</div>
+                  ${threadChips(p, s)}
                   <textarea class="field plain" rows="4" data-summary="${s.id}" placeholder="What happens here?">${esc(s.summary)}</textarea>
                   <div class="row-actions">
                     <select class="field xs" data-status-for="${s.id}">${SCENE_STATUSES.map(x => `<option ${x === s.status ? 'selected' : ''}>${x}</option>`).join('')}</select>
@@ -84,8 +88,15 @@ export function renderPlan(main, p) {
     <button class="btn btn-outline" data-plan="add-act">+ Act</button>
   </div>`;
 
+  if (state.ui.autoPlan === p.id) {
+    state.ui.autoPlan = null;
+    if (pickModel(state.settings, 'chat')) buildPlan(p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); });
+    else toast('Connect an AI in AI settings, then press Build my plan here.');
+  }
+
   main.oninput = e => {
     const t = e.target;
+    if (handleStoryInput(e, p)) return;
     if (t.dataset.summary) { findScene(p, t.dataset.summary).scene.summary = t.value; touch(p); }
     if (t.dataset.book) { p[t.dataset.book] = t.value; touch(p); const bt = $('.book-title'); if (bt && t.dataset.book === 'title') bt.textContent = t.value; }
     if (t.dataset.goal) { p.goals[t.dataset.goal] = Math.max(0, Number(t.value) || 0); touch(p); }
@@ -99,6 +110,7 @@ export function renderPlan(main, p) {
   };
   main.onclick = async e => {
     if (await handleHowClick(e, () => renderPlan(main, p))) return;
+    if (handleStoryClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     const gt = e.target.closest('[data-genre],[data-flavour],[data-heat],[data-audience]');
     if (gt && genreClick(gt, p.genre)) { touch(p); state.ui.genreOpen = true; renderPlan(main, p); return; }
     const b = e.target.closest('[data-plan]');

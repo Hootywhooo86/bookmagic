@@ -76,11 +76,11 @@ export function narrationText(p) {
   return `${how}, ${tense}.`;
 }
 
-const STEPS = ['Name', 'Genre', 'How it\'s told', 'Characters', 'About them', 'Places', 'Ready'];
+const STEPS = ['Name', 'Genre', 'How it\'s told', 'Characters', 'About them', 'Places', 'Story', 'Ready'];
 let W;
 
 function reset(title = '') {
-  W = { step: 0, title, author: '', genre: { genres: [], flavours: [], heat: '', audience: 'Adult' }, style: '', tense: 'past', chars: [], places: [], about: 0 };
+  W = { step: 0, title, author: '', genre: { genres: [], flavours: [], heat: '', audience: 'Adult' }, style: '', tense: 'past', chars: [], places: [], about: 0, premise: '', moments: '' };
 }
 
 export function renderSetup(main, title) {
@@ -174,6 +174,14 @@ function body() {
     <div class="people">${W.places.map((pl, i) => `
       <div class="person velvet"><span class="label">${esc(pl.name)}</span><span class="small muted grow">${esc(pl.description)}</span><button class="x" data-w="del-place" data-i="${i}">✕</button></div>`).join('')}</div>`;
 
+  if (W.step === 6) return `
+    <h1 class="display">What's your book about?</h1>
+    <p class="lede">Tell it however it comes out: who she is, who the guys are, what goes wrong, how it ends. Bookmagic's AI turns this into your Plan, with the big moments laid out and a thread for every relationship. Optional: press Next to skip.</p>
+    <label class="lbl">The story</label>
+    <textarea class="field" id="w-premise" rows="7" placeholder="e.g. Rosa moves back to her hometown to run her late gran's bar and ends up tangled with five men who all want her, and all hate each other...">${esc(W.premise)}</textarea>
+    <label class="lbl">Big moments you already know <span class="muted">(optional, one per line)</span></label>
+    <textarea class="field" id="w-moments" rows="4" placeholder="e.g. She sleeps with Jax at the Halloween party.&#10;Rook finds out and they fight.">${esc(W.moments)}</textarea>`;
+
   const n = narrationById(W.style);
   return `
     <span class="script">ready when you are,</span>
@@ -185,8 +193,9 @@ function body() {
       <div class="velvet sum"><span class="label small gold">Characters</span><p>${W.chars.length ? W.chars.map(c => esc(c.name) + (c.role === 'pov' ? ' (POV)' : '')).join(', ') : 'None yet'}</p><p class="edit-where">✎ Edit, add or describe them in the <b>Codex</b></p></div>
       <div class="velvet sum"><span class="label small gold">Places</span><p>${W.places.length ? W.places.map(x => esc(x.name)).join(', ') : 'None yet'}</p><p class="edit-where">✎ Add more in the <b>Codex</b></p></div>
       <div class="velvet sum"><span class="label small gold">Voices</span><p>${povChars().length ? `${povChars().filter(c => c.voiceSample.trim()).length} of ${povChars().length} POV characters have a voice sample` : 'No POV characters'}</p><p class="edit-where">✎ Add voice samples in each character's <b>Codex</b> page</p></div>
+      <div class="velvet sum"><span class="label small gold">Story</span><p>${W.premise ? esc(W.premise.slice(0, 140)) + (W.premise.length > 140 ? '…' : '') : 'Not written yet'}</p><p class="edit-where">✎ Edit in <b>Plan</b>, under "Story map"</p></div>
     </div>
-    <p class="muted">Your first chapter and scene are ready. Press Start writing.</p>`;
+    <p class="muted">${W.premise ? 'Press Start writing and Bookmagic builds your Plan from your story first.' : 'Your first chapter and scene are ready. Press Start writing.'}</p>`;
 }
 
 function draw(main) {
@@ -200,7 +209,7 @@ function draw(main) {
       <div class="setup-nav">
         ${W.step > 0 ? '<button class="btn btn-outline" data-w="back">Back</button>' : '<a class="btn btn-outline" href="#/">Cancel</a>'}
         <span class="grow"></span>
-        ${[4, 5].includes(W.step) ? '<button class="btn-ghost label" data-w="skip">Skip for now</button>' : ''}
+        ${[4, 5, 6].includes(W.step) ? '<button class="btn-ghost label" data-w="skip">Skip for now</button>' : ''}
         <button class="btn btn-gold" data-w="${last ? 'finish' : 'next'}">${last ? 'Start writing' : 'Next'}</button>
       </div>
     </div>
@@ -245,6 +254,7 @@ function draw(main) {
 
 function save() {
   if ($('#w-title')) { W.title = $('#w-title').value.trim(); W.author = $('#w-author').value.trim(); }
+  if ($('#w-premise')) { W.premise = $('#w-premise').value.trim(); W.moments = $('#w-moments').value.trim(); }
   if ($('#w-about') && W.chars[W.about]) {
     W.chars[W.about].description = $('#w-about').value.trim();
     if ($('#w-voice')) W.chars[W.about].voiceSample = $('#w-voice').value.trim();
@@ -299,7 +309,10 @@ async function finish() {
   const firstPov = p.codex.find(e => e.role === 'pov');
   if (firstPov) p.acts[0].chapters[0].scenes[0].pov = firstPov.id;
   p.welcome = true;
+  p.premise = W.premise; p.keyMoments = W.moments;
   await addProject(p);
+  const toPlan = !!W.premise;
   reset();
-  go(`#/b/${p.id}/write`);
+  if (toPlan) { state.ui.autoPlan = p.id; go(`#/b/${p.id}/plan`); }
+  else go(`#/b/${p.id}/write`);
 }

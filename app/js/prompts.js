@@ -43,9 +43,15 @@ function storySoFar(p, idx) {
   return 'STORY SO FAR (scene summaries, in order; if a summary disagrees with the STORY FACTS, the facts are right):\n' + lines.join('\n');
 }
 
+function threadsBlock(p, scene) {
+  const ts = (scene.threads || []).map(id => (p.threads || []).find(t => t.id === id)).filter(Boolean);
+  return ts.length ? 'THREADS THIS SCENE MOVES FORWARD:\n' + ts.map(t => `- ${t.name}${t.arc ? `: ${t.arc}` : ''}`).join('\n') : '';
+}
+
 export function bookSystem(p, role) {
   return [role, `Book: "${p.title}"${p.author ? ` by ${p.author}` : ''}.`, genreText(p),
-    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', styleBlock(p)].filter(Boolean).join('\n\n');
+    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '',
+    p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', styleBlock(p)].filter(Boolean).join('\n\n');
 }
 
 export function sceneContext(p, sceneId, { upToText } = {}) {
@@ -65,6 +71,7 @@ export function sceneContext(p, sceneId, { upToText } = {}) {
     `WHERE WE ARE: ${loc.act.title} / ${loc.chapter.title} / ${scene.title}.`,
     voiceLock(p, pov),
     codexBlock(mentioned),
+    threadsBlock(p, scene),
     correctionsBlock(p, scene.pov),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
     scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',
