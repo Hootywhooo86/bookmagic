@@ -8,6 +8,7 @@ import { mentionsIn } from './codex.js';
 import { narrationText, genreText } from './setup.js';
 import { styleBlock } from './style.js';
 import { relationsBlock } from './relations.js';
+import { earlierBooks } from './series.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
 
@@ -52,7 +53,7 @@ function threadsBlock(p, scene) {
 export function bookSystem(p, role) {
   return [role, `Book: "${p.title}"${p.author ? ` by ${p.author}` : ''}.`, genreText(p),
     narrationText(p) ? `How the book is told: ${narrationText(p)}` : '',
-    p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', styleBlock(p)].filter(Boolean).join('\n\n');
+    p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', earlierBooks(p), styleBlock(p)].filter(Boolean).join('\n\n');
 }
 
 export function sceneContext(p, sceneId, { upToText } = {}) {

@@ -5,6 +5,8 @@ import { completeText, pickModel } from './ai.js';
 import { summaryPrompt } from './prompts.js';
 import { NARRATION, genrePicker, genreClick } from './setup.js';
 import { howBox, handleHowClick } from './help.js';
+import { draftsCard, startNewDraft, switchToDraft, renameDraft, deleteDraft } from './drafts.js';
+import { seriesOf, recapPrompt } from './series.js';
 import { storyMap, buildPlan, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 
 export function renderPlan(main, p) {
@@ -33,12 +35,15 @@ export function renderPlan(main, p) {
           ${genrePicker(p.genre ||= { genres: [], flavours: [], heat: '', audience: '' })}
         </details>
       </div>
+      <div class="plan-side">
       <div class="velvet goals-card">
         <div class="label small">Goals</div>
         <label class="small">Words a day <input class="field sm" type="number" min="0" step="50" data-goal="daily" value="${p.goals.daily}"></label>
         <label class="small">Book length <input class="field sm" type="number" min="0" step="1000" data-goal="total" value="${p.goals.total}"></label>
         <div class="small muted">${fmt(total)} of ${fmt(p.goals.total)} words (${pct}%)</div>
         <span class="goal-track wide"><span style="width:${pct}%"></span></span>
+      </div>
+      ${draftsCard(p)}
       </div>
     </div>
     ${howBox('plan', 'What is the Plan?', [
@@ -49,6 +54,13 @@ export function renderPlan(main, p) {
       'New: write what your book is about in the <b>Story map</b> and press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
     ])}
     ${storyMap(p)}
+    ${seriesOf(p) ? `
+    <section class="velvet card recap">
+      <div class="row-between"><h2 class="display sm">Recap for the next book</h2><span class="muted small">Book ${p.bookNo} of ${esc(seriesOf(p).name)}</span></div>
+      <p class="muted small">What later books in the series need to remember: where every relationship stands, who knows what, open threads. The AI reads it whenever it writes the books that come after this one.</p>
+      <textarea class="field" rows="6" data-book="recap" placeholder="Write it yourself, or press the button and the AI writes it from your scene summaries.">${esc(p.recap || '')}</textarea>
+      <button class="btn btn-outline sm" data-plan="recap">✦ Write the recap from my plan</button>
+    </section>` : ''}
     <div class="plan-tools">
       <label class="small">Show POV
         <select class="field sm" data-plan="pov"><option value="">Everyone</option>${chars.map(c => `<option value="${c.id}" ${c.id === povFilter ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
@@ -103,6 +115,7 @@ export function renderPlan(main, p) {
   };
   main.onchange = e => {
     const t = e.target;
+    if (t.dataset.draft === 'name') { renameDraft(p, t.value); renderPlan(main, p); return; }
     if (t.dataset.told) { p.narration = { ...(p.narration || { tense: 'past' }), [t.dataset.told]: t.value }; touch(p); return; }
     if (t.dataset.statusFor) { findScene(p, t.dataset.statusFor).scene.status = t.value; touch(p); renderPlan(main, p); }
     if (t.dataset.plan === 'pov') { state.ui.povFilter = t.value; renderPlan(main, p); }
@@ -113,6 +126,15 @@ export function renderPlan(main, p) {
     if (handleStoryClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     const gt = e.target.closest('[data-genre],[data-flavour],[data-heat],[data-audience]');
     if (gt && genreClick(gt, p.genre)) { touch(p); state.ui.genreOpen = true; renderPlan(main, p); return; }
+    const d = e.target.closest('button[data-draft]');
+    if (d) {
+      if (d.dataset.draft === 'new') startNewDraft(p);
+      else if (d.dataset.draft === 'switch') switchToDraft(p, d.dataset.id);
+      else if (d.dataset.draft === 'delete') { if (!confirm('Delete this draft for good?')) return; deleteDraft(p, d.dataset.id); }
+      const y = scrollY; renderPlan(main, p); scrollTo(0, y);
+      const tag = $('.draft-tag'); if (tag) tag.textContent = (seriesOf(p) ? `Book ${p.bookNo} · ` : '') + p.draftName;
+      return;
+    }
     const b = e.target.closest('[data-plan]');
     if (!b) return;
     const op = b.dataset.plan;
@@ -124,6 +146,14 @@ export function renderPlan(main, p) {
       a.chapters.push(newChapter(`Chapter ${p.acts.reduce((k, a) => k + a.chapters.length, 0) + 1}`)); touch(p); renderPlan(main, p);
     } else if (op === 'add-act') {
       p.acts.push(newAct(`Act ${p.acts.length + 1}`)); touch(p); renderPlan(main, p);
+    } else if (op === 'recap') {
+      if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
+      const lines = p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes.filter(s => s.summary.trim()).map(s => `- ${c.title} / ${s.title}: ${s.summary}`))).join('\n');
+      if (!lines) { toast('Add scene summaries first (or press Summarise scenes).'); return; }
+      b.disabled = true; b.textContent = '✦ Writing the recap…';
+      try { p.recap = (await completeText({ settings: state.settings, task: 'chat', maxTokens: 1200, ...recapPrompt(p, lines) })).trim(); touch(p); }
+      catch (err) { toast(err.message, 'error'); }
+      const y = scrollY; renderPlan(main, p); scrollTo(0, y);
     } else if (op === 'summarise-all') {
       if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
       const todo = p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes)).filter(s => !s.summary.trim() && htmlToText(s.html).length > 80);

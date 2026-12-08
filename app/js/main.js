@@ -9,6 +9,8 @@ import { renderVoice } from './voiceview.js';
 import { renderChat } from './chat.js';
 import { renderStyle } from './style.js';
 import { renderRelations } from './relations.js';
+import { loadSeries, pullSeries, seriesOf, seriesById, booksIn, newSeries, joinSeries, leaveSeries, toastJoined, saveSeries } from './series.js';
+import { ensureDrafts } from './drafts.js';
 import { renderSetup } from './setup.js';
 import { exportBook } from './export.js';
 import { suggestedModel } from './providers.js';
@@ -61,15 +63,39 @@ function topbar() {
   return `
     <header class="topbar">
       <a href="#/" class="brand"><span class="gold-text">Bookmagic</span></a>
-      ${p ? `<span class="book-title" title="${esc(p.title)}">${esc(p.title)}</span>` : ''}
+      ${p ? `<span class="book-title" title="${esc(p.title)}">${esc(p.title)}</span><span class="draft-tag" title="${seriesOf(p) ? esc(seriesOf(p).name + ', book ' + p.bookNo) : ''}">${seriesOf(p) ? `Book ${p.bookNo} · ` : ''}${esc(p.draftName || 'Draft 1')}</span>` : ''}
       ${mid}
       <button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${document.documentElement.dataset.theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
       <a href="#/settings" class="ai-pill label ${aiReady ? 'ok' : ''}" title="Connect your AI">${aiReady ? 'AI on' : 'Connect AI'}</a>
     </header>`;
 }
 
+function bookCard(b) {
+  const books = [...state.projects].sort((x, y) => y.updated - x.updated);
+  const ser = seriesOf(b);
+  return `
+        <article class="book velvet ${b === books[0] ? 'corners glow' : ''}">
+          <a href="#/b/${b.id}/write" class="book-link">
+            <span class="label eyebrow"><span class="diamond"></span>${ser ? `Book ${b.bookNo} · ` : ''}${fmt(projectWords(b))} words · ${allScenes(b).length} scenes</span>
+            <h2 class="display">${esc(b.title)}</h2>
+            ${b.author ? `<p class="muted">by ${esc(b.author)}</p>` : ''}
+            <p class="muted small">${esc(b.draftName || 'Draft 1')}${b.drafts?.length ? ` · ${b.drafts.length} earlier draft${b.drafts.length === 1 ? '' : 's'}` : ''} · edited ${ago(b.updated)}</p>
+          </a>
+          <div class="book-tools">
+            <a class="btn btn-gold sm" href="#/b/${b.id}/write">Open</a>
+            <select class="field xs" data-act="book-series" data-id="${b.id}" title="Put this book in a series">
+              <option value="">${ser ? 'Take out of series' : 'Series: none'}</option>
+              ${(state.series || []).map(s => `<option value="${s.id}" ${s.id === b.seriesId ? 'selected' : ''}>Series: ${esc(s.name)}</option>`).join('')}
+            </select>
+            ${ser ? `<label class="small muted">Book <input class="field xs book-no" type="number" min="1" data-act="book-no" data-id="${b.id}" value="${b.bookNo || 1}"></label>` : ''}
+            <button class="btn btn-outline sm" data-act="delete-book" data-id="${b.id}">Delete</button>
+          </div>
+        </article>`;
+}
+
 function renderLibrary(main) {
   const books = [...state.projects].sort((a, b) => b.updated - a.updated);
+  const loose = books.filter(b => !seriesOf(b));
   main.innerHTML = `
     <div class="library wrap-wide">
       <div class="lib-head">
@@ -83,20 +109,29 @@ function renderLibrary(main) {
         <button class="btn btn-outline" data-act="sample-book">Open the sample book</button>
         <label class="btn btn-outline">Import a backup<input type="file" id="import-file" accept=".json,application/json" hidden></label>
       </div>
-      ${books.length ? `<div class="books">${books.map(b => `
-        <article class="book velvet ${b === books[0] ? 'corners glow' : ''}">
-          <a href="#/b/${b.id}/write" class="book-link">
-            <span class="label eyebrow"><span class="diamond"></span>${fmt(projectWords(b))} words · ${allScenes(b).length} scenes</span>
-            <h2 class="display">${esc(b.title)}</h2>
-            ${b.author ? `<p class="muted">by ${esc(b.author)}</p>` : ''}
-            <p class="muted small">Edited ${ago(b.updated)}</p>
-          </a>
-          <div class="book-tools">
-            <a class="btn btn-gold sm" href="#/b/${b.id}/write">Open</a>
-            <button class="btn btn-outline sm" data-act="delete-book" data-id="${b.id}">Delete</button>
+      <div class="series-new velvet">
+        <span class="label small">Writing a series?</span>
+        <input id="series-name" class="field" placeholder="Series name, e.g. The Last Call Boys" maxlength="80">
+        <button class="btn btn-outline sm" data-act="new-series">Create series</button>
+        <span class="muted small">Books in a series share one universe: characters, places, style guide and story facts.</span>
+      </div>
+      ${(state.series || []).map(s => {
+        const bs = booksIn(s);
+        return `
+        <section class="series-block">
+          <div class="series-head">
+            <span class="script sm">series</span>
+            <input class="display series-name" data-series-name="${s.id}" value="${esc(s.name)}" title="Rename the series">
+            <span class="muted small">${bs.length} book${bs.length === 1 ? '' : 's'} · ${s.codex.length} shared Codex entries · ${s.facts.length} story facts${s.style ? ' · shared style guide' : ''}</span>
+            <span class="grow"></span>
+            <button class="btn btn-gold sm" data-act="series-book" data-id="${s.id}">+ New book in this series</button>
+            ${bs.length ? '' : `<button class="btn-ghost label" data-act="series-delete" data-id="${s.id}">Delete series</button>`}
           </div>
-        </article>`).join('')}</div>`
-      : `<div class="empty-lib velvet"><p>No books yet. Start one above, or open the sample book to see how it all works.</p></div>`}
+          ${bs.length ? `<div class="books">${bs.map(bookCard).join('')}</div>` : '<p class="empty">No books yet. Start one here, or move a book in with its "Series" menu.</p>'}
+        </section>`;
+      }).join('')}
+      ${loose.length ? `${state.series?.length ? '<h2 class="display sm lib-sub">Other books</h2>' : ''}<div class="books">${loose.map(bookCard).join('')}</div>`
+      : !books.length ? '<div class="empty-lib velvet"><p>No books yet. Start one above, or open the sample book to see how it all works.</p></div>' : ''}
       ${!suggestedModel(state.settings, 'chat') ? `<div class="hint velvet"><span class="diamond"></span><div><b>Connect an AI to draft, chat and run deep voice checks.</b> Bring your own key for Groq, OpenRouter, Claude, OpenAI, Gemini and more. <a href="#/settings">Open AI settings</a></div></div>` : ''}
     </div>`;
 }
@@ -111,6 +146,7 @@ async function route() {
   $('#app').innerHTML = topbar() + '<main id="main"></main>';
   const main = $('#main');
   const p = project();
+  if (p) { pullSeries(p); ensureDrafts(p); }
   if (p) document.title = `${p.title} · Bookmagic`;
   else document.title = 'Bookmagic';
   if (r.name === 'library') renderLibrary(main);
@@ -154,6 +190,14 @@ document.addEventListener('click', async e => {
       await removeProject(p.id);
       route();
     }
+  } else if (act === 'new-series') {
+    const name = $('#series-name').value.trim();
+    if (!name) { toast('Give the series a name first.'); return; }
+    newSeries(name); toast(`Series "${name}" created. Move books into it with their Series menu.`); route();
+  } else if (act === 'series-book') {
+    state.ui.newSeries = el.dataset.id; state.ui.newTitle = ''; go('#/new');
+  } else if (act === 'series-delete') {
+    state.series = state.series.filter(s => s.id !== el.dataset.id); saveSeries(); route();
   } else if (act === 'export-menu') {
     menu.hidden = !menu.hidden;
   } else if (act === 'export') {
@@ -164,6 +208,14 @@ document.addEventListener('click', async e => {
 });
 
 document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.act === 'book-series') {
+    const p = project(t.dataset.id);
+    if (!t.value) { leaveSeries(p); toast(`"${p.title}" is no longer in a series. It keeps its own copy of everything.`); }
+    else { const s = seriesById(t.value); const merged = joinSeries(p, s); toastJoined(p, s, merged); }
+    route(); return;
+  }
+  if (t.dataset.act === 'book-no') { const p = project(t.dataset.id); p.bookNo = Math.max(1, Number(t.value) || 1); touch(p); return; }
   if (e.target.id !== 'import-file') return;
   const file = e.target.files[0];
   if (!file) return;
@@ -178,6 +230,11 @@ document.addEventListener('change', async e => {
   } catch (err) { toast('Could not import: ' + err.message, 'error'); }
 });
 
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.seriesName;
+  if (id) { const s = seriesById(id); s.name = e.target.value; saveSeries(); }
+});
+
 document.addEventListener('keydown', e => {
   if (e.target.id === 'new-title' && e.key === 'Enter') $('[data-act="new-book"]').click();
 });
@@ -185,7 +242,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', () => { state.projects.forEach(p => { if ($('#save-status')?.dataset.state === 'busy') touch(p, { now: true }); }); });
 
-boot().then(route).catch(err => {
+boot().then(loadSeries).then(route).catch(err => {
   $('#app').innerHTML = `<div class="wrap-wide"><p>Bookmagic could not open its storage in this browser: ${esc(err.message)}. Private browsing windows can block it.</p></div>`;
 });
 

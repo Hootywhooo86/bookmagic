@@ -45,6 +45,7 @@ export function renderCodex(main, p, entryId) {
     const f = t.dataset.f;
     if (f === 'aliases') entry.aliases = t.value.split(',').map(x => x.trim()).filter(Boolean);
     else if (f === 'track') entry.track = t.checked;
+    else if (f === 'shared') entry.shared = t.checked;
     else entry[f] = t.value;
     touch(p);
     if (f === 'name') { const it = $(`.cx-item.on span`); if (it) it.textContent = t.value; }
@@ -59,6 +60,7 @@ export function renderCodex(main, p, entryId) {
     if (n) {
       const t = CODEX_TYPES.find(t => t.id === n.dataset.new);
       const ent = newCodexEntry(t.id, `New ${t.label.toLowerCase()}`);
+      if (p.seriesId) ent.shared = true;
       p.codex.push(ent); touch(p);
       go(`#/b/${p.id}/codex/${ent.id}`);
       setTimeout(() => { const i = $('[data-f="name"]'); i?.focus(); i?.select(); }, 30);
@@ -119,6 +121,7 @@ function entryEditor(p, e) {
       <label class="lbl">Other names <span class="muted">(comma separated: nicknames, surnames, titles)</span></label>
       <input class="field" data-f="aliases" value="${esc(e.aliases.join(', '))}" placeholder="e.g. Mara, the pilot">
       <label class="check small"><input type="checkbox" data-f="track" ${e.track !== false ? 'checked' : ''}> Spot this name in my manuscript</label>
+      ${p.seriesId ? `<label class="check small"><input type="checkbox" data-f="shared" ${e.shared ? 'checked' : ''}> Share with every book in the series <span class="muted">(changes here show up in the other books)</span></label>` : ''}
       <label class="lbl">Notes</label>
       <textarea class="field" rows="6" data-f="description" placeholder="Who or what is this? Appearance, history, secrets. The AI reads this when ${esc(e.name)} is in a scene.">${esc(e.description)}</textarea>
       ${isChar ? `

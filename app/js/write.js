@@ -9,6 +9,7 @@ import { quickCheck, deepCheckPrompt } from './voice.js';
 import { providerById } from './providers.js';
 import { howBox, handleHowClick } from './help.js';
 import { persistSettings } from './app.js';
+import { sceneVersions } from './drafts.js';
 
 let W = null; // the current write session
 
@@ -283,6 +284,23 @@ function scenePanel() {
       <button class="btn btn-outline sm" data-scene-move="1" ${idx === chapter.scenes.length - 1 ? 'disabled' : ''}>Move down</button>
       <button class="btn btn-outline sm" data-scene-new>New scene after</button>
       <button class="btn-ghost label danger" data-scene-del>Delete scene</button>
+    </div>
+    ${versionsBlock(scene)}`;
+}
+
+function versionsBlock(scene) {
+  const vs = sceneVersions(W.p, scene.id);
+  if (!vs.length && !scene.prevHtml) return '';
+  return `
+    <div class="pblock versions">
+      <label class="lbl">This scene in earlier drafts</label>
+      ${scene.prevHtml != null ? '<button class="btn btn-outline sm" data-unrestore>Put back what I had</button>' : ''}
+      ${vs.map((v, i) => `
+        <details class="before">
+          <summary class="small">${esc(v.draft)} <span class="muted">· ${v.words} words · ${new Date(v.date).toLocaleDateString()}</span></summary>
+          <div class="small version-text">${v.html}</div>
+          <button class="btn btn-outline sm" data-restore="${i}">Use this version</button>
+        </details>`).join('')}
     </div>`;
 }
 
@@ -818,6 +836,19 @@ function bindWrite(main) {
       s.pov = scene.pov;
       chapter.scenes.splice(chapter.scenes.indexOf(scene) + 1, 0, s);
       touch(p); go(`#/b/${p.id}/write/${s.id}`); return;
+    }
+    if (t.closest('[data-unrestore]')) {
+      const sc = cur().scene; const back = sc.prevHtml; delete sc.prevHtml;
+      ed.innerHTML = back || ''; onEditorInput(); refreshMarks(); renderPanel(); toast('Put back the text you had.'); return;
+    }
+    const rs = t.closest('[data-restore]');
+    if (rs) {
+      const v = sceneVersions(p, cur().scene.id)[Number(rs.dataset.restore)];
+      if (!v) return;
+      cur().scene.prevHtml = cur().scene.html;
+      ed.innerHTML = v.html; onEditorInput(); refreshMarks(); renderPanel();
+      toast(`Brought back the ${v.draft} version of this scene. Changed your mind? Press "Put back what I had" under the Scene tab.`);
+      return;
     }
     if (t.closest('[data-scene-del]')) {
       const { chapter, scene } = cur();

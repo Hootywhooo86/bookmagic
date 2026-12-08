@@ -2,6 +2,7 @@
 // who each person is, where it happens. Then show where each answer can be edited later.
 import { state, $, esc, addProject, go } from './app.js';
 import { newProject, newCodexEntry } from './store.js';
+import { seriesById, joinSeries, booksIn } from './series.js';
 
 export const NARRATION = [
   { id: 'first-single', title: 'One narrator, told as "I"', sub: 'One character tells the whole story in their own words.', example: 'I knew the moment I saw him that he was trouble.', pov: 'single' },
@@ -97,6 +98,7 @@ const povChars = () => W.chars.filter(c => c.role === 'pov');
 
 function body() {
   if (W.step === 0) return `
+    ${state.ui.newSeries && seriesById(state.ui.newSeries) ? `<p class="series-banner"><span class="diamond"></span> New book in <b>${esc(seriesById(state.ui.newSeries).name)}</b>. Characters, places, your style guide and story facts from the series come with it. Add the same names again and they'll link up.</p>` : ''}
     <h1 class="display">What's your book called?</h1>
     <p class="lede">A working title is fine. You can change it any time.</p>
     <label class="lbl">Book title</label>
@@ -310,7 +312,10 @@ async function finish() {
   if (firstPov) p.acts[0].chapters[0].scenes[0].pov = firstPov.id;
   p.welcome = true;
   p.premise = W.premise; p.keyMoments = W.moments;
+  const ser = state.ui.newSeries && seriesById(state.ui.newSeries);
+  state.ui.newSeries = null;
   await addProject(p);
+  if (ser) { p.bookNo = booksIn(ser).length + 1; joinSeries(p, ser); }
   const toPlan = !!W.premise;
   reset();
   if (toPlan) { state.ui.autoPlan = p.id; go(`#/b/${p.id}/plan`); }

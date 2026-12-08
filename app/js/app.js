@@ -21,6 +21,8 @@ export async function boot() {
   state.settings = await loadSettings();
 }
 
+export const hooks = { onTouch: null };
+
 export const project = id => state.projects.find(p => p.id === (id || state.route.params.book));
 
 // ---- saving: debounced, with a visible status ----
@@ -31,6 +33,7 @@ export function setSaveStatus(text) {
 }
 export function touch(p, { now = false } = {}) {
   p.updated = Date.now();
+  try { hooks.onTouch?.(p); } catch (e) { console.warn(e); }
   setSaveStatus('Saving…');
   clearTimeout(timers.get(p.id));
   const doSave = async () => {

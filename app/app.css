@@ -556,3 +556,33 @@ body[data-view="library"] .ai-pill, body[data-view="settings"] .ai-pill{margin-l
 .follow-opts{display:grid; gap:6px; margin-top:10px;}
 .follow-opt{display:flex; justify-content:space-between; gap:12px; text-align:left; padding:8px 10px; border:1px solid var(--hair); font-size:14px;}
 .follow-opt:hover{border-color:var(--gold); color:var(--gold);}
+
+/* ---------- Series and drafts ---------- */
+.draft-tag{font-size:12px; color:var(--muted); border:1px solid var(--hair); padding:2px 8px; white-space:nowrap;}
+.series-new{display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:14px 18px; margin-top:14px;}
+.series-new .field{flex:0 1 320px;}
+.series-block{margin-top:34px;}
+.series-head{display:flex; gap:14px; align-items:baseline; flex-wrap:wrap; border-bottom:1px solid var(--hair); padding-bottom:10px;}
+.script.sm{font-size:26px; display:inline;}
+.series-name{background:none; border:0; color:var(--champagne); font-size:26px; width:auto; min-width:200px; max-width:520px;}
+.series-name:focus{outline:1px solid var(--hair-strong);}
+.lib-sub{margin:34px 0 0;}
+.book-tools{flex-wrap:wrap;}
+.book-no{width:56px;}
+.series-banner{display:flex; gap:10px; align-items:center; border:1px solid var(--hair-strong); padding:10px 14px; margin-bottom:18px; font-size:14px;}
+.drafts-card{padding:16px 18px; margin-top:12px; display:grid; gap:8px;}
+.draft-now{display:flex; gap:8px; align-items:center;}
+.draft-name{width:120px;}
+.draft-old{display:flex; gap:8px; align-items:center; font-size:14px; border-top:1px solid var(--hair); padding-top:6px;}
+.recap{margin:0 0 20px; padding:22px 24px;}
+.recap .field{width:100%; margin:8px 0;}
+.version-text{max-height:260px; overflow:auto; border-left:2px solid var(--hair-strong); padding:6px 10px; margin:8px 0; font-family:var(--serif);}
+.version-text p{margin:0 0 8px;}
+.plan-side{width:300px; flex:0 0 300px;}
+.theme-btn{white-space:nowrap;}
+.field.book-no{width:64px;}
+.draft-now .muted{white-space:nowrap;}
+.draft-now .draft-name{flex:1; width:auto;}
+.topbar .tabs .tab{white-space:nowrap;}
+@media (max-width:1380px){ .tab{padding:8px 8px; font-size:13px;} .topbar .goal .goal-track{display:none;} .book-title{max-width:140px;} }
+@media (max-width:1180px){ .topbar .goal, .draft-tag{display:none;} }
