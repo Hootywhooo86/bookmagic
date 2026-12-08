@@ -3,7 +3,8 @@ import { state, $, $$, esc, paras, touch, recordWords, go, toast, fmt } from './
 import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
-import { continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES } from './prompts.js';
+import { continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, fixPrompt } from './prompts.js';
+import { uid } from './store.js';
 import { quickCheck, deepCheckPrompt } from './voice.js';
 import { providerById } from './providers.js';
 import { howBox, handleHowClick } from './help.js';
@@ -42,6 +43,8 @@ export function renderWrite(main, p, sceneId) {
           <span class="grow"></span>
           <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">✦ Continue</button>
           <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">✦ Rewrite</button>
+          <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">✦ Do [notes]</button>
+          <button data-cmd="ai-fix" class="gold" title="Correct something once and fix it across the chapter or book">✦ Fix everywhere</button>
         </div>
         <div class="paper">
           <div id="editor" class="prose" contenteditable="true" spellcheck="true" data-placeholder="Start writing… or open the AI tab to write from your beats."></div>
@@ -152,8 +155,24 @@ function updateFoot() {
 
 let markTimer, panelTimer;
 function refreshMarks() {
+  markBrackets();
   if (state.ui.noHighlight) { clearHighlights(); W.ranges = []; return; }
   W.ranges = highlightEditor($('#editor'), W.p.codex);
+}
+
+function markBrackets() {
+  if (!('highlights' in CSS)) return;
+  const ranges = [];
+  const walker = document.createTreeWalker($('#editor'), NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    for (const m of node.nodeValue.matchAll(BRACKET_RE)) {
+      const r = new Range(); r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length); ranges.push(r);
+    }
+  }
+  if (ranges.length) CSS.highlights.set('bracket-note', new Highlight(...ranges)); else CSS.highlights.delete('bracket-note');
+  const b = $('[data-cmd="ai-brackets"]');
+  if (b) b.textContent = ranges.length ? `✦ Do [notes] (${ranges.length})` : '✦ Do [notes]';
 }
 
 function onEditorInput() {
@@ -176,9 +195,11 @@ function onEditorInput() {
   }, 700);
 }
 
+const toHtml = text => text.trim().split(/\n\s*\n|\n/).filter(Boolean).map(t => `<p>${esc(t.trim())}</p>`).join('');
+
 function insertAtEnd(text) {
   const ed = $('#editor');
-  const html = text.trim().split(/\n\s*\n|\n/).filter(Boolean).map(t => `<p>${esc(t.trim())}</p>`).join('');
+  const html = toHtml(text);
   ed.insertAdjacentHTML('beforeend', html);
   onEditorInput();
   refreshMarks();
@@ -288,15 +309,22 @@ function aiPanel() {
       <input class="field" id="ai-direction" placeholder="Optional direction, e.g. 'she lies about the lantern'">
       ${empty ? `<button class="btn btn-outline sm wide" data-ai="beats" ${scene.summary ? '' : 'disabled title="Add a summary in the Scene tab first"'}>✦ Write this scene from its beats</button>` : ''}
       <label class="lbl">Rewrite a passage</label>
-      <p class="muted small">Select text in the editor, then pick how to rewrite it.</p>
-      <div class="chips-row">${Object.keys(REWRITE_MODES).map(m => `<button class="chip-btn" data-ai="rewrite" data-mode="${m}">${{ rephrase: 'Rephrase', tighten: 'Tighten', expand: 'Expand', voice: 'In POV voice', show: 'Show, don\'t tell' }[m]}</button>`).join('')}</div>
+      <p class="muted small">Select text in the editor, then pick how to rewrite it. If the AI barely changes it, Bookmagic makes it try again.</p>
+      <div class="chips-row">${Object.entries(REWRITE_MODES).map(([m, v]) => `<button class="chip-btn" data-ai="rewrite" data-mode="${m}">${v.label}</button>`).join('')}</div>
+      <div class="ai-row"><input class="field" id="ai-custom" placeholder="Or say what to do, e.g. make her flirt back"><button class="btn btn-outline sm" data-ai="rewrite" data-mode="custom">Go</button></div>
+      <label class="lbl">[Bracket] notes</label>
+      <p class="muted small">Type notes like <code>[make him angrier]</code> right after any line in the scene. Then press one button and every note is carried out at once, keeping the whole scene consistent.</p>
+      <button class="btn btn-outline sm" data-ai="brackets">✦ Do all [notes] in this scene</button>
     </div>
+    ${fixPanel()}
     <div class="pblock ai-out ${W.output || W.busy ? '' : 'hidden'}" id="ai-out">
-      <div class="label small gold">${W.outputMode === 'rewrite' ? 'Rewrite' : 'Draft'} ${W.busy ? '<span class="pulse">writing…</span>' : ''}</div>
+      <div class="label small gold">${{ rewrite: 'Rewrite', whole: 'Whole scene with your notes done', continue: 'Draft' }[W.outputMode] || 'Draft'} ${W.busy ? '<span class="pulse">writing…</span>' : ''}</div>
+      ${W.outputMode === 'rewrite' && W.original ? `<details class="before"><summary class="small muted">Show the original</summary><p class="small muted">${esc(W.original)}</p></details>` : ''}
+      ${W.retried ? '<p class="small gold">The first try barely changed anything, so Bookmagic asked again.</p>' : ''}
       <div class="ai-text" id="ai-text">${paras(W.output)}</div>
       <div class="row-actions">
         ${W.busy ? '<button class="btn btn-outline sm" data-ai="stop">Stop</button>' : `
-          <button class="btn btn-gold sm" data-ai="accept">${W.outputMode === 'rewrite' ? 'Replace selection' : 'Insert at end'}</button>
+          <button class="btn btn-gold sm" data-ai="accept">${W.outputMode === 'rewrite' ? 'Replace selection' : W.outputMode === 'whole' ? 'Replace the scene' : 'Insert at end'}</button>
           <button class="btn btn-outline sm" data-ai="retry">Try again</button>
           <button class="btn-ghost label" data-ai="discard">Discard</button>`}
       </div>
@@ -341,8 +369,15 @@ function voicePanel() {
 }
 
 // ---------- AI actions ----------
-async function runStream(mode, prompt, task = 'draft') {
+const sameness = (a, b) => {
+  const A = new Set(a.toLowerCase().match(/[\p{L}']+/gu) || []), B = new Set(b.toLowerCase().match(/[\p{L}']+/gu) || []);
+  let n = 0; A.forEach(w => { if (B.has(w)) n++; });
+  return n / Math.max(1, Math.max(A.size, B.size));
+};
+
+async function runStream(mode, prompt, task = 'draft', opts = {}) {
   W.abort?.abort();
+  W.retried = !!opts.retried;
   W.abort = new AbortController();
   W.output = '';
   W.outputMode = mode;
@@ -350,6 +385,7 @@ async function runStream(mode, prompt, task = 'draft') {
   W.lastPrompt = { mode, prompt, task };
   state.ui.rightTab = 'ai';
   renderPanel();
+  $('#ai-out')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   try {
     for await (const t of streamText({ settings: state.settings, task, ...prompt, signal: W.abort.signal })) {
       W.output += t;
@@ -360,13 +396,16 @@ async function runStream(mode, prompt, task = 'draft') {
     toast(e.message, 'error');
   }
   W.busy = null;
+  if (W && mode === 'rewrite' && !opts.retried && W.output && W.original && sameness(W.original, W.output) > 0.85 && W.retryPrompt) {
+    return runStream(mode, W.retryPrompt, task, { retried: true });
+  }
   if (W && state.ui.rightTab === 'ai') renderPanel();
 }
 
 async function aiAction(el) {
   const kind = el.dataset.ai;
   const p = W.p;
-  if (['continue', 'beats', 'rewrite', 'summary', 'deep'].includes(kind) && !pickModel(state.settings, kind === 'deep' ? 'voice' : 'draft')) {
+  if (['continue', 'beats', 'rewrite', 'brackets', 'summary', 'deep'].includes(kind) && !pickModel(state.settings, kind === 'deep' ? 'voice' : 'draft')) {
     toast('Connect an AI first, in AI settings.', 'error');
     return;
   }
@@ -383,13 +422,30 @@ async function aiAction(el) {
     const text = range ? range.toString().trim() : '';
     if (!text) { toast('Select a passage in the editor first.'); return; }
     W.selRange = range.cloneRange();
-    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, el.dataset.mode));
+    W.original = text;
+    const custom = el.dataset.mode === 'custom' ? ($('#ai-custom')?.value.trim() || '') : '';
+    if (el.dataset.mode === 'custom' && !custom) { toast('Type what you want done first.'); return; }
+    const mode = custom ? 'rephrase' : el.dataset.mode;
+    W.retryPrompt = rewritePrompt(p, W.sceneId, text, mode, custom, { retry: true });
+    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, mode, custom));
   }
+  if (kind === 'brackets') {
+    const text = $('#editor').innerText;
+    const n = [...text.matchAll(BRACKET_RE)].length;
+    if (!n) { toast('No [notes] found. Type a note in square brackets after a line, like [make this sadder].'); return; }
+    W.original = '';
+    return runStream('whole', bracketPrompt(p, W.sceneId, text));
+  }
+  if (kind === 'fix-find') return findFixes();
+  if (kind === 'fix-apply') return applyFixes();
+  if (kind === 'fix-toggle') { const it = W.fix.items[Number(el.dataset.i)]; it.on = !it.on; renderPanel(); return; }
+  if (kind === 'fix-close') { W.fix = null; renderPanel(); return; }
   if (kind === 'stop') { W.abort?.abort(); W.busy = null; renderPanel(); return; }
   if (kind === 'retry' && W.lastPrompt) return runStream(W.lastPrompt.mode, W.lastPrompt.prompt, W.lastPrompt.task);
   if (kind === 'discard') { W.output = ''; renderPanel(); return; }
   if (kind === 'accept') {
     if (W.outputMode === 'rewrite') replaceRange(W.selRange, W.output);
+    else if (W.outputMode === 'whole') { $('#editor').innerHTML = toHtml(W.output); onEditorInput(); refreshMarks(); }
     else insertAtEnd(W.output);
     W.output = ''; W.selRange = null;
     renderPanel();
@@ -421,6 +477,95 @@ async function aiAction(el) {
     W.busy = null;
     if (W) renderPanel();
   }
+}
+
+// ---------- fix everywhere ----------
+function fixPanel() {
+  const f = W.fix;
+  if (!f) return `<div class="pblock"><label class="lbl">Fix everywhere</label><p class="muted small">Spotted a mistake the AI made, or changed your mind about a detail? Correct it once and Bookmagic finds every place it shows up.</p><button class="btn btn-outline sm" data-cmd="ai-fix">✦ Fix everywhere</button></div>`;
+  const on = f.items.filter(i => i.on).length;
+  return `
+    <div class="pblock fix" id="fix">
+      <div class="row-between"><label class="lbl">Fix everywhere</label><button class="btn-ghost label" data-ai="fix-close">Close</button></div>
+      <textarea class="field" id="fix-in" rows="3" placeholder="What's true now? e.g. Callum's eyes are green, not blue. Or: Rosa has never been to the bar before chapter 5.">${esc(f.correction || '')}</textarea>
+      <div class="ai-row">
+        <select class="field sm" id="fix-scope"><option value="chapter" ${f.scope === 'chapter' ? 'selected' : ''}>This chapter</option><option value="book" ${f.scope === 'book' ? 'selected' : ''}>Whole book</option></select>
+        <button class="btn btn-gold sm" data-ai="fix-find" ${f.busy ? 'disabled' : ''}>${f.busy ? esc(f.busy) : '✦ Find every place'}</button>
+      </div>
+      <label class="check small"><input type="checkbox" id="fix-remember" ${f.remember ? 'checked' : ''}> Remember this as a story fact, so the AI never repeats the mistake</label>
+      ${f.done ? (f.items.length ? `
+        <p class="small">${f.items.length} place${f.items.length === 1 ? '' : 's'} to fix. Untick any you want to keep.</p>
+        ${f.items.map((it, i) => `
+          <div class="fix-item ${it.on ? '' : 'off'}">
+            <label class="check small"><input type="checkbox" data-ai="fix-toggle" data-i="${i}" ${it.on ? 'checked' : ''}> <b>${esc(it.where)}</b></label>
+            <p class="small del">${esc(it.find)}</p>
+            <p class="small ins">${esc(it.replace)}</p>
+            ${it.why ? `<p class="small muted">${esc(it.why)}</p>` : ''}
+          </div>`).join('')}
+        <button class="btn btn-gold sm" data-ai="fix-apply" ${on ? '' : 'disabled'}>Apply ${on} fix${on === 1 ? '' : 'es'}</button>`
+        : '<p class="small good">Nothing in that part of the book contradicts it.</p>') : ''}
+    </div>`;
+}
+
+async function findFixes() {
+  const f = W.fix;
+  f.correction = $('#fix-in').value.trim();
+  f.scope = $('#fix-scope').value;
+  f.remember = $('#fix-remember').checked;
+  if (!f.correction) { toast('Type the correction first.'); return; }
+  if (!pickModel(state.settings, 'voice')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
+  const { chapter } = cur();
+  const targets = allScenes(W.p).filter(x => (f.scope === 'book' || x.chapter === chapter) && htmlToText(x.scene.html).length > 20);
+  f.items = []; f.done = false;
+  for (const [i, loc] of targets.entries()) {
+    f.busy = `Reading scene ${i + 1} of ${targets.length}…`;
+    renderPanel();
+    try {
+      const out = await completeText({ settings: state.settings, task: 'voice', maxTokens: 3000, ...fixPrompt(W.p, loc, f.correction) });
+      const j = parseJsonLoose(out);
+      (j?.edits || []).filter(e => e.find && e.replace && e.find !== e.replace).forEach(e =>
+        f.items.push({ id: uid(), sceneId: loc.scene.id, where: `${loc.chapter.title} · ${loc.scene.title}`, find: e.find, replace: e.replace, why: e.why || '', on: true }));
+    } catch (e) { toast(e.message, 'error'); break; }
+  }
+  f.busy = null; f.done = true;
+  renderPanel();
+}
+
+function replaceInHtml(html, find, replace) {
+  const enc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (html.includes(enc(find))) return html.replace(enc(find), enc(replace));
+  if (html.includes(find)) return html.replace(find, enc(replace));
+  // Fall back to the text inside one paragraph.
+  const d = document.createElement('div');
+  d.innerHTML = html;
+  for (const el of d.querySelectorAll('p, div')) {
+    if (el.textContent.includes(find)) { el.textContent = el.textContent.replace(find, replace); return d.innerHTML; }
+  }
+  return null;
+}
+
+function applyFixes() {
+  const f = W.fix;
+  let ok = 0, missed = 0;
+  f.items.filter(i => i.on).forEach(it => {
+    const loc = findScene(W.p, it.sceneId);
+    if (!loc) { missed++; return; }
+    const next = replaceInHtml(loc.scene.html, it.find, it.replace);
+    if (next == null) { missed++; return; }
+    loc.scene.html = next;
+    loc.scene.words = countWords(htmlToText(next));
+    ok++;
+  });
+  if ($('#fix-remember')?.checked ?? f.remember) {
+    W.p.facts ||= [];
+    W.p.facts.push({ id: uid(), text: f.correction });
+  }
+  touch(W.p);
+  W.fix = null;
+  $('#editor').innerHTML = cur().scene.html;
+  W.lastWords = cur().scene.words;
+  updateFoot(); refreshMarks(); renderTree(); renderPanel();
+  toast(`${ok} fix${ok === 1 ? '' : 'es'} applied${missed ? `, ${missed} couldn't be found because the text changed` : ''}.${f.remember ? ' Saved as a story fact.' : ''}`);
 }
 
 // ---------- events ----------
@@ -469,7 +614,9 @@ function bindWrite(main) {
       else if (cmd === 'highlight') { state.ui.noHighlight = !state.ui.noHighlight; t.classList.toggle('on', !state.ui.noHighlight); refreshMarks(); }
       else if (cmd === 'focus') { document.body.classList.toggle('focus-mode'); }
       else if (cmd === 'ai-continue') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'continue' } }); }
-      else if (cmd === 'ai-rewrite') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'rewrite', mode: 'rephrase' } }); }
+      else if (cmd === 'ai-rewrite') { state.ui.rightTab = 'ai'; renderPanel(); toast('Pick how to rewrite it on the right.'); }
+      else if (cmd === 'ai-brackets') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'brackets' } }); }
+      else if (cmd === 'ai-fix') { state.ui.rightTab = 'ai'; W.fix ||= { items: [], remember: true, scope: 'chapter' }; renderPanel(); setTimeout(() => { $('#fix-in')?.focus(); $('#fix-in')?.scrollIntoView({ block: 'center' }); }, 50); }
       return;
     }
     if (t.closest('[data-welcome-done]')) { p.welcome = false; touch(p); renderWelcome(); return; }
@@ -477,7 +624,7 @@ function bindWrite(main) {
     const ptab = t.closest('[data-ptab]');
     if (ptab) { state.ui.rightTab = ptab.dataset.ptab; renderPanel(); return; }
     const ai = t.closest('[data-ai]');
-    if (ai) { e.preventDefault(); return aiAction(ai); }
+    if (ai) { if (ai.type !== 'checkbox') e.preventDefault(); return aiAction(ai); }
     const find = t.closest('[data-find]');
     if (find) {
       const r = findInEditor(find.dataset.find);

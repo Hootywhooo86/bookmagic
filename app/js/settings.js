@@ -9,6 +9,8 @@ const TASKS = [
   { id: 'voice', label: 'Deep voice check', hint: 'Line-by-line notes on POV drift. A careful, strong model gives the best notes.' },
 ];
 
+const ADULT_LABELS = { yes: '18+ allowed', depends: '18+ depends on model', no: 'Blocks 18+' };
+
 function tagChips(m) {
   const chips = (m.tags || []).map(t => `<span class="chip ${t === 'best' ? 'gold' : ''}">${TAG_LABELS[t]}</span>`);
   if (m.checked === false) chips.push('<span class="chip warn" title="We could not confirm this model name yet. Press Load models to check it against your account.">Check name</span>');
@@ -45,10 +47,12 @@ function providerCard(p) {
       <div>
         <h3 class="label">${esc(p.name)}</h3>
         ${p.starter ? '<span class="chip gold">Recommended start</span>' : ''}
+        ${p.adult ? `<span class="chip adult-${p.adult}" title="${esc(p.adultNote)}">${ADULT_LABELS[p.adult]}</span>` : ''}
       </div>
       <span class="status label ${on ? 'ok' : ''}">${on ? 'Connected' : 'Not connected'}</span>
     </header>
     <p class="muted small">${esc(p.blurb)}</p>
+    ${p.adult ? `<p class="small adult-note">${esc(p.adultNote)}</p>` : ''}
     ${p.noKey ? '' : `
     <label class="lbl">API key ${p.keyUrl ? `<a href="${p.keyUrl}" target="_blank" rel="noopener">Get a key</a>` : ''}</label>
     <div class="key-row">

@@ -18,6 +18,7 @@ export const TAG_LABELS = {
 export const PROVIDERS = [
   {
     id: 'openrouter', name: 'OpenRouter', kind: 'openai',
+    adult: 'depends', adultNote: 'Depends on the model. Many open models on OpenRouter allow adult fiction; Claude, GPT and Gemini usually refuse.',
     baseUrl: 'https://openrouter.ai/api/v1',
     keyUrl: 'https://openrouter.ai/keys',
     blurb: 'One key for hundreds of models from every lab. The easiest place to start.',
@@ -33,6 +34,7 @@ export const PROVIDERS = [
   },
   {
     id: 'groq', name: 'Groq', kind: 'openai',
+    adult: 'depends', adultNote: "Open models (Llama, Qwen, GPT-OSS) often allow adult fiction, but Groq's own rules can still block very explicit text.",
     baseUrl: 'https://api.groq.com/openai/v1',
     keyUrl: 'https://console.groq.com/keys',
     blurb: 'Open models at very high speed, with a generous free tier. Great for chat and quick rewrites.',
@@ -47,6 +49,7 @@ export const PROVIDERS = [
   },
   {
     id: 'anthropic', name: 'Anthropic (Claude)', kind: 'anthropic',
+    adult: 'no', adultNote: 'Claude usually declines explicit sex scenes. Fine for planning, voice checks and non-explicit writing.',
     baseUrl: 'https://api.anthropic.com/v1',
     keyUrl: 'https://console.anthropic.com/settings/keys',
     blurb: 'Claude models direct from Anthropic. Known for natural, character-true prose.',
@@ -59,6 +62,7 @@ export const PROVIDERS = [
   },
   {
     id: 'openai', name: 'OpenAI', kind: 'openai',
+    adult: 'no', adultNote: 'GPT models usually decline explicit sex scenes.',
     baseUrl: 'https://api.openai.com/v1',
     keyUrl: 'https://platform.openai.com/api-keys',
     blurb: 'GPT models direct from OpenAI.',
@@ -68,6 +72,7 @@ export const PROVIDERS = [
   },
   {
     id: 'gemini', name: 'Google Gemini', kind: 'openai',
+    adult: 'no', adultNote: 'Gemini blocks explicit sexual content.',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     keyUrl: 'https://aistudio.google.com/apikey',
     blurb: 'Gemini models with very long context, so whole manuscripts fit. Has a free tier.',
@@ -77,6 +82,7 @@ export const PROVIDERS = [
   },
   {
     id: 'mistral', name: 'Mistral', kind: 'openai',
+    adult: 'depends', adultNote: "Mistral's models are fairly open for adult fiction, but results vary.",
     baseUrl: 'https://api.mistral.ai/v1',
     keyUrl: 'https://console.mistral.ai/api-keys',
     blurb: 'European models, good at multilingual writing.',
@@ -87,6 +93,7 @@ export const PROVIDERS = [
   },
   {
     id: 'deepseek', name: 'DeepSeek', kind: 'openai',
+    adult: 'depends', adultNote: 'Often allows adult fiction, but results vary.',
     baseUrl: 'https://api.deepseek.com/v1',
     keyUrl: 'https://platform.deepseek.com/api_keys',
     blurb: 'Strong models at a very low price.',
@@ -97,15 +104,17 @@ export const PROVIDERS = [
   },
   {
     id: 'xai', name: 'xAI (Grok)', kind: 'openai',
+    adult: 'yes', adultNote: 'Grok allows adult content by default. A good choice for explicit romance.',
     baseUrl: 'https://api.x.ai/v1',
     keyUrl: 'https://console.x.ai',
-    blurb: 'Grok models from xAI.',
+    blurb: 'Grok models from xAI. Allows adult content, so it suits explicit romance.',
     models: [
       { id: 'grok-4.7', label: 'Grok 4.7', tags: [], checked: false },
     ],
   },
   {
     id: 'ollama', name: 'Ollama (on your computer)', kind: 'openai', noKey: true, editableUrl: true,
+    adult: 'yes', adultNote: 'Runs on your computer with your own rules. Pick an uncensored model and nothing is blocked.',
     baseUrl: 'http://localhost:11434/v1',
     keyUrl: 'https://ollama.com/download',
     blurb: 'Free and private: models run on your own computer. Start Ollama with OLLAMA_ORIGINS set to this site so the browser can reach it.',
@@ -113,6 +122,7 @@ export const PROVIDERS = [
   },
   {
     id: 'lmstudio', name: 'LM Studio (on your computer)', kind: 'openai', noKey: true, editableUrl: true,
+    adult: 'yes', adultNote: 'Runs on your computer with your own rules. Pick an uncensored model and nothing is blocked.',
     baseUrl: 'http://localhost:1234/v1',
     keyUrl: 'https://lmstudio.ai',
     blurb: 'Run local models with a friendly desktop app. Turn on its local server and CORS.',
@@ -120,6 +130,7 @@ export const PROVIDERS = [
   },
   {
     id: 'custom', name: 'Any OpenAI-compatible service', kind: 'openai', editableUrl: true,
+    adult: 'depends', adultNote: 'Depends on the service you connect.',
     baseUrl: '',
     keyUrl: '',
     blurb: 'Together, Fireworks, Cerebras, your own server: anything that speaks the OpenAI chat format.',

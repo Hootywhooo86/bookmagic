@@ -6,6 +6,7 @@ import { streamText, pickModel } from './ai.js';
 import { genreText, narrationText } from './setup.js';
 import { CODEX_TYPES } from './store.js';
 import { providerById } from './providers.js';
+import { styleBlock } from './style.js';
 
 const STARTERS = {
   location: [
@@ -39,6 +40,7 @@ function system(p, e) {
     `The writer's current notes on it:\n"""\n${e.description || '(none yet)'}\n"""`,
     e.type === 'character' && e.voiceSample ? `How ${e.name} sounds:\n"""\n${e.voiceSample}\n"""` : '',
     others ? `Other entries in the story bible, for consistency:\n${others}` : '',
+    styleBlock(p),
     'Build on what the writer already has; never contradict their notes unless they ask. Be concrete and sensory: specific colours, materials, sounds, smells, brands of detail, not vague adjectives. Match the genre\'s mood. When you offer options, number them and keep each distinct. Keep answers easy to skim and under about 300 words unless asked for more. Do not write story scenes; this is world and character development.',
   ].filter(Boolean).join('\n\n');
 }

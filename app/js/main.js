@@ -7,6 +7,7 @@ import { renderPlan } from './plan.js';
 import { renderCodex } from './codexview.js';
 import { renderVoice } from './voiceview.js';
 import { renderChat } from './chat.js';
+import { renderStyle } from './style.js';
 import { renderSetup } from './setup.js';
 import { exportBook } from './export.js';
 import { suggestedModel } from './providers.js';
@@ -15,6 +16,7 @@ const TABS = [
   { id: 'write', label: 'Write' },
   { id: 'plan', label: 'Plan' },
   { id: 'codex', label: 'Codex' },
+  { id: 'style', label: 'Style' },
   { id: 'voice', label: 'Voice' },
   { id: 'chat', label: 'Chat' },
 ];
@@ -114,6 +116,7 @@ async function route() {
   else if (r.name === 'write') renderWrite(main, p, r.params.item);
   else if (r.name === 'plan') renderPlan(main, p);
   else if (r.name === 'codex') renderCodex(main, p, r.params.item);
+  else if (r.name === 'style') renderStyle(main, p);
   else if (r.name === 'voice') renderVoice(main, p);
   else if (r.name === 'chat') renderChat(main, p, r.params.item);
   else go('#/');
