@@ -1,6 +1,6 @@
 // AI settings: bring your own key, pick models, see recommendations.
 import { state, $, $$, esc, persistSettings, toast } from './app.js';
-import { PROVIDERS, TAG_LABELS, providerById, modelsFor, isConnected, suggestedModel, baseUrlFor } from './providers.js';
+import { PROVIDERS, TAG_LABELS, BADGES, badgesFor, badgeText, bestFor, providerById, modelsFor, isConnected, suggestedModel, baseUrlFor } from './providers.js';
 import { listModels, completeText } from './ai.js';
 import { signedIn } from './sync.js';
 import { AUTO_MODES, autoMode } from './mood.js';
@@ -11,17 +11,25 @@ const TASKS = [
   { id: 'slow', label: 'Slow burn', hint: 'Used for scenes marked Slow burn: tension, longing, lingering looks, the almost-kiss. Starts on Kimi K3.1 Pro through OpenRouter. Flip a scene to Slow burn in the editor while you write.' },
   { id: 'spicy', label: 'Steamy scenes', hint: 'Switches in by itself for scenes marked Steamy and for "More intense". Pick an 18+ friendly model. You can flip between Story, Slow burn and Steamy in the editor while you write.' },
   { id: 'group', label: 'Steamy scenes (4+ characters / group)', hint: 'Takes over from the Steamy model when 4 or more people are in the scene. Asks you who\'s where first (body positions, places in the room) and keeps track of everyone. Automatic uses your Steamy model.' },
-  { id: 'action', label: 'Action & fights', hint: 'Used for scenes marked Action: fights, chases, danger, violence. Some models soften or cut violence, so pick one that doesn\'t (Grok, DeepSeek and GLM write it fully). Tracks who\'s where, weapons and injuries. Automatic uses your Story model.' },
+  { id: 'action', label: 'Action & fights', hint: 'Used for scenes marked Action: fights, chases, danger, violence. Some models soften or cut violence, so pick one that doesn\'t (Grok, DeepSeek and GLM write it fully). Tracks who\'s where, weapons and injuries. Starts on GLM 5.3 through OpenRouter (DeepSeek V4.1 Flash is a good backup).' },
+  { id: 'dark', label: 'Dark & psychological', hint: 'Used for scenes marked Dark: torture, captivity, cruelty, manipulation, dread. Slow and inside the head, with the cost carried forward. Many models refuse or soften this, so pick one that doesn\'t. Starts on Kimi K3.1 Pro through OpenRouter (GLM is a good backup).' },
   { id: 'voice', label: 'Deep voice check', hint: 'Line-by-line notes on POV drift. A careful, strong model gives the best notes.' },
 ];
 
 const ADULT_LABELS = { yes: '18+ allowed', depends: '18+ depends on model', no: 'Blocks 18+' };
 
-function tagChips(m) {
-  const chips = (m.tags || []).map(t => `<span class="chip ${t === 'best' ? 'gold' : ''}">${TAG_LABELS[t]}</span>`);
+function tagChips(m, p) {
+  const goods = p ? badgesFor(p, m) : (m.good || []);
+  const chips = goods.map(g => `<span class="chip badge" title="Best at: ${esc(BADGES[g].label)}">${BADGES[g].emoji}</span>`)
+    .concat((m.tags || []).map(t => `<span class="chip ${t === 'best' ? 'gold' : ''}">${TAG_LABELS[t]}</span>`));
   if (m.checked === false) chips.push('<span class="chip warn" title="We could not confirm this model name yet. Press Load models to check it against your account.">Check name</span>');
   if (m.missing) chips.push('<span class="chip warn" title="Your key\'s live model list does not include this one.">Not in your list</span>');
   return chips.join('');
+}
+
+function taskEmoji(task) {
+  const b = Object.values(BADGES).find(x => x.task === task);
+  return b ? b.emoji + ' ' : '';
 }
 
 function modelOptions(task) {
@@ -32,11 +40,14 @@ function modelOptions(task) {
   PROVIDERS.filter(p => isConnected(p, s)).forEach(p => {
     const models = modelsFor(p, s);
     if (!models.length) return;
-    html += `<optgroup label="${esc(p.name)}">` + models.map(m => {
+    // Models that are best at this job come first, marked ★ and with their badges.
+    const rows = models.map(m => ({ m, goods: badgesFor(p, m) })).map(r => ({ ...r, top: bestFor(r.goods, task) }));
+    rows.sort((a, b) => (b.top - a.top));
+    html += `<optgroup label="${esc(p.name)}">` + rows.map(({ m, goods, top }) => {
       const v = `${p.id}::${m.id}`;
-      const star = m.tags?.includes('best') ? '★ ' : m.tags?.length ? '☆ ' : '';
-      const tagText = (m.tags || []).map(t => TAG_LABELS[t]).join(', ');
-      return `<option value="${esc(v)}" ${chosen.provider === p.id && chosen.model === m.id ? 'selected' : ''}>${star}${esc(m.label)}${tagText ? ' — ' + tagText : ''}</option>`;
+      const badges = badgeText(goods);
+      const tagText = (m.tags || []).filter(t => t !== 'spicy' || !goods.includes('spicy')).map(t => TAG_LABELS[t]).join(', ');
+      return `<option value="${esc(v)}" ${chosen.provider === p.id && chosen.model === m.id ? 'selected' : ''}>${top ? '★ ' : ''}${badges ? badges + ' ' : ''}${esc(m.label)}${tagText ? ' — ' + tagText : ''}</option>`;
     }).join('') + '</optgroup>';
   });
   return html;
@@ -79,7 +90,7 @@ function providerCard(p) {
     <details ${on ? 'open' : ''}>
       <summary class="label">${models.filter(m => m.curated).length} recommended${conf.liveModels?.length ? ` · ${conf.liveModels.length} available to your key` : ''}</summary>
       <ul class="model-list">
-        ${models.filter(m => m.curated).map(m => `<li><span class="mname">${esc(m.label)}</span><code>${esc(m.id)}</code><span class="chips">${tagChips(m)}</span></li>`).join('')}
+        ${models.filter(m => m.curated).map(m => `<li><span class="mname">${esc(m.label)}</span><code>${esc(m.id)}</code><span class="chips">${tagChips(m, p)}</span></li>`).join('')}
         ${models.filter(m => m.live).length ? `<li class="more muted small">Plus ${models.filter(m => m.live).length} more from your live list. Pick any of them in "Which AI does what" above.</li>` : ''}
       </ul>
     </details>` : `<p class="muted small">${p.noKey ? 'Press Load models once it is running to see the models you have installed.' : 'Press Load models after saving your key to see every model it can use.'}</p>`}
@@ -102,14 +113,15 @@ export function renderSettings(main) {
     <section class="velvet card corners glow">
       <h2 class="display sm">Which AI does what</h2>
       ${connected.length ? '' : '<p class="muted" style="margin-top:8px">Connect a provider below first. New here? Groq has a free tier, and OpenRouter gives you every major model with one key.</p>'}
+      <p class="muted small badge-legend" style="margin-top:8px">What each model is best at: ${Object.values(BADGES).map(b => `<span class="nowrap">${b.emoji} ${esc(b.label)}</span>`).join(' · ')}. In each list, ★ marks the models that are best for that job; they come first.</p>
       <div class="tasks">
         ${TASKS.map(t => `
           <div class="task">
-            <div><span class="label">${t.label}</span><p class="muted small">${t.hint}</p></div>
+            <div><span class="label">${taskEmoji(t.id)}${t.label}</span><p class="muted small">${t.hint}</p></div>
             <select class="field" data-task="${t.id}" ${connected.length ? '' : 'disabled'}>${modelOptions(t.id)}</select>
           </div>`).join('')}
         <div class="task">
-          <div><span class="label">Setting the mood</span><p class="muted small">Reads the beats, your direction and the last few paragraphs (on this device, free), and moves between Banter, Slow burn, Steamy and Action. ${esc(AUTO_MODES.find(m => m.id === autoMode()).hint)}</p></div>
+          <div><span class="label">Setting the mood</span><p class="muted small">Reads the beats, your direction and the last few paragraphs (on this device, free), and moves between Banter, Slow burn, Steamy, Action and Dark. ${esc(AUTO_MODES.find(m => m.id === autoMode()).hint)}</p></div>
           <div class="seg sm auto-mood" role="group" aria-label="Setting the mood">${AUTO_MODES.map(m => `<button class="${autoMode() === m.id ? 'on' : ''}" data-auto-mood="${m.id}">${m.label}</button>`).join('')}</div>
         </div>
         <div class="task">
