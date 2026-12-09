@@ -765,3 +765,5 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .mood-tip span{flex:1; min-width:200px;}
 .mood-tip[hidden]{display:none;}
 .auto-mood{min-width:300px;} .auto-mood button{white-space:nowrap; padding:7px 10px;}
+
+.setup-resume{display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin:14px 0;} .setup-resume > div{flex:1; min-width:240px;} .setup-resume p{margin:4px 0 0;}

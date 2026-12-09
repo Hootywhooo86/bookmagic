@@ -12,7 +12,7 @@ import { renderRelations } from './relations.js';
 import { loadSeries, pullSeries, seriesOf, seriesById, booksIn, newSeries, joinSeries, leaveSeries, toastJoined, saveSeries } from './series.js';
 import { ensureDrafts } from './drafts.js';
 import { loadBackup, renderBackup, backupPill, backupReminder, isFullBackup, restoreFull } from './backup.js';
-import { renderSetup } from './setup.js';
+import { renderSetup, setupDraft, discardSetup } from './setup.js';
 import { renderAccount, syncPill, handleAuthRedirect, startSync, noteDeleted, signedIn } from './sync.js';
 import { hooks } from './app.js';
 import { loadDrive } from './gdrive.js';
@@ -101,6 +101,12 @@ function bookCard(b) {
 }
 
 function renderLibrary(main) {
+  setupDraft().then(d => {
+    const box = $('#setup-resume');
+    if (!box || !d) return;
+    box.innerHTML = `<div class="velvet card corners glow setup-resume"><div><span class="label">Unfinished new book</span><p>${esc(d.title || 'Untitled')}: you got to step ${(d.step || 0) + 1} of 8. Everything you typed is saved.</p></div>
+      <button class="btn btn-gold" data-act="resume-setup">Continue setting up</button><button class="btn-ghost label" data-act="discard-setup">Discard</button></div>`;
+  }).catch(() => {});
   const books = [...state.projects].sort((a, b) => b.updated - a.updated);
   const loose = books.filter(b => !seriesOf(b));
   main.innerHTML = `
@@ -117,6 +123,7 @@ function renderLibrary(main) {
         <label class="btn btn-outline">Import a backup<input type="file" id="import-file" accept=".json,application/json" hidden></label>
       </div>
       ${backupReminder()}
+      <div id="setup-resume"></div>
       <div class="series-new velvet">
         <span class="label small">Writing a series?</span>
         <input id="series-name" class="field" placeholder="Series name, e.g. The Last Call Boys" maxlength="80">
@@ -187,7 +194,13 @@ document.addEventListener('click', async e => {
   if (menu && !e.target.closest('.menu-wrap')) menu.hidden = true;
   if (!el) return;
   const act = el.dataset.act;
-  if (act === 'new-book') {
+  if (act === 'resume-setup') { state.ui.newTitle = ''; go('#/new'); }
+  else if (act === 'discard-setup') {
+    if (!confirm('Throw away this unfinished setup? Your books are not affected.')) return;
+    await discardSetup(); route();
+  } else if (act === 'new-book') {
+    if ($('#setup-resume .setup-resume') && !confirm('You have an unfinished new book. Start a different one instead? (The unfinished one will be thrown away. Press Cancel, then "Continue setting up" to keep it.)')) return;
+    if ($('#setup-resume .setup-resume')) await discardSetup();
     state.ui.newTitle = $('#new-title').value.trim();
     go('#/new');
   } else if (act === 'sample-book') {

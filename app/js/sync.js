@@ -282,6 +282,18 @@ async function doSync({ quiet = true } = {}) {
   }
 }
 
+// Small named items kept in your account (for example an unfinished new-book setup).
+export async function putKv(key, data) {
+  if (!signedIn()) return;
+  if (data == null) return rest(`user_kv?key=eq.${encodeURIComponent(key)}`, { method: 'DELETE' });
+  return rest('user_kv?on_conflict=user_id,key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key, data } });
+}
+export async function getKv(key) {
+  if (!signedIn()) return null;
+  const rows = await rest(`user_kv?key=eq.${encodeURIComponent(key)}&select=data`);
+  return rows?.[0]?.data ?? null;
+}
+
 async function syncSeries() {
   const local = JSON.stringify(state.series || []);
   const rows = await rest('user_kv?key=eq.series&select=data,updated_at');
