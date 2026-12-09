@@ -2,7 +2,7 @@
 // Books stay in this browser (IndexedDB) so the app works offline; a copy lives in your private
 // cloud account (Supabase). Only you can read it (row-level security). AI keys never leave the device.
 import { state, $, esc, hooks, toast, addProject } from './app.js';
-import { idb } from './store.js';
+import { idb, projectWords, today } from './store.js';
 import { saveSeries } from './series.js';
 
 export const SB_URL = 'https://egyyyirkunmbrqmxhcoc.supabase.co';
@@ -64,6 +64,7 @@ export async function setPassword(password) {
 export async function signOut() {
   try { if (session) await authCall('logout', null, { token: session.access_token }); } catch {}
   saveSession(null);
+  vault = null; await idb.set('vault', null);
   setStatus('off');
 }
 
@@ -123,7 +124,7 @@ let meta = null;
 async function loadMeta() {
   meta = (await idb.get('sync')) || {};
   if (meta.userId !== session?.user?.id) meta = { userId: session?.user?.id, lastPull: null, books: {}, deletes: [], seriesJson: null, seriesRemoteAt: null };
-  meta.books ||= {}; meta.deletes ||= [];
+  meta.books ||= {}; meta.deletes ||= []; meta.snapAt ||= {};
   return meta;
 }
 const saveMeta = () => idb.set('sync', meta);
@@ -213,6 +214,7 @@ async function doSync({ quiet = true } = {}) {
     }
     // 2. Series (shared universes) travel as one bundle.
     await syncSeries();
+    await syncKeys();
     // 3. Push what changed here.
     for (const id of [...meta.deletes]) {
       await rest(`books?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: { deleted: true, data: null } });
@@ -225,7 +227,9 @@ async function doSync({ quiet = true } = {}) {
       const row = Array.isArray(out) ? out[0] : out;
       meta.books[p.id] = { remoteAt: row?.updated_at, localAt: at };
       pushed++;
+      await cloudSnapshot(p);
     }
+    await pruneSnapshots();
     await saveMeta();
     lastSync = Date.now(); lastError = '';
     setStatus('idle');
@@ -274,11 +278,156 @@ export function noteDeleted(id) {
 // ---------- when to sync ----------
 let pushTimer = null;
 export function startSync() {
+  hooks.onSettings = () => { if (!signedIn() || !vault) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 3000); };
+  loadVault();
   hooks.touch.push(() => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 15000); });
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); else if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; syncNow(); } });
   window.addEventListener('online', () => syncNow());
   if (signedIn()) syncNow();
+}
+
+// ---------- daily cloud copies ----------
+// Once an hour at most, the book's current state is saved as "today's copy" in your account.
+// One copy per book per day, kept for 14 days. Draft versions are left out to save space.
+const KEEP_DAYS = 14;
+async function cloudSnapshot(p) {
+  if ((meta.snapAt[p.id] || 0) > Date.now() - 3600e3) return;
+  const data = { ...p }; delete data.drafts;
+  await rest('book_backups?on_conflict=user_id,book_id,day', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { book_id: p.id, day: today(), title: p.title, words: projectWords(p), data } });
+  meta.snapAt[p.id] = Date.now();
+}
+async function pruneSnapshots() {
+  if (meta.prunedDay === today()) return;
+  const cut = new Date(Date.now() - KEEP_DAYS * 864e5).toISOString().slice(0, 10);
+  await rest(`book_backups?day=lt.${cut}`, { method: 'DELETE' });
+  meta.prunedDay = today();
+}
+export async function listCloudBackups() {
+  return (await rest('book_backups?select=book_id,day,title,words,updated_at&order=day.desc,title.asc')) || [];
+}
+export async function restoreCloudBackup(bookId, day) {
+  const rows = await rest(`book_backups?select=data,title,day&book_id=eq.${encodeURIComponent(bookId)}&day=eq.${day}`);
+  const r = rows?.[0];
+  if (!r) throw new SyncError('That copy could not be found.');
+  const p = r.data;
+  p.id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  p.title = `${r.title} (copy from ${r.day})`;
+  p.updated = Date.now();
+  p.drafts = [];
+  await addProject(p);
+  syncNow();
+  return p;
+}
+
+// ---------- AI keys, locked with your passphrase ----------
+// The keys are encrypted in this browser (AES-GCM, key from your passphrase via PBKDF2) before they
+// are sent, so the server only ever holds scrambled text. Each new device asks for the passphrase once.
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function deriveKey(pass, salt) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function seal(key, salt, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)));
+  return { v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+}
+async function open(key, box) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct));
+  return JSON.parse(dec.decode(pt));
+}
+const keyPayload = () => ({ providers: state.settings.providers, tasks: state.settings.tasks, creativity: state.settings.creativity });
+function applyKeys(remote, { merge }) {
+  const s = state.settings;
+  if (merge) {
+    // Both sides changed: keep this device's entry for any provider that has a key here.
+    const prov = { ...(remote.providers || {}) };
+    for (const [id, c] of Object.entries(s.providers || {})) if (c?.apiKey || c?.enabled) prov[id] = c;
+    s.providers = prov;
+  } else {
+    s.providers = remote.providers || {};
+    if (remote.tasks) s.tasks = { ...s.tasks, ...remote.tasks };
+    if (remote.creativity != null) s.creativity = remote.creativity;
+  }
+  saveSettingsQuiet();
+}
+async function saveSettingsQuiet() { await idb.set('settings', state.settings); }
+
+let vault = null; // { userId, key: CryptoKey, salt: Uint8Array }
+async function loadVault() {
+  if (vault && vault.userId === session?.user?.id) return vault;
+  const v = await idb.get('vault');
+  vault = v && v.userId === session?.user?.id ? v : null;
+  return vault;
+}
+export const keysOn = () => !!vault;
+
+async function syncKeys() {
+  if (!(await loadVault())) return;
+  const rows = await rest('user_kv?key=eq.keys&select=data,updated_at');
+  const remote = rows?.[0];
+  const localJson = JSON.stringify(keyPayload());
+  const localDirty = localJson !== meta.keysJson;
+  if (remote?.data?.ct && remote.updated_at !== meta.keysRemoteAt) {
+    let data;
+    try { data = await open(vault.key, remote.data); }
+    catch { await idb.set('vault', null); vault = null; throw new SyncError('Your AI key passphrase was changed on another device. Unlock your keys again on the Account page.'); }
+    applyKeys(data, { merge: localDirty });
+    meta.keysRemoteAt = remote.updated_at;
+    meta.keysJson = JSON.stringify(keyPayload());
+    hooks.afterKeys?.();
+  }
+  if (JSON.stringify(keyPayload()) !== meta.keysJson || !remote) {
+    const out = await rest('user_kv?on_conflict=user_id,key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation', body: { key: 'keys', data: await seal(vault.key, vault.salt, keyPayload()) } });
+    meta.keysRemoteAt = (Array.isArray(out) ? out[0] : out)?.updated_at;
+    meta.keysJson = JSON.stringify(keyPayload());
+  }
+}
+
+// Turn key sync on with a passphrase. On the first device this locks the keys; on the next ones
+// it unlocks what is already there.
+export async function unlockKeys(pass, { startOver = false } = {}) {
+  if (!pass || pass.length < 8) throw new SyncError('Use a passphrase of at least 8 characters.');
+  if (!crypto.subtle) throw new SyncError('Key sync needs a secure (https) connection.');
+  await loadMeta();
+  const rows = await rest('user_kv?key=eq.keys&select=data,updated_at');
+  const remote = rows?.[0];
+  let salt, key;
+  if (remote?.data?.ct && !startOver) {
+    salt = unb64(remote.data.salt);
+    key = await deriveKey(pass, salt);
+    let data;
+    try { data = await open(key, remote.data); } catch { throw new SyncError('That passphrase doesn\'t unlock your keys. Try again, or choose "Start over" to set a new one.'); }
+    const hadLocal = Object.values(state.settings.providers || {}).some(c => c?.apiKey);
+    applyKeys(data, { merge: hadLocal });
+    meta.keysRemoteAt = remote.updated_at;
+    meta.keysJson = hadLocal ? null : JSON.stringify(keyPayload());
+  } else {
+    salt = crypto.getRandomValues(new Uint8Array(16));
+    key = await deriveKey(pass, salt);
+    meta.keysJson = null; meta.keysRemoteAt = null;
+  }
+  vault = { userId: session.user.id, key, salt };
+  await idb.set('vault', vault);
+  await saveMeta();
+  if (startOver || !remote) {
+    await rest('user_kv?on_conflict=user_id,key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key: 'keys', data: await seal(key, salt, keyPayload()) } });
+    meta.keysJson = JSON.stringify(keyPayload());
+    await saveMeta();
+  }
+  await syncNow();
+  return remote?.data?.ct && !startOver ? 'unlocked' : 'locked';
+}
+export async function keysInCloud() {
+  if (!signedIn()) return false;
+  try { const rows = await rest('user_kv?key=eq.keys&select=updated_at'); return !!rows?.length; } catch { return false; }
+}
+export async function stopKeySync({ deleteCloud }) {
+  await idb.set('vault', null); vault = null;
+  if (deleteCloud) await rest('user_kv?key=eq.keys', { method: 'DELETE' });
 }
 
 // ---------- the Account page ----------
@@ -310,11 +459,17 @@ export function renderAccount(main) {
         <p class="muted small">Bookmagic syncs by itself: 15 seconds after you stop typing, when you come back to the tab, and every couple of minutes. Without internet you keep writing as normal, and it catches up when you're back online.</p>
         <div class="row-actions"><button class="btn btn-gold sm" data-acc="sync">Sync now</button></div>
       </section>
+      <section class="velvet card" id="keys-card"><h2 class="display sm">AI keys on every device</h2><p class="muted small">Checking…</p></section>
+      <section class="velvet card" id="cloud-card">
+        <h2 class="display sm">Cloud backups</h2>
+        <p>Besides the live copy, your account keeps <b>one copy of each book per day for the last ${KEEP_DAYS} days</b>. If something goes wrong, restore any of them as a separate copy, so your current book is never overwritten.</p>
+        <div id="cloud-list"><button class="btn btn-outline sm" data-acc="cloud-list">Show my cloud backups</button></div>
+      </section>
       <section class="velvet card">
         <h2 class="display sm">Good to know</h2>
         <ul class="plain-list">
           <li>Only you can see your books. Each account can only ever read its own.</li>
-          <li>Your AI keys are <b>not</b> synced. They stay on each computer, so add them once per device in AI settings.</li>
+          <li>Your AI keys only sync if you turn that on above, and they are locked with your passphrase first. Without it they stay on each computer.</li>
           <li>If the same book is changed on two devices before they sync, this device's version is kept and the other is saved as a draft version under Plan &gt; Drafts, so nothing is lost.</li>
           <li>Your automatic backup files still run as a second safety net.</li>
         </ul>
@@ -340,6 +495,8 @@ export function renderAccount(main) {
       ${state.projects.length ? `<p class="muted small">The ${state.projects.length} book${state.projects.length === 1 ? '' : 's'} already in this browser will be added to your account when you sign in.</p>` : ''}
     </div>`;
   }
+
+  if (signedIn() && !state.ui.recovery) fillKeysCard();
 
   main.onclick = async e => {
     const m = e.target.closest('[data-acc-mode]');
@@ -374,6 +531,30 @@ export function renderAccount(main) {
         state.ui.recovery = false;
         toast('New password saved.');
         renderAccount(main); syncNow();
+      } else if (act === 'keys-on' || act === 'keys-restart') {
+        const pp = $('#keys-pass')?.value || '';
+        if (act === 'keys-restart' && !confirm('Start over? The locked keys in your account are replaced with the keys on this computer, under a new passphrase. Other devices will ask for the new passphrase.')) { b.disabled = false; return; }
+        const r = await unlockKeys(pp, { startOver: act === 'keys-restart' });
+        toast(r === 'unlocked' ? 'Unlocked. Your AI keys are now on this device too.' : 'Done. Your AI keys are locked in your account and will follow you.');
+        renderAccount(main); refreshAiPill();
+      } else if (act === 'keys-off') {
+        const del = confirm('Also delete the locked keys from your account? Press OK to delete them, or Cancel to only stop syncing on this computer.');
+        await stopKeySync({ deleteCloud: del });
+        toast(del ? 'Key sync is off and the locked copy is deleted.' : 'Key sync is off on this computer.');
+        renderAccount(main);
+      } else if (act === 'cloud-list') {
+        const rows = await listCloudBackups();
+        const box = $('#cloud-list');
+        if (!rows.length) { box.innerHTML = '<p class="muted small">No cloud backups yet. The first one is saved the next time a book syncs.</p>'; }
+        else {
+          const byBook = new Map();
+          rows.forEach(r => { if (!byBook.has(r.book_id)) byBook.set(r.book_id, []); byBook.get(r.book_id).push(r); });
+          box.innerHTML = [...byBook.values()].map(list => `<div class="cloud-book"><b>${esc(list[0].title || 'Untitled')}</b>
+            <ul class="cloud-days">${list.map(r => `<li><span>${esc(new Date(r.day + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}</span><span class="muted small">${(r.words || 0).toLocaleString()} words</span><button class="btn-ghost label" data-acc="cloud-restore" data-book="${esc(r.book_id)}" data-day="${esc(r.day)}">Restore as a copy</button></li>`).join('')}</ul></div>`).join('');
+        }
+      } else if (act === 'cloud-restore') {
+        const p = await restoreCloudBackup(b.dataset.book, b.dataset.day);
+        toast(`Restored as "${p.title}". It's in your library next to the original.`);
       } else if (act === 'sync') {
         await syncNow({ quiet: false });
       } else if (act === 'out') {
@@ -387,6 +568,35 @@ export function renderAccount(main) {
   };
   main.onkeydown = e => { if (e.key === 'Enter' && (e.target.id === 'acc-pass' || e.target.id === 'acc-email')) main.querySelector('.btn-gold[data-acc]')?.click(); };
 }
+
+async function fillKeysCard() {
+  const card = document.getElementById('keys-card');
+  if (!card) return;
+  await loadVault();
+  const inCloud = vault ? true : await keysInCloud();
+  if (!document.body.contains(card)) return;
+  if (vault) {
+    card.innerHTML = `<h2 class="display sm">AI keys on every device</h2>
+      <p><span class="good">✓ On.</span> Your AI keys and model choices sync to your account, locked with your passphrase. Add or change a key on any computer and the others get it.</p>
+      <p class="muted small">The server only stores scrambled text. Without your passphrase, nobody (including us) can read the keys.</p>
+      <div class="row-actions"><button class="btn btn-outline sm" data-acc="keys-off">Stop syncing keys</button></div>`;
+  } else if (inCloud) {
+    card.innerHTML = `<h2 class="display sm">AI keys on every device</h2>
+      <p>Your AI keys are locked in your account. Type your key passphrase to unlock them on this computer.</p>
+      <label class="lbl" for="keys-pass">Key passphrase</label>
+      <input class="field" id="keys-pass" type="password" autocomplete="off">
+      <div class="row-actions"><button class="btn btn-gold sm" data-acc="keys-on">Unlock my keys</button><button class="btn-ghost label" data-acc="keys-restart">Forgot it? Start over</button></div>`;
+  } else {
+    card.innerHTML = `<h2 class="display sm">AI keys on every device</h2>
+      <p>Turn this on and your AI keys (OpenRouter and the rest) follow you to every computer. They are locked with a passphrase in this browser before they're sent, so only you can open them.</p>
+      <label class="lbl" for="keys-pass">Choose a key passphrase</label>
+      <p class="muted small">At least 8 characters. You'll type it once on each new device.</p>
+      <input class="field" id="keys-pass" type="password" autocomplete="new-password">
+      <p class="muted small">Write it down somewhere safe. If you forget it, you can start over, but you'd need to paste your keys again.</p>
+      <div class="row-actions"><button class="btn btn-gold sm" data-acc="keys-on">Sync my AI keys</button></div>`;
+  }
+}
+function refreshAiPill() { hooks.afterKeys?.(); }
 
 function refreshPill() {
   const el = document.getElementById('sync-pill');
