@@ -1,5 +1,5 @@
 // Keeps the app working offline. Your books are in the browser's storage, not here.
-const CACHE = 'bookmagic-v30';
+const CACHE = 'bookmagic-v31';
 const SHELL = ['./', 'index.html', 'app.css', 'icon.svg', 'manifest.webmanifest',
   'js/main.js', 'js/app.js', 'js/store.js', 'js/providers.js', 'js/ai.js', 'js/voice.js', 'js/prompts.js',
   'js/codex.js', 'js/sample.js', 'js/export.js', 'js/settings.js', 'js/write.js', 'js/plan.js',
