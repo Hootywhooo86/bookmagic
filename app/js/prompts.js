@@ -91,15 +91,17 @@ function voiceLock(p, pov) {
 // involve someone in this scene. The rest of the book is left out to keep the AI on topic.
 const RECENT = 6, EARLIER_MAX = 15;
 function storySoFar(p, idx, focus) {
-  const all = allScenes(p).slice(0, idx).filter(x => x.scene.summary);
+  // What happened (the Memory note) when there is one, otherwise the beats.
+  const said = x => x.scene.memo?.text || x.scene.summary;
+  const all = allScenes(p).slice(0, idx).filter(x => said(x));
   if (!all.length) return '';
   const recent = all.slice(-RECENT);
-  const involved = all.slice(0, -RECENT).filter(x => involvesCast(focus, x.scene.summary));
+  const involved = all.slice(0, -RECENT).filter(x => involvesCast(focus, said(x)));
   const earlier = involved.slice(-EARLIER_MAX);
   const notHere = all.length - recent.length - involved.length, older = involved.length - earlier.length;
   const skipped = [notHere ? `${notHere} without anyone in this scene` : '', older ? `${older} older ones` : ''].filter(Boolean).join(' and ');
   const before = [...earlier, ...recent];
-  const lines = before.map(x => `- ${x.chapter.title} / ${x.scene.title}${x.scene.pov ? ` (${p.codex.find(e => e.id === x.scene.pov)?.name || ''})` : ''}: ${x.scene.summary}`);
+  const lines = before.map(x => `- ${x.chapter.title} / ${x.scene.title}${x.scene.pov ? ` (${p.codex.find(e => e.id === x.scene.pov)?.name || ''})` : ''}: ${said(x)}`);
   return 'STORY SO FAR (scene summaries, in order; if a summary disagrees with the STORY FACTS, the facts are right' + (skipped ? `; earlier scenes left out: ${skipped}` : '') + '):\n' + lines.join('\n');
 }
 

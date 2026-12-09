@@ -14,11 +14,13 @@ import { providerById, PROVIDERS, modelsFor, isConnected, TAG_LABELS, badgesFor,
 import { howBox, handleHowClick } from './help.js';
 import { persistSettings } from './app.js';
 import { sceneVersions } from './drafts.js';
+import { autoMemo } from './memory.js';
 
 let W = null; // the current write session
 
 export function leaveWrite() {
   if (!W) return;
+  try { autoMemo(W.p, cur()?.scene); } catch (e) { /* memory refresh is best effort */ }
   W.abort?.abort();
   clearHighlights();
   stopReading();
@@ -155,6 +157,7 @@ function renderTree() {
 
 // ---------- editor ----------
 function openScene(id) {
+  if (W.sceneId && W.sceneId !== id) { try { autoMemo(W.p, cur()?.scene); } catch (e) { /* best effort */ } }
   W.sceneId = id;
   const { act, chapter, scene } = cur();
   $('#editor-head').innerHTML = `

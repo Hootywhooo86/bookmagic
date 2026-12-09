@@ -777,3 +777,20 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 
 .mode-switch .seg button[data-mode-set="action"].on{background:rgba(107,122,143,.18); color:#4d5a6b;}
 .mode-switch .seg button[data-mode-set="dark"].on{background:rgba(42,34,38,.12); color:#3a2e33;}
+
+/* ⓘ pop-ups */
+.info{position:relative; display:inline-block; vertical-align:middle;}
+.info-btn{background:none; border:0; padding:0 4px; cursor:pointer; color:var(--gold); font-size:14px; line-height:1; opacity:.8;}
+.info-btn:hover,.info-btn[aria-expanded="true"]{opacity:1;}
+.info-pop{position:absolute; z-index:60; left:calc(100% + 8px); top:50%; transform:translateY(-50%); width:min(300px, 70vw); padding:10px 12px; background:var(--char2); color:var(--champagne); border:1px solid var(--hair-strong); box-shadow:0 8px 24px rgba(0,0,0,.14); font-size:13px; line-height:1.45; text-transform:none; letter-spacing:normal; font-family:'Nunito Sans', sans-serif; font-weight:400; white-space:normal;}
+.info-pop.left{left:auto; right:calc(100% + 8px);}
+@media (max-width:700px){.info-pop{left:50%; top:calc(100% + 6px); transform:translateX(-50%);} .info-pop.left{right:auto;}}
+
+/* Memory page */
+.memorypage .mem-row{padding:10px 0; border-bottom:1px solid var(--hair);}
+.memorypage .mem-head{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:6px;}
+.memorypage .mem-head a{color:var(--champagne); font-weight:600;}
+.memorypage textarea{width:100%; resize:vertical;}
+.memorypage .mem-fact{display:flex; gap:8px; margin:6px 0;}
+.memorypage .mem-fact input{flex:1;}
+.chip.good{color:var(--sage); border-color:rgba(169,195,160,.5);}

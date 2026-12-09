@@ -6,17 +6,17 @@ import { signedIn } from './sync.js';
 import { AUTO_MODES, autoMode } from './mood.js';
 
 const TASKS = [
-  { id: 'draft', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
-  { id: 'chat', label: 'Chat & brainstorming', hint: 'Talk through plot, characters and ideas. A fast, cheap model works well here.' },
-  { id: 'slow', label: 'Slow burn', hint: 'Used for scenes marked Slow burn: tension, longing, lingering looks, the almost-kiss. Starts on Kimi K3.1 Pro through OpenRouter. Flip a scene to Slow burn in the editor while you write.' },
-  { id: 'spicy', label: 'Steamy scenes', hint: 'Switches in by itself for scenes marked Steamy and for "More intense". Pick an 18+ friendly model. You can flip between Story, Slow burn and Steamy in the editor while you write.' },
-  { id: 'group', label: 'Steamy scenes (4+ characters / group)', hint: 'Takes over from the Steamy model when 4 or more people are in the scene. Asks you who\'s where first (body positions, places in the room) and keeps track of everyone. Automatic uses your Steamy model.' },
-  { id: 'action', label: 'Action & fights', hint: 'Used for scenes marked Action: fights, chases, danger, violence. Some models soften or cut violence, so pick one that doesn\'t (Grok, DeepSeek and GLM write it fully). Tracks who\'s where, weapons and injuries. Starts on GLM 5.3 through OpenRouter (DeepSeek V4.1 Flash is a good backup).' },
-  { id: 'romance', label: 'Romance & emotion', hint: 'Used for scenes marked Romance: confessions, jealousy, aftercare and book-boyfriend moments. Needs a model that stays in the moment instead of fading to black. Starts on Hermes 4 405B through OpenRouter (Aion 3.5 is a good backup).' },
-  { id: 'polish', label: 'Final polish', hint: 'A line edit for finished scenes: word choice, rhythm and repeated words, without changing what happens. Starts on GLM 5.4 through OpenRouter.' },
-  { id: 'memory', label: 'Memory & summaries', hint: 'Writes the scene summaries and series recaps the other AIs remember the story by. A cheap, accurate model is best. Starts on DeepSeek V4.1 Flash through OpenRouter.' },
-  { id: 'dark', label: 'Dark & psychological', hint: 'Used for scenes marked Dark: torture, captivity, cruelty, manipulation, dread. Slow and inside the head, with the cost carried forward. Many models refuse or soften this, so pick one that doesn\'t. Starts on Kimi K3.1 Pro through OpenRouter (GLM is a good backup).' },
-  { id: 'voice', label: 'Deep voice check', hint: 'Line-by-line notes on POV drift. A careful, strong model gives the best notes.' },
+  { id: 'draft', short: 'Banter, plot and everyday scenes.', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
+  { id: 'chat', short: 'Talking through ideas and plans.', label: 'Chat & brainstorming', hint: 'Talk through plot, characters and ideas. A fast, cheap model works well here.' },
+  { id: 'slow', short: 'Tension, longing, the almost-kiss.', label: 'Slow burn', hint: 'Used for scenes marked Slow burn: tension, longing, lingering looks, the almost-kiss. Starts on Kimi K3.1 Pro through OpenRouter. Flip a scene to Slow burn in the editor while you write.' },
+  { id: 'romance', short: 'Confessions, jealousy, aftercare.', label: 'Romance & emotion', hint: 'Used for scenes marked Romance: confessions, jealousy, aftercare and book-boyfriend moments. Needs a model that stays in the moment instead of fading to black. Starts on Hermes 4 405B through OpenRouter (Aion 3.5 is a good backup).' },
+  { id: 'spicy', short: 'Explicit scenes for 2 or 3.', label: 'Steamy scenes', hint: 'Switches in by itself for scenes marked Steamy and for "More intense". Pick an 18+ friendly model. You can flip between Story, Slow burn and Steamy in the editor while you write.' },
+  { id: 'group', short: 'Explicit scenes with 4 or more.', label: 'Steamy scenes (4+ characters / group)', hint: 'Takes over from the Steamy model when 4 or more people are in the scene. Asks you who\'s where first (body positions, places in the room) and keeps track of everyone. Automatic uses your Steamy model.' },
+  { id: 'action', short: 'Fights, chases and danger.', label: 'Action & fights', hint: 'Used for scenes marked Action: fights, chases, danger, violence. Some models soften or cut violence, so pick one that doesn\'t (Grok, DeepSeek and GLM write it fully). Tracks who\'s where, weapons and injuries. Starts on GLM 5.3 through OpenRouter (DeepSeek V4.1 Flash is a good backup).' },
+  { id: 'dark', short: 'Captivity, cruelty, mind games.', label: 'Dark & psychological', hint: 'Used for scenes marked Dark: torture, captivity, cruelty, manipulation, dread. Slow and inside the head, with the cost carried forward. Many models refuse or soften this, so pick one that doesn\'t. Starts on Kimi K3.1 Pro through OpenRouter (GLM is a good backup).' },
+  { id: 'polish', short: 'A last line edit on finished scenes.', label: 'Final polish', hint: 'A line edit for finished scenes: word choice, rhythm and repeated words, without changing what happens. Starts on GLM 5.4 through OpenRouter.' },
+  { id: 'memory', short: 'Summaries the other AIs remember by.', label: 'Memory & summaries', hint: 'Writes the scene summaries and series recaps the other AIs remember the story by. A cheap, accurate model is best. Starts on DeepSeek V4.1 Flash through OpenRouter.' },
+  { id: 'voice', short: 'Notes on where a POV voice drifts.', label: 'Deep voice check', hint: 'Line-by-line notes on POV drift. A careful, strong model gives the best notes.' },
 ];
 
 const ADULT_LABELS = { yes: '18+ allowed', depends: '18+ depends on model', no: 'Blocks 18+' };
@@ -28,6 +28,11 @@ function tagChips(m, p) {
   if (m.checked === false) chips.push('<span class="chip warn" title="We could not confirm this model name yet. Press Load models to check it against your account.">Check name</span>');
   if (m.missing) chips.push('<span class="chip warn" title="Your key\'s live model list does not include this one.">Not in your list</span>');
   return chips.join('');
+}
+
+// A small ⓘ that opens the full explanation in a pop-up beside it (click or tap; Esc or a tap elsewhere closes it).
+export function infoTip(text) {
+  return `<span class="info"><button type="button" class="info-btn" data-info aria-label="What is this?" aria-expanded="false">ⓘ</button><span class="info-pop" role="tooltip" hidden>${text}</span></span>`;
 }
 
 function taskEmoji(task) {
@@ -120,11 +125,11 @@ export function renderSettings(main) {
       <div class="tasks">
         ${TASKS.map(t => `
           <div class="task">
-            <div><span class="label">${taskEmoji(t.id)}${t.label}</span><p class="muted small">${t.hint}</p></div>
+            <div><span class="label">${taskEmoji(t.id)}${t.label}</span> ${infoTip(t.hint)}<p class="muted small">${t.short}</p></div>
             <select class="field" data-task="${t.id}" ${connected.length ? '' : 'disabled'}>${modelOptions(t.id)}</select>
           </div>`).join('')}
         <div class="task">
-          <div><span class="label">Setting the mood</span><p class="muted small">Reads the beats, your direction and the last few paragraphs (on this device, free), and moves between Banter, Slow burn, Steamy, Action and Dark. ${esc(AUTO_MODES.find(m => m.id === autoMode()).hint)}</p></div>
+          <div><span class="label">Setting the mood</span> ${infoTip('Reads the beats, your direction and the last few paragraphs (on this device, free), and moves between Banter, Slow burn, Romance, Steamy, Action and Dark. Full auto switches the AI by itself and tells you. One-tap suggestion shows a suggestion you can tap. Off: only you switch, with the toolbar button.')}<p class="muted small">${esc(AUTO_MODES.find(m => m.id === autoMode()).hint)}</p></div>
           <div class="seg sm auto-mood" role="group" aria-label="Setting the mood">${AUTO_MODES.map(m => `<button class="${autoMode() === m.id ? 'on' : ''}" data-auto-mood="${m.id}">${m.label}</button>`).join('')}</div>
         </div>
         <div class="task">
