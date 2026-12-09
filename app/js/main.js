@@ -1,4 +1,4 @@
-import { state, boot, $, esc, project, go, goalLine, fmt, ago, addProject, removeProject, toast, download, touch } from './app.js';
+import { state, boot, $, esc, project, go, goalLine, fmt, ago, addProject, removeProject, toast, download, touch, persistSettings } from './app.js';
 import { newProject, projectWords, allScenes, uid } from './store.js';
 import { sampleProject } from './sample.js';
 import { renderSettings } from './settings.js';
@@ -175,10 +175,8 @@ async function route() {
 document.addEventListener('click', async e => {
   if (e.target.closest('[data-act="theme"]')) {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem('bm-theme', next); } catch {}
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#09080a' : '#f7f4ef');
-    e.target.closest('[data-act="theme"]').textContent = next === 'dark' ? '☀ Light' : '☾ Dark';
+    applyTheme(next);
+    state.settings.theme = next; persistSettings();
     return;
   }
   const el = e.target.closest('[data-act]');
@@ -260,7 +258,17 @@ window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', () => { state.projects.forEach(p => { if ($('#save-status')?.dataset.state === 'busy') touch(p, { now: true }); }); });
 
 // When synced AI keys arrive, refresh pages that show them.
-hooks.afterKeys = () => { if (['settings', 'library'].includes(state.route.name)) route(); };
+function applyTheme(t) {
+  if (t !== 'dark' && t !== 'light') return;
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('bm-theme', t); } catch {}
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#09080a' : '#f7f4ef');
+  const b = document.querySelector('[data-act="theme"]'); if (b) b.textContent = t === 'dark' ? '☀ Light' : '☾ Dark';
+}
+hooks.afterKeys = () => {
+  if (state.settings.theme && state.settings.theme !== document.documentElement.dataset.theme) applyTheme(state.settings.theme);
+  if (['settings', 'library'].includes(state.route.name)) route();
+};
 
 // After a sync brings in changes from another device, refresh what is on screen.
 hooks.afterPull = changedOpen => {

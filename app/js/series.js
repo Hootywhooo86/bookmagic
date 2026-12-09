@@ -13,6 +13,7 @@ let saveTimer = null;
 export function saveSeries() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => idb.set('series', structuredClone(state.series)), 400);
+  try { hooks.onSeries?.(); } catch {}
 }
 
 export const seriesById = id => (state.series || []).find(s => s.id === id);
