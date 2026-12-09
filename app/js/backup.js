@@ -8,6 +8,7 @@
 //    put in backups).
 import { state, hooks, esc, toast, download } from './app.js';
 import { idb } from './store.js';
+import { driveStatus, driveCard, driveClick } from './gdrive.js';
 
 export const canUseFolder = () => typeof window.showDirectoryPicker === 'function';
 const B = () => (state.backup ||= { lastAt: 0, handle: null, folderName: '', permission: '', persisted: null, usage: null });
@@ -139,6 +140,8 @@ export async function restoreFull(data, { addProject }) {
 export function backupStatus() {
   const b = B();
   const hasWriting = state.projects.some(p => p.updated);
+  const ds = driveStatus();
+  if (ds && (ds.ok || !(b.handle && b.permission === 'granted'))) return ds;
   if (b.handle && b.permission === 'granted') return { ok: true, label: b.lastAt ? `Backed up ${ago(b.lastAt)}` : 'Backups on' };
   if (b.handle) return { ok: false, label: 'Backups paused', resume: true };
   if (!hasWriting) return { ok: true, label: '' };
@@ -176,8 +179,10 @@ export function renderBackup(main) {
     <h1 class="display">Backups</h1>
     <p class="lede">Your books are saved inside this browser as you type. That is fast and private, but if the browser's data is cleared, or you change computers, they would be gone. Backups keep a copy as a file you own.</p>
 
+    ${driveCard()}
+
     <section class="velvet card ${b.handle && b.permission === 'granted' ? '' : 'corners glow'}">
-      <h2 class="display sm">Automatic backups</h2>
+      <h2 class="display sm">Automatic backups to a folder</h2>
       ${canUseFolder() ? (b.handle ? `
         <p>${b.permission === 'granted' ? '<span class="good">✓ On.</span>' : '<span class="bad">Paused.</span> Your browser asks again after a restart.'} Saving to the folder <b>${esc(b.folderName)}</b>, one file per day, keeping the last 14 days.</p>
         <p class="muted small">${b.lastAt ? `Last backup ${new Date(b.lastAt).toLocaleString()}${b.lastFile && b.lastFile !== 'downloaded' ? ` (${esc(b.lastFile)})` : ''}.` : 'No backup yet.'} A new backup is saved two minutes after you stop typing.</p>
@@ -211,6 +216,8 @@ export function renderBackup(main) {
   </div>`;
 
   main.onclick = async e => {
+    const g = e.target.closest('[data-gd]');
+    if (g) { g.disabled = true; return driveClick(g.dataset.gd, () => renderBackup(main)); }
     const t = e.target.closest('[data-bk]');
     if (!t) return;
     const op = t.dataset.bk;

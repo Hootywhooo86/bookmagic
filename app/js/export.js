@@ -4,8 +4,14 @@ import { htmlToText } from './store.js';
 const slug = s => (s || 'book').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'book';
 
 export function exportBook(p, format) {
+  const f = buildExport(p, format);
+  if (f) download(f.filename, f.content, f.mime);
+}
+
+// The file for a format, without downloading it (Google Drive uploads reuse this).
+export function buildExport(p, format) {
   const name = slug(p.title);
-  if (format === 'json') return download(`${name}-backup.json`, JSON.stringify(p, null, 2), 'application/json');
+  if (format === 'json') return { filename: `${name}-backup.json`, content: JSON.stringify(p, null, 2), mime: 'application/json' };
 
   if (format === 'md' || format === 'txt') {
     const md = format === 'md';
@@ -22,7 +28,7 @@ export function exportBook(p, format) {
         });
       });
     });
-    return download(`${name}.${format}`, out, md ? 'text/markdown' : 'text/plain');
+    return { filename: `${name}.${format}`, content: out, mime: md ? 'text/markdown' : 'text/plain' };
   }
 
   if (format === 'docx') {
@@ -40,6 +46,6 @@ export function exportBook(p, format) {
     });
     const doc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(p.title)}</title>
 <style>body{font-family:"Times New Roman",serif;font-size:12pt;line-height:2}p{margin:0;text-indent:.5in}h1,h2{font-weight:normal}</style></head><body>${body}</body></html>`;
-    return download(`${name}.doc`, '﻿' + doc, 'application/msword');
+    return { filename: `${name}.doc`, content: '﻿' + doc, mime: 'application/msword' };
   }
 }
