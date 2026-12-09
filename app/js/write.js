@@ -1,4 +1,5 @@
 // The Write view: manuscript tree, the editor, and the side panel (scene, codex, AI, voice).
+import { readMood, autoMode, MOOD_NAMES } from './mood.js';
 import { state, $, $$, esc, paras, touch, recordWords, go, toast, fmt, featureOn } from './app.js';
 import { balanceButton, openBalance } from './balance.js';
 import { startReading, stopReading, canSpeak } from './readaloud.js';
@@ -67,6 +68,7 @@ export function renderWrite(main, p, sceneId) {
           <button data-cmd="ai-fix" class="gold" title="Correct something once and fix it across the chapter or book">✦ Fix everywhere</button>
           ${featureOn('autopilot') ? '<button data-cmd="autopilot" class="gold" title="Write scene after scene from their beats">✦ Autopilot</button>' : ''}
         </div>
+        <div class="mood-tip" id="mood-tip" hidden></div>
         <div class="paper">
           <div id="editor" class="prose" contenteditable="true" spellcheck="true" data-placeholder="Start writing… or open the AI tab to write from your beats."></div>
         </div>
@@ -188,12 +190,39 @@ function setMood(mood, { quiet = false } = {}) {
   scene.slow = mood === 'slow';
   touch(W.p);
   heatButton();
+  hideMoodTip();
   renderPanel();
   if (quiet) return;
   const pick = pickModel(state.settings, mood);
   toast(`${MOODS[mood]} on${pick ? ` (${pick.model})` : ''}. Your beats and the story so far carry on as they were.`);
 }
 const nextMood = () => ({ draft: 'slow', slow: 'spicy', spicy: 'draft' })[moodOf(cur().scene)];
+
+// Setting the mood (AI settings > Which AI does what): reads the beats, your direction and the last
+// paragraphs, and switches the AI (Full auto), offers a one-tap switch, or stays quiet (Off).
+function moodCheck({ direction = '' } = {}) {
+  const mode = autoMode();
+  if (mode === 'off' || !W) return;
+  const { scene } = cur();
+  const r = readMood({ beats: scene.summary || '', direction, recent: $('#editor')?.innerText || '' });
+  const now = moodOf(scene);
+  if (!r || r.mood === now) { hideMoodTip(); return; }
+  W.moodNo ||= {};
+  if (W.moodNo[scene.id + ':' + r.mood]) return;
+  if (mode === 'auto') {
+    setMood(r.mood, { quiet: true });
+    const pick = pickModel(state.settings, r.mood);
+    toast(`The mood changed, so ${MOOD_NAMES[r.mood]} is on${pick ? ` (${pick.model})` : ''}. Your beats and the story so far carry on.`);
+    return;
+  }
+  const tip = $('#mood-tip');
+  if (!tip) return;
+  tip.dataset.mood = r.mood;
+  tip.innerHTML = `<span>${r.mood === 'spicy' ? 'This is heating up.' : r.mood === 'slow' ? 'This reads like slow burn.' : 'This part reads like banter.'} Switch the AI to <b>${MOOD_NAMES[r.mood]}</b>?</span>
+    <button class="btn btn-gold sm" data-mood-tip="yes">Switch to ${MOOD_NAMES[r.mood]}</button><button class="btn-ghost label" data-mood-tip="no">Not now</button>`;
+  tip.hidden = false;
+}
+function hideMoodTip() { const t = $('#mood-tip'); if (t) t.hidden = true; }
 
 function updateFoot() {
   const { scene, chapter } = cur();
@@ -254,6 +283,7 @@ function onEditorInput() {
     if (meta) { const pov = W.p.codex.find(e => e.id === scene.pov); meta.textContent = `${pov ? pov.name.split(' ')[0] + ' · ' : ''}${fmt(words)}`; }
     const g = $('.goal b'); if (g) g.textContent = fmt(W.p.history[new Date().toISOString().slice(0, 10)] || 0);
   }, 700);
+  clearTimeout(W.moodTimer); W.moodTimer = setTimeout(() => { if (W && !W.busy && autoMode() === 'suggest') moodCheck(); }, 4000);
 }
 
 const toHtml = text => text.trim().split(/\n\s*\n|\n/).filter(Boolean).map(t => `<p>${esc(t.trim())}</p>`).join('');
@@ -639,9 +669,10 @@ async function aiAction(el) {
   if (kind === 'continue') {
     const words = Number($('#ai-words')?.value || 250);
     const instruction = $('#ai-direction')?.value.trim() || '';
+    moodCheck({ direction: instruction });
     return runStream('continue', continuePrompt(p, W.sceneId, { words, instruction }));
   }
-  if (kind === 'beats') return runStream('continue', beatsPrompt(p, W.sceneId));
+  if (kind === 'beats') { moodCheck(); return runStream('continue', beatsPrompt(p, W.sceneId)); }
   if (kind === 'rewrite') {
     const sel = getSelection();
     const ed = $('#editor');
@@ -914,6 +945,13 @@ function bindWrite(main) {
       f.applied = true;
       toast('Suggestion applied.');
       return;
+    }
+    const mt = t.closest('[data-mood-tip]');
+    if (mt) {
+      const m = $('#mood-tip').dataset.mood;
+      if (mt.dataset.moodTip === 'yes') setMood(m);
+      else { (W.moodNo ||= {})[W.sceneId + ':' + m] = true; }
+      hideMoodTip(); return;
     }
     const ms = t.closest('[data-mode-set]');
     if (ms) { setMood(ms.dataset.modeSet, { quiet: true }); return; }

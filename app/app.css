@@ -760,3 +760,8 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .toolbar .heat-btn{border:1px solid var(--hair-strong); color:var(--gold); font-family:var(--display); letter-spacing:.1em; text-transform:uppercase; font-size:12px;}
 .toolbar .heat-btn.slow{background:linear-gradient(100deg,#8a6431,#c9a06a); color:#fff; border-color:transparent;}
 .toolbar .heat-btn.on{background:linear-gradient(100deg,#b8573f,#d98a5b); color:#fff; border-color:transparent;}
+
+.mood-tip{display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:8px 14px; margin:6px 0 0; border:1px solid var(--hair-strong); background:rgba(215,181,140,.08); font-size:14px;}
+.mood-tip span{flex:1; min-width:200px;}
+.mood-tip[hidden]{display:none;}
+.auto-mood{min-width:300px;} .auto-mood button{white-space:nowrap; padding:7px 10px;}
