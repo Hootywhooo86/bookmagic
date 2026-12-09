@@ -227,7 +227,8 @@ async function doSync({ quiet = true } = {}) {
     // 2. Series (shared universes) travel as one bundle.
     await syncSeries();
     await syncPrefs();
-    await syncKeys();
+    // Keys never hold up saving books: if they fail, books still save and keys retry next time.
+    await syncKeys().catch(e => console.warn('AI keys did not sync this time', e));
     // 3. Push what changed here.
     for (const id of [...meta.deletes]) {
       await rest(`books?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: { deleted: true, data: null } });
