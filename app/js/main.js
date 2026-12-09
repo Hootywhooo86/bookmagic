@@ -18,6 +18,7 @@ import { hooks } from './app.js';
 import { loadDrive } from './gdrive.js';
 import { saveButton, saveAll } from './savebtn.js';
 import { exportBook } from './export.js';
+import { renderMemory } from './memory.js';
 import { suggestedModel } from './providers.js';
 
 const TABS = [
@@ -26,6 +27,7 @@ const TABS = [
   { id: 'love', label: 'Relationships' },
   { id: 'codex', label: 'Codex' },
   { id: 'style', label: 'Style' },
+  { id: 'memory', label: 'Memory' },
   { id: 'voice', label: 'Voice' },
   { id: 'chat', label: 'Chat' },
 ];
@@ -174,12 +176,23 @@ async function route() {
   else if (r.name === 'codex') renderCodex(main, p, r.params.item);
   else if (r.name === 'style') renderStyle(main, p);
   else if (r.name === 'love') renderRelations(main, p);
+  else if (r.name === 'memory') renderMemory(main, p);
   else if (r.name === 'voice') renderVoice(main, p);
   else if (r.name === 'chat') renderChat(main, p, r.params.item);
   else go('#/');
 }
 
 // ---- global events (library + top bar) ----
+// ⓘ pop-ups anywhere in the app: tap or click to open beside the icon; tap elsewhere or Esc closes.
+function closeInfo(except) { document.querySelectorAll('.info-pop:not([hidden])').forEach(p => { if (p !== except) { p.hidden = true; p.previousElementSibling?.setAttribute('aria-expanded', 'false'); } }); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-info]');
+  if (b) { e.preventDefault(); e.stopPropagation(); const pop = b.nextElementSibling; closeInfo(pop); pop.hidden = !pop.hidden; b.setAttribute('aria-expanded', String(!pop.hidden));
+    if (!pop.hidden) { pop.classList.remove('left'); const r = pop.getBoundingClientRect(); if (r.right > innerWidth - 8) pop.classList.add('left'); }
+    return; }
+  if (!e.target.closest('.info-pop')) closeInfo();
+}, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo(); });
 document.addEventListener('click', async e => {
   const sv = e.target.closest('[data-act="save-all"]');
   if (sv) { saveAll(sv); return; }

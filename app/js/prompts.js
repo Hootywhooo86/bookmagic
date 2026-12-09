@@ -47,6 +47,9 @@ function stagingBlock(p, scene) {
     const st = (scene.staging || []).filter(s => s.where);
     return `DARK SCENE (torture, captivity, cruelty or psychological drama, written as the author intends for adult readers): do not soften it, rush it or cut away. Build dread slowly. Live inside the POV character's mind: fear, defiance, dissociation, bargaining, the small details they fix on. Make the power between the characters clear and let it shift. Show the physical and mental cost, and carry it forward: pain, marks and trauma don't vanish in the next scene. Keep every character true to their Codex notes.${st.length ? `\nWHO'S WHERE (the author's staging; follow it):\n${st.map(s => `- ${s.name}: ${s.where}`).join('\n')}` : ''}`;
   }
+  if (scene.romance && !scene.spicy) {
+    return `ROMANCE SCENE (an emotional moment: a confession, jealousy, a fight and making up, comfort, aftercare or a book-boyfriend moment): stay in the moment and write it all the way through; do not fade to black, summarise or skip ahead. Slow down: let the reader feel it in the POV character's body and thoughts. He notices what no one else does, says the thing she needs (or fails to, and we feel it), and acts on it: a protective or tender gesture, unguarded honesty. Keep the banter and heat underneath. Earn it from what has happened between them; no greeting-card lines.`;
+  }
   if (scene.action && !scene.spicy) {
     const st = (scene.staging || []).filter(s => s.where);
     return `ACTION SCENE: write it blow by blow, fast and physical. Keep a running track of where everyone is, what each person is holding, every injury and how tired they are; injuries and lost weapons stay lost. Every move has a cause and a cost. Keep it physically possible and easy to follow: short sentences in the hits, a breath between exchanges.${st.length ? `\nWHO'S WHERE IN THE FIGHT (the author's staging; follow it):\n${st.map(s => `- ${s.name}: ${s.where}`).join('\n')}` : ''}`;
@@ -88,15 +91,17 @@ function voiceLock(p, pov) {
 // involve someone in this scene. The rest of the book is left out to keep the AI on topic.
 const RECENT = 6, EARLIER_MAX = 15;
 function storySoFar(p, idx, focus) {
-  const all = allScenes(p).slice(0, idx).filter(x => x.scene.summary);
+  // What happened (the Memory note) when there is one, otherwise the beats.
+  const said = x => x.scene.memo?.text || x.scene.summary;
+  const all = allScenes(p).slice(0, idx).filter(x => said(x));
   if (!all.length) return '';
   const recent = all.slice(-RECENT);
-  const involved = all.slice(0, -RECENT).filter(x => involvesCast(focus, x.scene.summary));
+  const involved = all.slice(0, -RECENT).filter(x => involvesCast(focus, said(x)));
   const earlier = involved.slice(-EARLIER_MAX);
   const notHere = all.length - recent.length - involved.length, older = involved.length - earlier.length;
   const skipped = [notHere ? `${notHere} without anyone in this scene` : '', older ? `${older} older ones` : ''].filter(Boolean).join(' and ');
   const before = [...earlier, ...recent];
-  const lines = before.map(x => `- ${x.chapter.title} / ${x.scene.title}${x.scene.pov ? ` (${p.codex.find(e => e.id === x.scene.pov)?.name || ''})` : ''}: ${x.scene.summary}`);
+  const lines = before.map(x => `- ${x.chapter.title} / ${x.scene.title}${x.scene.pov ? ` (${p.codex.find(e => e.id === x.scene.pov)?.name || ''})` : ''}: ${said(x)}`);
   return 'STORY SO FAR (scene summaries, in order; if a summary disagrees with the STORY FACTS, the facts are right' + (skipped ? `; earlier scenes left out: ${skipped}` : '') + '):\n' + lines.join('\n');
 }
 
@@ -186,6 +191,7 @@ export const REWRITE_MODES = {
   intensify: { label: 'More intense', ask: 'Raise the emotional and physical intensity: sharper verbs, closer focus on the body and sensation, higher stakes in the interiority, more tension in the rhythm. Match the book\'s heat level and house rules.' },
   voice: { label: 'In POV voice', ask: 'Rewrite the passage so every line sounds unmistakably like the point-of-view character, using their voice sample and voice notes: their vocabulary, rhythm, attitude and what they would notice. Remove anything that sounds like another narrator.' },
   connect: { label: 'Deepen the connection', ask: 'Deepen the emotional connection between the characters in this passage. Add the small things that make a reader fall for the love interest: what he notices about her that no one else does, a tender or protective gesture, a moment of unguarded vulnerability, banter with heat under it, and the POV character\'s inner reaction in her body and thoughts. Keep the events, keep the voice, and do not make it cheesy.' },
+  polish: { label: '✏ Final polish', ask: 'A final line edit, like a good copy editor: sharpen word choice, smooth the rhythm, cut repeated words and phrases, filler and filter words (saw, felt, noticed, seemed), and fix clumsy or unclear sentences. Do NOT change what happens, the order, the dialogue\'s meaning, the POV voice, the heat level or the length by more than 10 percent. Leave good sentences alone.' },
   senses: { label: 'Add senses', ask: 'Weave in concrete sensory detail (smell, sound, touch, taste, temperature) tied to the setting and the POV character\'s state. Keep length within 30 percent of the original.' },
 };
 
@@ -195,6 +201,15 @@ export function rewritePrompt(p, sceneId, selection, mode, custom, { retry = fal
   return {
     system: writerSystem(p, focus),
     messages: [{ role: 'user', content: `${context}\n\nPASSAGE TO REWRITE:\n"""\n${selection}\n"""\n\nTASK: ${ask}${retry ? '\n\nYour previous attempt was almost identical to the original. That is not acceptable: make the changes the task asks for, clearly and throughout.' : ''}\n\nOutput only the new passage.` }],
+  };
+}
+
+// Final polish of a whole scene: a light line edit, same events and voice.
+export function polishScenePrompt(p, sceneId, text) {
+  const { context, focus } = sceneContext(p, sceneId, { upToText: text });
+  return {
+    system: writerSystem(p, focus),
+    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE TO POLISH:\n"""\n${text}\n"""\n\nTASK: ${REWRITE_MODES.polish.ask}\n\nReturn the whole scene, start to finish, as prose only.` }],
   };
 }
 

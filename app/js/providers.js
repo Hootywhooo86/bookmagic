@@ -25,6 +25,9 @@ export const BADGES = {
   group: { emoji: '👥', label: 'Group scenes (keeps track of many people)', task: 'group' },
   action: { emoji: '⚔', label: 'Action & fights', task: 'action' },
   dark: { emoji: '🖤', label: 'Dark & psychological', task: 'dark' },
+  romance: { emoji: '💕', label: 'Romance & emotion', task: 'romance' },
+  polish: { emoji: '✏', label: 'Final polish', task: 'polish' },
+  memory: { emoji: '📋', label: 'Memory & summaries', task: 'memory' },
   plan: { emoji: '🧠', label: 'Planning & chat', task: 'chat' },
   voice: { emoji: '🎯', label: 'Voice checks', task: 'voice' },
   cheap: { emoji: '💰', label: 'Cheap for its quality' },
@@ -50,13 +53,14 @@ export const PROVIDERS = [
     starter: true,
     models: [
       { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', tags: ['best'], good: ['plan'], checked: true },
-      { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash (most used for adult roleplay, very cheap)', tags: ['spicy', 'value', 'fast'], good: ['spicy', 'banter', 'cheap'], checked: true },
+      { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash (most used for adult roleplay, very cheap)', tags: ['spicy', 'value', 'fast'], good: ['spicy', 'banter', 'memory', 'cheap'], checked: true },
       { id: 'z-ai/glm-5.3', label: 'GLM 5.3 (good banter and action, cheap)', tags: ['spicy', 'value'], good: ['action', 'banter', 'cheap'], checked: true },
       { id: 'z-ai/glm-5.3-flash', label: 'GLM 5.3 Flash (fast, keeps a story moving)', tags: ['spicy', 'value', 'fast'], good: ['action', 'banter', 'cheap'], checked: true },
       { id: 'x-ai/grok-4.7', label: 'Grok 4.7 (no extra filter)', tags: ['spicy'], good: ['dark'], checked: true },
-      { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (finest prose of the open models, few refusals)', tags: ['spicy'], good: ['spicy', 'group', 'slow'], checked: true },
+      { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (finest prose of the open models, few refusals)', tags: ['spicy'], good: ['spicy', 'group', 'slow', 'polish'], checked: true },
       { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro (richer prose)', tags: ['spicy'], good: ['spicy', 'group'], checked: false },
-      { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (plays dark, mature drama fully)', tags: ['spicy'], good: ['dark', 'spicy'], checked: false },
+      { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (plays dark, mature drama fully)', tags: ['spicy'], good: ['dark', 'spicy', 'romance'], checked: false },
+      { id: 'nousresearch/hermes-4-405b', label: 'Hermes 4 405B (emotional, stays in the moment, few refusals)', tags: ['spicy'], good: ['romance', 'spicy'], checked: true },
       { id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra (refuses most 18+)', tags: ['best'], good: ['plan', 'voice'], checked: true },
       { id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2 (premium price)', tags: ['deep'], good: ['plan', 'voice'], checked: true },
       { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (slow burn, tension and longing)', tags: ['value'], good: ['slow', 'dark'], checked: true },
@@ -212,6 +216,13 @@ export function baseUrlFor(provider, settings) {
 
 // The model the app would pick for a task when the writer has not chosen one.
 export function suggestedModel(settings, task) {
+  if (task === 'romance' || task === 'polish' || task === 'memory') {
+    // Romance: Hermes 4 405B; Final polish: GLM 5.4; Memory: DeepSeek V4.1 Flash (all through OpenRouter).
+    const or = PROVIDERS.find(p => p.id === 'openrouter');
+    if (or && isConnected(or, settings)) return { provider: 'openrouter', model: { romance: 'nousresearch/hermes-4-405b', polish: 'z-ai/glm-5.4', memory: 'deepseek/deepseek-v4.1-flash' }[task] };
+    const fb = settings.tasks?.[task === 'memory' ? 'chat' : 'draft'];
+    return fb && fb.provider && fb.model ? fb : suggestedModel(settings, task === 'memory' ? 'chat' : 'draft');
+  }
   if (task === 'dark' || task === 'action') {
     // Starts on Kimi K3.1 Pro (dark) or GLM 5.3 (action) through OpenRouter.
     const or = PROVIDERS.find(p => p.id === 'openrouter');

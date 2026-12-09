@@ -112,11 +112,11 @@ async function writeCurrent(note = '') {
   if (autoMode() === 'auto') {
     // Full auto mood: each scene gets the AI that fits its beats.
     const r = readMood({ beats: scene.summary || '', direction: note });
-    if (r) { scene.spicy = r.mood === 'spicy'; scene.slow = r.mood === 'slow'; scene.action = r.mood === 'action'; scene.dark = r.mood === 'dark'; }
+    if (r) { scene.spicy = r.mood === 'spicy'; scene.slow = r.mood === 'slow'; scene.action = r.mood === 'action'; scene.dark = r.mood === 'dark'; scene.romance = r.mood === 'romance'; }
   }
   const prompt = beatsPrompt(a.p, scene.id, { words: a.words });
   if (note) prompt.messages[0].content += `\n\nTHE AUTHOR'S NOTE ON THE LAST ATTEMPT (follow it): ${note}`;
-  const task = scene.spicy ? (isGroupScene(a.p, scene) ? 'group' : 'spicy') : scene.slow ? 'slow' : scene.action ? 'action' : scene.dark ? 'dark' : 'draft';
+  const task = scene.spicy ? (isGroupScene(a.p, scene) ? 'group' : 'spicy') : scene.slow ? 'slow' : scene.romance ? 'romance' : scene.action ? 'action' : scene.dark ? 'dark' : 'draft';
   a.abort = new AbortController();
   let last = 0;
   try {
