@@ -60,6 +60,7 @@ export function renderWrite(main, p, sceneId) {
           ${featureOn('readAloud') && canSpeak() ? '<button data-cmd="read-aloud" title="Read this scene out loud, a voice per character">🔊 Read aloud</button>' : ''}
           <span class="grow"></span>
           <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">✦ Find the word</button>
+          <button data-cmd="heat" class="heat-btn" id="heat-btn" title="Switch between your Story &amp; banter model and your Steamy model (Ctrl+Shift+H). The beats, voice and story so far stay the same.">Banter</button>
           <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">✦ Continue</button>
           <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">✦ Rewrite</button>
           <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">✦ Do [notes]</button>
@@ -162,9 +163,30 @@ function openScene(id) {
   ed.innerHTML = scene.html || '';
   W.lastWords = scene.words || 0;
   updateFoot();
+  heatButton();
   refreshMarks();
   renderPanel();
   $$('.t-scene').forEach(a => a.classList.toggle('on', a.dataset.scene === id));
+}
+
+// Banter <-> Steamy, from the toolbar, the AI tab or Ctrl+Shift+H. Only the model changes:
+// the scene's beats, POV voice, Codex and story so far all go to the AI exactly as before.
+function heatButton() {
+  const b = $('#heat-btn');
+  if (!b || !W) return;
+  const hot = !!cur().scene.spicy;
+  b.classList.toggle('on', hot);
+  b.innerHTML = hot ? '🔥 Steamy' : 'Banter';
+}
+function setHeat(on, { quiet = false } = {}) {
+  const { scene } = cur();
+  scene.spicy = !!on;
+  touch(W.p);
+  heatButton();
+  renderPanel();
+  if (quiet) return;
+  const pick = pickModel(state.settings, on ? 'spicy' : 'draft');
+  toast(`${on ? '🔥 Steamy' : 'Story & banter'} on${pick ? ` (${pick.model})` : ''}. Your beats and the story so far carry on as they were.`);
 }
 
 function updateFoot() {
@@ -379,7 +401,7 @@ function modeSwitch() {
       </div>
       <label class="lbl">${hot ? 'Steamy model' : 'Story model'}</label>
       <select class="field sm" data-mode-model="${task}">${modelChoices(task)}</select>
-      <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${hot ? 'This scene is marked steamy, so every AI action here uses the Steamy model.' : 'Flip to Steamy when the scene heats up. "More intense" always uses the Steamy model.'}</p>
+      <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${hot ? 'Steamy is on for this scene.' : 'Flip to Steamy when it heats up.'} Switch any time, even halfway through a scene, with the button in the toolbar or Ctrl+Shift+H: only the model changes, your beats and the story so far carry on.</p>
     </div>`;
 }
 
@@ -810,6 +832,9 @@ function bindWrite(main) {
     const html = t.split(/\n\s*\n/).map(x => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('');
     document.execCommand(t.includes('\n') ? 'insertHTML' : 'insertText', false, t.includes('\n') ? html : t);
   });
+  main.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); setHeat(!cur().scene.spicy); }
+  });
   ed.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && ed.innerHTML && !ed.innerHTML.includes('<p') && !ed.innerHTML.includes('<div')) {
       document.execCommand('formatBlock', false, 'p');
@@ -846,6 +871,7 @@ function bindWrite(main) {
       else if (cmd === 'break') { ed.focus(); document.execCommand('insertHTML', false, '<p class="scene-break">⁂</p><p><br></p>'); onEditorInput(); }
       else if (cmd === 'highlight') { state.ui.noHighlight = !state.ui.noHighlight; t.classList.toggle('on', !state.ui.noHighlight); refreshMarks(); }
       else if (cmd === 'focus') { document.body.classList.toggle('focus-mode'); }
+      else if (cmd === 'heat') { setHeat(!cur().scene.spicy); }
       else if (cmd === 'read-aloud') { startReading(p, cur().scene, ed); }
       else if (cmd === 'autopilot') { openAutopilot(p, W.sceneId, writeHost); }
       else if (cmd === 'ai-continue') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'continue' } }); }
@@ -881,7 +907,7 @@ function bindWrite(main) {
       return;
     }
     const ms = t.closest('[data-mode-set]');
-    if (ms) { const { scene } = cur(); scene.spicy = ms.dataset.modeSet === 'spicy'; touch(p); renderPanel(); return; }
+    if (ms) { setHeat(ms.dataset.modeSet === 'spicy', { quiet: true }); return; }
     const status = t.closest('[data-status]');
     if (status) { cur().scene.status = status.dataset.status; touch(p); renderPanel(); renderTree(); return; }
     if (t.closest('[data-scene-move]')) {
@@ -975,7 +1001,7 @@ function bindWrite(main) {
   });
   main.addEventListener('change', e => {
     if (e.target.dataset.sceneField === 'pov') renderPanel();
-    if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; touch(W.p); }
+    if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; touch(W.p); heatButton(); }
     if (e.target.matches('[data-mode-model]')) {
       const [provider, ...rest] = e.target.value.split('::');
       state.settings.tasks[e.target.dataset.modeModel] = { provider: provider || '', model: rest.join('::') || '' };
