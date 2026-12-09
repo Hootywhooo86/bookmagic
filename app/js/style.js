@@ -7,6 +7,7 @@ import { completeText, pickModel } from './ai.js';
 import { genreText, narrationText } from './setup.js';
 import { howBox, handleHowClick } from './help.js';
 import { fileToText, ACCEPT } from './extract.js';
+import { relevant } from './focus.js';
 
 export function ensureStyle(p) {
   p.style ||= { houseRules: '', formula: '', writing: '', sources: [], sheet: '', sheetDate: 0 };
@@ -15,7 +16,7 @@ export function ensureStyle(p) {
 }
 
 // The block every AI request carries. Kept stable so the style never changes between requests.
-export function styleBlock(p, { withSample = true } = {}) {
+export function styleBlock(p, { withSample = true, focus = null } = {}) {
   const s = ensureStyle(p);
   const parts = [];
   if (s.houseRules.trim()) parts.push(`HOUSE RULES (always follow, they override everything else):\n${s.houseRules.trim()}`);
@@ -26,7 +27,8 @@ export function styleBlock(p, { withSample = true } = {}) {
     const src = s.sources.find(x => x.useAsSample) || s.sources[0];
     parts.push(`STYLE EXAMPLE (from "${src.name}"; match its feel, never copy its content):\n"""\n${src.text.slice(0, 1800)}\n"""`);
   }
-  if (p.facts.length) parts.push(`STORY FACTS (these are true; never contradict them):\n${p.facts.map(f => `- ${f.text}`).join('\n')}`);
+  const facts = p.facts.filter(f => relevant(focus, f.text));
+  if (facts.length) parts.push(`STORY FACTS (these are true; never contradict them)${facts.length < p.facts.length ? '. Only the facts about people in this scene and the world are listed' : ''}:\n${facts.map(f => `- ${f.text}`).join('\n')}`);
   return parts.join('\n\n');
 }
 

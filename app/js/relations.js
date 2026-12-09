@@ -8,6 +8,7 @@
 import { state, $, esc, touch, toast } from './app.js';
 import { allScenes, htmlToText, newScene, uid } from './store.js';
 import { countMentions } from './codex.js';
+import { relevant } from './focus.js';
 import { completeText, parseJsonLoose, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { howBox, handleHowClick } from './help.js';
@@ -48,9 +49,10 @@ function presence(p, e, ch) {
 }
 
 // ---------- what the AI sees when it writes a scene ----------
-export function relationsBlock(p, chapterId) {
+export function relationsBlock(p, chapterId, focus = null) {
   ensureRel(p);
-  const ls = lovers(p);
+  // With a scene focus, only the love interests in this scene (the others are not on the page).
+  const ls = lovers(p).filter(e => !focus || focus.cast.includes(e));
   const lines = [];
   if (ls.length) {
     const lead = leadOf(p);
@@ -65,12 +67,13 @@ export function relationsBlock(p, chapterId) {
   const idx = chs.findIndex(c => c.id === chapterId);
   const open = p.setups.filter(s => {
     const ci = chs.findIndex(c => c.id === s.chapterId);
-    return ci >= 0 && ci <= idx && !s.effects.some(f => f.chapterId && chs.findIndex(c => c.id === f.chapterId) <= idx);
+    return ci >= 0 && ci <= idx && !s.effects.some(f => f.chapterId && chs.findIndex(c => c.id === f.chapterId) <= idx) &&
+      relevant(focus, s.cause + ' ' + s.effects.map(f => f.text).join(' '));
   });
   if (open.length) lines.push('THINGS THAT HAVE HAPPENED AND STILL MATTER (let them colour how people act):\n' + open.map(s => `- ${s.cause}${s.effects.length ? ` (it will lead to: ${s.effects.map(f => f.text).join('; ')})` : ''}`).join('\n'));
-  const secrets = (p.secrets || []).filter(x => { const ci = chs.findIndex(c => c.id === x.chapterId); return ci < 0 || ci <= idx; });
+  const secrets = (p.secrets || []).filter(x => { const ci = chs.findIndex(c => c.id === x.chapterId); return (ci < 0 || ci <= idx) && relevant(focus, x.text); });
   if (secrets.length) {
-    const chars = p.codex.filter(e => e.type === 'character');
+    const chars = focus ? focus.cast : p.codex.filter(e => e.type === 'character');
     lines.push('SECRETS (who knows what at this point). A character who does not know must not act on it or hint they know:\n' + secrets.map(x => {
       const knows = chars.filter(c => { const k = x.knows?.[c.id]; if (!k) return false; const ki = chs.findIndex(ch => ch.id === k); return k === 'always' || (ki >= 0 && ki <= idx); });
       const not = chars.filter(c => !knows.includes(c));

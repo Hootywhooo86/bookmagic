@@ -8,6 +8,7 @@ import { uid, newCodexEntry } from './store.js';
 import { completeText, parseJsonLoose, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { chaptersOf, ensureRel } from './relations.js';
+import { relevant } from './focus.js';
 
 const T = () => (state.ui.tl ||= { view: 'list', lane: '' });
 const COLORS = ['#c59a5c', '#d98c7f', '#7fa877', '#7f9fcf', '#b48ac6', '#cdb34f', '#66b5a8', '#d0875a', '#9a918a', '#e68aa8'];
@@ -119,10 +120,10 @@ function syncKnows(p) {
 }
 
 // What the AI is told about the timeline when it writes a scene in a chapter.
-export function timelineBlock(p, chapterId) {
+export function timelineBlock(p, chapterId, focus = null) {
   ensureTimeline(p);
   if (!p.timeline.length) return '';
-  const list = rank(p);
+  const list = rank(p).filter(e => relevant(focus, e.text));
   const back = list.filter(e => e.backstory).map(e => `- ${e.text}`);
   const here = list.filter(e => e.chapterId === chapterId).map(e => `- ${e.text}`);
   const parts = [];
