@@ -124,6 +124,7 @@ export async function restoreFull(data, { addProject }) {
   let added = 0, replaced = 0;
   for (const p of data.projects) {
     const i = state.projects.findIndex(x => x.id === p.id);
+    p.updated = Date.now(); // so the restored version is what syncs to your account
     if (i >= 0) { state.projects[i] = p; replaced++; await idb.putProject(structuredClone(p)); }
     else { await addProject(p); added++; }
   }
@@ -133,6 +134,7 @@ export async function restoreFull(data, { addProject }) {
     if (i >= 0) list[i] = s; else list.push(s);
   }
   await idb.set('series', structuredClone(state.series || []));
+  try { hooks.onSeries?.(); } catch {}
   return { added, replaced };
 }
 

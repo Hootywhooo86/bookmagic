@@ -92,8 +92,8 @@ export function renderSettings(main) {
       <h1 class="display">Bring your own AI</h1>
       <p class="lede">Connect any provider with your own key. Bookmagic sends your words straight from this browser to the provider you choose. Keys are never sent to us.</p>
       ${!signedIn() ? '<div class="hint velvet small"><span class="diamond"></span><div><b>Save these settings to your account:</b> <a href="#/account">sign in</a> and every provider, model choice and setting here follows you to your other computers.</div></div>'
-        : keysOn() ? '<p class="muted small"><span class="good">☁ Synced to your account</span>, keys included (locked with your passphrase).</p>'
-        : '<div class="hint velvet small"><span class="diamond"></span><div><b>☁ Your providers and model choices sync to your account.</b> The keys themselves only sync once you turn on key sync with a passphrase. <a href="#/account">Turn on key sync</a></div></div>'}
+        : keysOn() ? '<p class="muted small"><span class="good">☁ Synced to your account</span>, keys included. They appear on any computer where you sign in.</p>'
+        : '<div class="hint velvet small"><span class="diamond"></span><div><b>☁ Your providers and model choices sync to your account.</b> To save your keys too, <a href="#/account">type your password once on the Account page</a>.</div></div>'}
     </div>
 
     <section class="velvet card corners glow">

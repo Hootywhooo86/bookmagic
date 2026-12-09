@@ -51,21 +51,25 @@ const keepSession = j => {
 
 export async function signUp(email, password) {
   const j = await authCall(`signup?redirect_to=${encodeURIComponent(appUrl())}`, { email, password });
-  return keepSession(j) ? 'in' : 'confirm';
+  if (!keepSession(j)) return 'confirm';
+  await autoKeys(password).catch(() => {});
+  return 'in';
 }
 export async function signIn(email, password) {
   keepSession(await authCall('token?grant_type=password', { email, password }));
+  return autoKeys(password).catch(() => 'skip');
 }
 export async function sendReset(email) {
   await authCall(`recover?redirect_to=${encodeURIComponent(appUrl())}`, { email });
 }
 export async function setPassword(password) {
   await authCall('user', { password }, { method: 'PUT', token: await token() });
+  await relockWith(password).catch(() => {});
 }
 export async function signOut() {
   try { if (session) await authCall('logout', null, { token: session.access_token }); } catch {}
   saveSession(null);
-  vault = null; await idb.set('vault', null);
+  vault = null; pendingPass = null; await idb.set('vault', null);
   setStatus('off');
 }
 
@@ -280,6 +284,7 @@ export function noteDeleted(id) {
 // ---------- when to sync ----------
 let pushTimer = null;
 export function startSync() {
+  hooks.onSeries = () => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 3000); };
   hooks.onSettings = () => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 3000); };
   loadVault();
   hooks.touch.push(() => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 15000); });
@@ -411,7 +416,7 @@ async function syncKeys() {
   if (remote?.data?.ct && remote.updated_at !== meta.keysRemoteAt) {
     let data;
     try { data = await open(vault.key, remote.data); }
-    catch { await idb.set('vault', null); vault = null; throw new SyncError('Your AI key passphrase was changed on another device. Unlock your keys again on the Account page.'); }
+    catch { await idb.set('vault', null); vault = null; throw new SyncError('Your saved AI keys were locked again on another computer. Type your Bookmagic password on the Account page to unlock them here.'); }
     applyKeys(data, { merge: localDirty });
     meta.keysRemoteAt = remote.updated_at;
     meta.keysJson = JSON.stringify(keyPayload());
@@ -424,39 +429,102 @@ async function syncKeys() {
   }
 }
 
-// Turn key sync on with a passphrase. On the first device this locks the keys; on the next ones
-// it unlocks what is already there.
-export async function unlockKeys(pass, { startOver = false } = {}) {
-  if (!pass || pass.length < 8) throw new SyncError('Use a passphrase of at least 8 characters.');
-  if (!crypto.subtle) throw new SyncError('Key sync needs a secure (https) connection.');
-  await loadMeta();
-  const rows = await rest('user_kv?key=eq.keys&select=data,updated_at');
-  const remote = rows?.[0];
-  let salt, key;
-  if (remote?.data?.ct && !startOver) {
-    salt = unb64(remote.data.salt);
-    key = await deriveKey(pass, salt);
-    let data;
-    try { data = await open(key, remote.data); } catch { throw new SyncError('That passphrase doesn\'t unlock your keys. Try again, or choose "Start over" to set a new one.'); }
-    const hadLocal = Object.values(state.settings.providers || {}).some(c => c?.apiKey);
-    applyKeys(data, { merge: hadLocal });
-    meta.keysRemoteAt = remote.updated_at;
-    meta.keysJson = hadLocal ? null : JSON.stringify(keyPayload());
-  } else {
-    salt = crypto.getRandomValues(new Uint8Array(16));
-    key = await deriveKey(pass, salt);
-    meta.keysJson = null; meta.keysRemoteAt = null;
-  }
+// Keys are locked with your account password, so they unlock by themselves when you sign in on
+// another computer. (Keys locked earlier with a separate passphrase are moved over the first time.)
+let pendingPass = null; // the password from this sign-in, kept in memory only until the keys are set up
+export const keysNeedOld = () => !!pendingPass && !vault;
+
+async function sealAndPush(key, salt) {
+  await rest('user_kv?on_conflict=user_id,key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation', body: { key: 'keys', data: await seal(key, salt, keyPayload()) } })
+    .then(out => { meta.keysRemoteAt = (Array.isArray(out) ? out[0] : out)?.updated_at; });
+  meta.keysJson = JSON.stringify(keyPayload());
+}
+async function setVault(key, salt) {
   vault = { userId: session.user.id, key, salt };
   await idb.set('vault', vault);
-  await saveMeta();
-  if (startOver || !remote) {
-    await rest('user_kv?on_conflict=user_id,key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key: 'keys', data: await seal(key, salt, keyPayload()) } });
-    meta.keysJson = JSON.stringify(keyPayload());
-    await saveMeta();
+}
+function takeRemote(data, remote) {
+  const hadLocal = Object.values(state.settings.providers || {}).some(c => c?.apiKey);
+  applyKeys(data, { merge: hadLocal });
+  meta.keysRemoteAt = remote.updated_at;
+  meta.keysJson = hadLocal ? null : JSON.stringify(keyPayload());
+  hooks.afterKeys?.();
+}
+
+// Runs right after signing in or creating an account with a password.
+async function autoKeys(password) {
+  if (!crypto.subtle || !password) return 'skip';
+  await loadMeta();
+  const remote = (await rest('user_kv?key=eq.keys&select=data,updated_at'))?.[0];
+  if (remote?.data?.ct) {
+    const salt = unb64(remote.data.salt);
+    const key = await deriveKey(password, salt);
+    try {
+      const data = await open(key, remote.data);
+      takeRemote(data, remote);
+      await setVault(key, salt);
+      pendingPass = null;
+      await saveMeta();
+      return 'unlocked';
+    } catch {
+      pendingPass = password; // locked with an older passphrase or password: ask for it once
+      await idb.set('vault', null); vault = null;
+      return 'need-old';
+    }
   }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey(password, salt);
+  await setVault(key, salt);
+  await sealAndPush(key, salt);
+  pendingPass = null;
+  await saveMeta();
+  return 'locked';
+}
+
+// The box on the Account page: the old passphrase (or old password), or this account's password
+// when this browser signed in without typing one (an email link).
+export async function unlockKeys(input, { startOver = false } = {}) {
+  if (!input) throw new SyncError('Type it in first.');
+  if (!crypto.subtle) throw new SyncError('Saving keys needs a secure (https) connection.');
+  await loadMeta();
+  const remote = (await rest('user_kv?key=eq.keys&select=data,updated_at'))?.[0];
+  if (remote?.data?.ct && !startOver) {
+    const key = await deriveKey(input, unb64(remote.data.salt));
+    let data;
+    try { data = await open(key, remote.data); }
+    catch { throw new SyncError(pendingPass ? 'That doesn\'t unlock your saved keys. Try your old key passphrase, or choose "Start over".' : 'That doesn\'t unlock your saved keys. Type your Bookmagic password (or your old key passphrase).'); }
+    takeRemote(data, remote);
+    // From now on, lock them with the account password so they open by themselves on sign-in.
+    const pass = pendingPass || input;
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const k2 = await deriveKey(pass, salt);
+    await setVault(k2, salt);
+    await sealAndPush(k2, salt);
+  } else {
+    // Start over (or nothing saved yet): lock this computer's keys with the account password.
+    const pass = pendingPass || input;
+    if (!pendingPass) await authCall('token?grant_type=password', { email: userEmail(), password: pass }).then(keepSession)
+      .catch(() => { throw new SyncError('That isn\'t your Bookmagic password.'); });
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveKey(pass, salt);
+    await setVault(key, salt);
+    await sealAndPush(key, salt);
+  }
+  pendingPass = null;
+  await saveMeta();
   await syncNow();
   return remote?.data?.ct && !startOver ? 'unlocked' : 'locked';
+}
+
+// After a password change, re-lock the keys with the new password.
+async function relockWith(password) {
+  if (!(await loadVault()) || !crypto.subtle) return;
+  await loadMeta();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey(password, salt);
+  await setVault(key, salt);
+  await sealAndPush(key, salt);
+  await saveMeta();
 }
 export async function keysInCloud() {
   if (!signedIn()) return false;
@@ -506,8 +574,10 @@ export function renderAccount(main) {
       <section class="velvet card">
         <h2 class="display sm">Good to know</h2>
         <ul class="plain-list">
+          <li><b>What's saved to your account:</b> every book with all its drafts, chapters and scenes, the Codex, your style guide and uploaded examples, the plan, timeline, relationships and secrets, AI chats, your series, your AI settings (providers, model choices, creativity, light or dark mode) and, with key sync on, your AI keys.</li>
+          <li><b>Google Drive is only a backup copy.</b> Your account is the main home for your writing.</li>
           <li>Only you can see your books. Each account can only ever read its own.</li>
-          <li>Your AI settings (providers, model choices, creativity) always sync. The keys themselves only sync if you turn that on above, locked with your passphrase first.</li>
+          <li>Your AI keys are locked with your password before they're saved, and unlock by themselves when you sign in.</li>
           <li>If the same book is changed on two devices before they sync, this device's version is kept and the other is saved as a draft version under Plan &gt; Drafts, so nothing is lost.</li>
           <li>Your automatic backup files still run as a second safety net.</li>
         </ul>
@@ -550,9 +620,9 @@ export function renderAccount(main) {
     try {
       if (act === 'in') {
         if (!email || !pass) throw new SyncError('Type your email and password.');
-        await signIn(email, pass);
+        const k = await signIn(email, pass);
         state.ui.accMsg = '';
-        toast('Signed in. Syncing your books…');
+        toast(k === 'unlocked' ? 'Signed in. Your books and AI keys are on their way.' : k === 'need-old' ? 'Signed in. One more step for your AI keys: see the box below.' : 'Signed in. Syncing your books…');
         renderAccount(main); refreshPill();
         await syncNow({ quiet: false });
       } else if (act === 'up') {
@@ -573,9 +643,9 @@ export function renderAccount(main) {
         renderAccount(main); syncNow();
       } else if (act === 'keys-on' || act === 'keys-restart') {
         const pp = $('#keys-pass')?.value || '';
-        if (act === 'keys-restart' && !confirm('Start over? The locked keys in your account are replaced with the keys on this computer, under a new passphrase. Other devices will ask for the new passphrase.')) { b.disabled = false; return; }
+        if (act === 'keys-restart' && !confirm('Start over? The keys saved in your account are replaced with the keys on this computer, locked with your Bookmagic password.')) { b.disabled = false; return; }
         const r = await unlockKeys(pp, { startOver: act === 'keys-restart' });
-        toast(r === 'unlocked' ? 'Unlocked. Your AI keys are now on this device too.' : 'Done. Your AI keys are locked in your account and will follow you.');
+        toast(r === 'unlocked' ? 'Unlocked. Your AI keys are on this computer now, and will open by themselves when you sign in.' : 'Done. Your AI keys are saved to your account.');
         renderAccount(main); refreshAiPill();
       } else if (act === 'keys-off') {
         const del = confirm('Also delete the locked keys from your account? Press OK to delete them, or Cancel to only stop syncing on this computer.');
@@ -615,25 +685,30 @@ async function fillKeysCard() {
   await loadVault();
   const inCloud = vault ? true : await keysInCloud();
   if (!document.body.contains(card)) return;
+  const head = '<h2 class="display sm">AI keys on every device</h2>';
   if (vault) {
-    card.innerHTML = `<h2 class="display sm">AI keys on every device</h2>
-      <p><span class="good">✓ On.</span> Your AI keys and model choices sync to your account, locked with your passphrase. Add or change a key on any computer and the others get it.</p>
-      <p class="muted small">The server only stores scrambled text. Without your passphrase, nobody (including us) can read the keys.</p>
-      <div class="row-actions"><button class="btn btn-outline sm" data-acc="keys-off">Stop syncing keys</button></div>`;
-  } else if (inCloud) {
-    card.innerHTML = `<h2 class="display sm">AI keys on every device</h2>
-      <p>Your AI keys are locked in your account. Type your key passphrase to unlock them on this computer.</p>
-      <label class="lbl" for="keys-pass">Key passphrase</label>
+    card.innerHTML = `${head}
+      <p><span class="good">✓ Saved to your account.</span> Every AI key you add in AI settings is saved to your account, and appears on any computer as soon as you sign in.</p>
+      <p class="muted small">They're locked with your Bookmagic password before they leave this browser, so the database only holds scrambled text.</p>
+      <div class="row-actions"><button class="btn-ghost label" data-acc="keys-off">Stop saving keys</button></div>`;
+  } else if (inCloud && keysNeedOld()) {
+    card.innerHTML = `${head}
+      <p><b>One more step.</b> Your saved keys were locked with the key passphrase you chose earlier. Type it once, and from now on they unlock by themselves whenever you sign in.</p>
+      <label class="lbl" for="keys-pass">Your old key passphrase</label>
       <input class="field" id="keys-pass" type="password" autocomplete="off">
       <div class="row-actions"><button class="btn btn-gold sm" data-acc="keys-on">Unlock my keys</button><button class="btn-ghost label" data-acc="keys-restart">Forgot it? Start over</button></div>`;
+  } else if (inCloud) {
+    card.innerHTML = `${head}
+      <p>Your AI keys are saved in your account. Type your Bookmagic password to bring them to this computer.</p>
+      <label class="lbl" for="keys-pass">Bookmagic password</label>
+      <input class="field" id="keys-pass" type="password" autocomplete="current-password">
+      <div class="row-actions"><button class="btn btn-gold sm" data-acc="keys-on">Unlock my keys</button><button class="btn-ghost label" data-acc="keys-restart">Start over with this computer's keys</button></div>`;
   } else {
-    card.innerHTML = `<h2 class="display sm">AI keys on every device</h2>
-      <p>Turn this on and your AI keys (OpenRouter and the rest) follow you to every computer. They are locked with a passphrase in this browser before they're sent, so only you can open them.</p>
-      <label class="lbl" for="keys-pass">Choose a key passphrase</label>
-      <p class="muted small">At least 8 characters. You'll type it once on each new device.</p>
-      <input class="field" id="keys-pass" type="password" autocomplete="new-password">
-      <p class="muted small">Write it down somewhere safe. If you forget it, you can start over, but you'd need to paste your keys again.</p>
-      <div class="row-actions"><button class="btn btn-gold sm" data-acc="keys-on">Sync my AI keys</button></div>`;
+    card.innerHTML = `${head}
+      <p>Save the AI keys from this computer to your account, so they appear wherever you sign in. Type your Bookmagic password to lock them.</p>
+      <label class="lbl" for="keys-pass">Bookmagic password</label>
+      <input class="field" id="keys-pass" type="password" autocomplete="current-password">
+      <div class="row-actions"><button class="btn btn-gold sm" data-acc="keys-on">Save my AI keys</button></div>`;
   }
 }
 function refreshAiPill() { hooks.afterKeys?.(); }
