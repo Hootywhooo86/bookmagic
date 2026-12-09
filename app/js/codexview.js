@@ -1,0 +1,143 @@
+// Codex: characters, places, objects, lore and factions, with where each one appears.
+import { state, $, esc, touch, go, toast, fmt } from './app.js';
+import { CODEX_TYPES, newCodexEntry, allScenes, htmlToText, countWords } from './store.js';
+import { countMentions } from './codex.js';
+import { howBox } from './help.js';
+import { mountDevelop } from './develop.js';
+
+export function renderCodex(main, p, entryId) {
+  const q = (state.ui.codexFilter || '').toLowerCase();
+  const entry = p.codex.find(e => e.id === entryId) || null;
+  const list = p.codex.filter(e => !q || (e.name + ' ' + e.aliases.join(' ')).toLowerCase().includes(q));
+  main.innerHTML = `
+  <div class="codex">
+    <aside class="cx-list">
+      <input class="field" id="cx-search" placeholder="Search the Codex" value="${esc(state.ui.codexFilter || '')}">
+      <div class="cx-add">${CODEX_TYPES.map(t => `<button class="chip-btn" data-new="${t.id}">+ ${t.label}</button>`).join('')}</div>
+      ${CODEX_TYPES.map(t => {
+        const items = list.filter(e => e.type === t.id);
+        if (!items.length) return '';
+        return `<div class="cx-group"><div class="label small muted">${t.plural}</div>${items.map(e => `
+          <a class="cx-item t-${e.type} ${entry === e ? 'on' : ''}" href="#/b/${p.id}/codex/${e.id}">
+            <span>${esc(e.name)}</span>${e.type === 'character' && e.voiceSample ? '<span class="chip gold" title="Has a voice sample">voice</span>' : ''}
+          </a>`).join('')}</div>`;
+      }).join('')}
+      ${p.codex.length ? '' : '<p class="muted small">Your Codex is empty. Add the people, places and things in your story, and Bookmagic will spot them as you write.</p>'}
+    </aside>
+    <section class="cx-main">${entry ? `<div class="cx-split">${entryEditor(p, entry)}<aside class="dev velvet" id="dev"></aside></div>` : overview(p)}</section>
+  </div>`;
+  if (entry) mountDevelop($('#dev'), p, entry, () => {
+    const d = $('[data-f="description"]'); if (d) { d.value = entry.description; d.classList.add('flash'); setTimeout(() => d.classList.remove('flash'), 900); }
+    const v = $('[data-f="voiceSample"]'); if (v) { v.value = entry.voiceSample; const c = $('#vs-count'); if (c) c.textContent = `${countWords(entry.voiceSample)} words`; }
+  });
+
+  main.oninput = e => {
+    const t = e.target;
+    if (t.closest('#dev')) return;
+    if (t.id === 'cx-search') {
+      state.ui.codexFilter = t.value;
+      const pos = t.selectionStart;
+      renderCodex(main, p, entryId);
+      const s = $('#cx-search'); s.focus(); s.setSelectionRange(pos, pos);
+      return;
+    }
+    if (!entry || !t.dataset.f) return;
+    const f = t.dataset.f;
+    if (f === 'aliases') entry.aliases = t.value.split(',').map(x => x.trim()).filter(Boolean);
+    else if (f === 'track') entry.track = t.checked;
+    else if (f === 'shared') entry.shared = t.checked;
+    else entry[f] = t.value;
+    touch(p);
+    if (f === 'name') { const it = $(`.cx-item.on span`); if (it) it.textContent = t.value; }
+    if (f === 'voiceSample') { const c = $('#vs-count'); if (c) c.textContent = `${countWords(t.value)} words`; }
+  };
+  main.onchange = e => {
+    if (entry && e.target.dataset.f === 'type') { entry.type = e.target.value; touch(p); renderCodex(main, p, entry.id); }
+    if (entry && ['name', 'aliases'].includes(e.target.dataset.f)) renderCodex(main, p, entry.id);
+  };
+  main.onclick = e => {
+    const n = e.target.closest('[data-new]');
+    if (n) {
+      const t = CODEX_TYPES.find(t => t.id === n.dataset.new);
+      const ent = newCodexEntry(t.id, `New ${t.label.toLowerCase()}`);
+      if (p.seriesId) ent.shared = true;
+      p.codex.push(ent); touch(p);
+      go(`#/b/${p.id}/codex/${ent.id}`);
+      setTimeout(() => { const i = $('[data-f="name"]'); i?.focus(); i?.select(); }, 30);
+      return;
+    }
+    if (e.target.closest('[data-del-entry]') && entry) {
+      if (!confirm(`Delete "${entry.name}" from the Codex?`)) return;
+      p.codex = p.codex.filter(x => x !== entry);
+      p.acts.forEach(a => a.chapters.forEach(c => c.scenes.forEach(s => { if (s.pov === entry.id) s.pov = ''; })));
+      p.corrections = p.corrections.filter(c => c.characterId !== entry.id);
+      touch(p, { now: true });
+      toast(`Deleted ${entry.name}.`);
+      go(`#/b/${p.id}/codex`);
+    }
+  };
+}
+
+function appearances(p, entry) {
+  return allScenes(p).map(x => ({ ...x, n: countMentions(entry, htmlToText(x.scene.html) + ' ' + x.scene.summary), isPov: x.scene.pov === entry.id }))
+    .filter(x => x.n || x.isPov);
+}
+
+function overview(p) {
+  const chars = p.codex.filter(e => e.type === 'character');
+  return `
+    <div class="eyebrow label"><span class="diamond"></span>Codex</div>
+    <h1 class="display">The world of ${esc(p.title)}</h1>
+    ${howBox('codex', 'What is the Codex?', [
+      'The Codex is your story bible: one page for each <b>character</b>, <b>place</b>, <b>object</b>, piece of <b>lore</b> (history, magic, rules of your world) or <b>faction</b> (a group, family or gang).',
+      '<b>To add one</b>, press a <b>+</b> button on the left, like <b>+ Character</b>. Type a name and a few notes. It saves as you type.',
+      '<b>Bookmagic spots their names in your writing</b> and underlines them. Click an underlined name in the editor to see its notes.',
+      '<b>The AI reads these notes</b> whenever that character or place is in a scene, so it gets details right.',
+      'Only have rough ideas? Open any entry and use <b>Develop with AI</b> on the right to talk it through: the look, the aesthetic, the vibe. Save the answers you like into the notes.',
+      'For characters who tell the story, add a <b>voice sample</b>: a few lines that sound like them. The Voice check uses it.',
+    ], { always: true })}
+    <div class="cx-stats">
+      ${CODEX_TYPES.map(t => `<div class="velvet stat"><span class="display gold-text">${p.codex.filter(e => e.type === t.id).length}</span><span class="label small">${t.plural}</span></div>`).join('')}
+    </div>
+    ${chars.length ? `<h2 class="display sm">Voices</h2><div class="voice-grid">${chars.map(c => `
+      <a class="velvet voice-card" href="#/b/${p.id}/codex/${c.id}">
+        <span class="label">${esc(c.name)}</span>
+        <span class="small ${c.voiceSample ? 'gold' : 'muted'}">${c.voiceSample ? `Voice sample: ${countWords(c.voiceSample)} words` : 'No voice sample yet'}</span>
+        <span class="small muted">${appearances(p, c).length} scene${appearances(p, c).length === 1 ? '' : 's'}</span>
+      </a>`).join('')}</div>` : ''}`;
+}
+
+function entryEditor(p, e) {
+  const apps = appearances(p, e);
+  const isChar = e.type === 'character';
+  return `
+    <div class="cx-editor">
+      <div class="row-between">
+        <select class="field xs" data-f="type">${CODEX_TYPES.map(t => `<option value="${t.id}" ${t.id === e.type ? 'selected' : ''}>${t.label}</option>`).join('')}</select>
+        <button class="btn-ghost label danger" data-del-entry>Delete</button>
+      </div>
+      <input class="display title-input" data-f="name" value="${esc(e.name)}" aria-label="Name" title="Click to rename">
+      <span class="edit-cue">✎ Everything on this page can be edited. Changes save as you type.</span>
+      <label class="lbl">Other names <span class="muted">(comma separated: nicknames, surnames, titles)</span></label>
+      <input class="field" data-f="aliases" value="${esc(e.aliases.join(', '))}" placeholder="e.g. Mara, the pilot">
+      <label class="check small"><input type="checkbox" data-f="track" ${e.track !== false ? 'checked' : ''}> Spot this name in my manuscript</label>
+      ${p.seriesId ? `<label class="check small"><input type="checkbox" data-f="shared" ${e.shared ? 'checked' : ''}> Share with every book in the series <span class="muted">(changes here show up in the other books)</span></label>` : ''}
+      <label class="lbl">Notes</label>
+      <textarea class="field" rows="6" data-f="description" placeholder="Who or what is this? Appearance, history, secrets. The AI reads this when ${esc(e.name)} is in a scene.">${esc(e.description)}</textarea>
+      ${isChar ? `
+      <div class="velvet card corners glow voice-box">
+        <div class="eyebrow label"><span class="diamond"></span>Voice</div>
+        <label class="lbl">Voice sample <span class="muted" id="vs-count">${countWords(e.voiceSample)} words</span></label>
+        <textarea class="field" rows="8" data-f="voiceSample" placeholder="Paste a paragraph or two that sounds exactly like ${esc(e.name)}. 100 to 400 words works best.">${esc(e.voiceSample)}</textarea>
+        <label class="lbl">Voice notes</label>
+        <textarea class="field" rows="3" data-f="voiceNotes" placeholder="e.g. Short sentences. Never swears. Thinks in sailing terms.">${esc(e.voiceNotes)}</textarea>
+        <a class="link-btn" href="#/b/${p.id}/voice">Check ${esc(e.name)}'s scenes on the Voice page</a>
+      </div>` : ''}
+      <h2 class="display sm">Appears in</h2>
+      ${apps.length ? `<div class="apps">${apps.map(x => `
+        <a class="app-row" href="#/b/${p.id}/write/${x.scene.id}">
+          <span>${esc(x.chapter.title)} · ${esc(x.scene.title)}</span>
+          <span class="muted small">${x.isPov ? '<span class="chip gold">POV</span> ' : ''}${x.n}×</span>
+        </a>`).join('')}</div>` : '<p class="muted">Not named in any scene yet.</p>'}
+    </div>`;
+}

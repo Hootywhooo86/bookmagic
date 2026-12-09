@@ -1,0 +1,125 @@
+// Series: several books sharing one universe.
+// A series keeps the shared story bible (Codex entries marked "shared"), the style guide and the
+// story facts. Every book in the series pulls them in when it opens and pushes changes back when it
+// saves, so Book 3 knows what Book 1 established. Each book can also keep a recap that the AI reads
+// when writing the later books.
+import { state, hooks, touch, toast } from './app.js';
+import { idb, uid } from './store.js';
+
+export async function loadSeries() {
+  state.series = (await idb.get('series')) || [];
+}
+let saveTimer = null;
+export function saveSeries() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => idb.set('series', structuredClone(state.series)), 400);
+}
+
+export const seriesById = id => (state.series || []).find(s => s.id === id);
+export const seriesOf = p => (p?.seriesId ? seriesById(p.seriesId) : null);
+export const booksIn = s => state.projects.filter(p => p.seriesId === s.id).sort((a, b) => (a.bookNo || 99) - (b.bookNo || 99));
+
+export function newSeries(name) {
+  const s = { id: uid(), name: name || 'New series', codex: [], style: null, facts: [], created: Date.now() };
+  (state.series ||= []).push(s);
+  saveSeries();
+  return s;
+}
+
+// Pull the shared universe into a book (called when a book opens).
+export function pullSeries(p) {
+  const s = seriesOf(p);
+  if (!s) return;
+  for (const se of s.codex) {
+    const i = p.codex.findIndex(e => e.id === se.id);
+    if (i >= 0) p.codex[i] = { ...structuredClone(se), shared: true, love: p.codex[i].love, pace: p.codex[i].pace, devChat: p.codex[i].devChat };
+    else p.codex.push({ ...structuredClone(se), shared: true });
+  }
+  if (s.style && p.useSeriesStyle !== false) p.style = structuredClone(s.style);
+  const mine = p.facts || [];
+  const ids = new Set(mine.map(f => f.id));
+  p.facts = [...mine.map(f => ({ ...f, text: s.facts.find(x => x.id === f.id)?.text ?? f.text })), ...s.facts.filter(f => !ids.has(f.id)).map(f => ({ ...f }))];
+}
+
+// Push a book's shared parts back to its series (called on every save).
+function pushSeries(p) {
+  const s = seriesOf(p);
+  if (!s) return;
+  const strip = e => { const c = structuredClone(e); delete c.love; delete c.pace; delete c.devChat; delete c.shared; return c; };
+  for (const e of p.codex) {
+    const i = s.codex.findIndex(x => x.id === e.id);
+    if (e.shared) { if (i >= 0) s.codex[i] = strip(e); else s.codex.push(strip(e)); }
+    else if (i >= 0) s.codex.splice(i, 1);
+  }
+  if (p.useSeriesStyle !== false && p.style) s.style = structuredClone(p.style);
+  // Story facts are universe facts in a series.
+  s.facts = (p.facts || []).map(f => ({ id: f.id, text: f.text }));
+  saveSeries();
+}
+hooks.onTouch = pushSeries;
+
+// Replace every reference to one Codex id with another inside a book.
+function remapId(p, from, to) {
+  for (const a of p.acts) for (const c of a.chapters) {
+    if (c.rel?.[from]) { c.rel[to] = c.rel[from]; delete c.rel[from]; }
+    for (const sc of c.scenes) if (sc.pov === from) sc.pov = to;
+  }
+  for (const d of p.drafts || []) for (const a of d.acts) for (const c of a.chapters) for (const sc of c.scenes) if (sc.pov === from) sc.pov = to;
+  for (const t of p.threads || []) t.who = (t.who || []).map(x => (x === from ? to : x));
+  for (const c of p.corrections || []) if (c.characterId === from) c.characterId = to;
+  if (p.lead === from) p.lead = to;
+}
+
+// Put a book into a series. Entries with the same name as one already in the series become that
+// entry, so "Jax" in Book 2 is the same Jax as in Book 1.
+export function joinSeries(p, s) {
+  p.seriesId = s.id;
+  p.bookNo ||= booksIn(s).filter(b => b !== p).length + 1;
+  p.useSeriesStyle ??= true;
+  let merged = 0;
+  for (const e of [...p.codex]) {
+    const same = s.codex.find(x => x.type === e.type && x.name.toLowerCase() === e.name.toLowerCase());
+    if (same && same.id !== e.id) {
+      remapId(p, e.id, same.id);
+      const keep = { love: e.love, pace: e.pace };
+      // Keep whichever has more notes.
+      const base = (e.description || '').length > (same.description || '').length ? { ...e, id: same.id } : structuredClone(same);
+      Object.assign(e, base, keep);
+      merged++;
+    }
+    e.shared = true;
+  }
+  if (!s.style && p.style) s.style = structuredClone(p.style);
+  if (s.facts.length) { const ids = new Set((p.facts || []).map(f => f.id)); p.facts = [...(p.facts || []), ...s.facts.filter(f => !ids.has(f.id))]; }
+  pullSeries(p);
+  pushSeries(p);
+  touch(p);
+  return merged;
+}
+
+export function leaveSeries(p) {
+  p.seriesId = null;
+  p.codex.forEach(e => { delete e.shared; });
+  touch(p);
+}
+
+// What the AI knows about earlier books in the series.
+export function earlierBooks(p) {
+  const s = seriesOf(p);
+  if (!s) return '';
+  const before = booksIn(s).filter(b => b !== p && (b.bookNo || 0) < (p.bookNo || 0));
+  if (!before.length) return `This is book ${p.bookNo || 1} of the "${s.name}" series.`;
+  return `This is book ${p.bookNo} of the "${s.name}" series. WHAT HAPPENED IN THE EARLIER BOOKS (stay consistent with it):\n` +
+    before.map(b => `- Book ${b.bookNo}, "${b.title}": ${(b.recap || b.premise || 'no recap yet').slice(0, 1800)}`).join('\n');
+}
+
+export function recapPrompt(p, scenesText) {
+  return {
+    system: 'You write series recaps for a novelist: what a later book must remember. Plain, specific, past tense. No preamble.',
+    messages: [{ role: 'user', content: `Book: "${p.title}"\n\nSCENE SUMMARIES, IN ORDER:\n${scenesText}\n\nWrite a recap for the next book in the series, about 250 to 400 words: how each relationship stands at the end, what everyone knows and does not know, secrets, injuries, promises, where everyone lives and works, and any open threads. Use names.` }],
+  };
+}
+
+export function toastJoined(p, s, merged) {
+  toast(`"${p.title}" is now book ${p.bookNo} of ${s.name}.${merged ? ` ${merged} matching character${merged === 1 ? '' : 's'} linked to the series.` : ''}`);
+}

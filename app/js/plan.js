@@ -1,0 +1,175 @@
+// Plan view: the whole book as an outline of scene cards, plus book details and goals.
+import { state, $, esc, touch, go, toast, fmt } from './app.js';
+import { newScene, newChapter, newAct, findScene, htmlToText, SCENE_STATUSES, projectWords } from './store.js';
+import { completeText, pickModel } from './ai.js';
+import { summaryPrompt } from './prompts.js';
+import { NARRATION, genrePicker, genreClick } from './setup.js';
+import { howBox, handleHowClick } from './help.js';
+import { draftsCard, startNewDraft, switchToDraft, renameDraft, deleteDraft } from './drafts.js';
+import { seriesOf, recapPrompt } from './series.js';
+import { timelineView, handleTimelineClick, handleTimelineChange, handleTimelineInput } from './timeline.js';
+import { storyMap, buildPlan, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
+
+export function renderPlan(main, p) {
+  const povFilter = state.ui.povFilter || '';
+  const chars = p.codex.filter(e => e.type === 'character');
+  const total = projectWords(p);
+  const pct = Math.min(100, Math.round(total / Math.max(p.goals.total, 1) * 100));
+  main.innerHTML = `
+  <div class="plan wrap-wide">
+    <div class="plan-head">
+      <div>
+        <div class="eyebrow label"><span class="diamond"></span>Plan</div>
+        <input class="display title-input" data-book="title" value="${esc(p.title)}" aria-label="Book title" title="Click to rename your book">
+        <span class="edit-cue">✎ Click the title or your name to change them</span>
+        <input class="field author-input" data-book="author" value="${esc(p.author)}" placeholder="Author name">
+        <div class="told">
+          <label class="lbl">How it's told</label>
+          <div class="told-row">
+            <select class="field sm" data-told="style"><option value="">Not chosen</option>${NARRATION.map(n => `<option value="${n.id}" ${p.narration?.style === n.id ? 'selected' : ''}>${esc(n.title)}</option>`).join('')}</select>
+            <select class="field sm" data-told="tense"><option value="past" ${p.narration?.tense !== 'present' ? 'selected' : ''}>Past tense</option><option value="present" ${p.narration?.tense === 'present' ? 'selected' : ''}>Present tense</option></select>
+          </div>
+          <p class="muted small">The AI writes in this point of view and tense.</p>
+        </div>
+        <details class="genre-edit" ${state.ui.genreOpen ? 'open' : ''}>
+          <summary class="lbl">Genre: <span class="gold">${esc([...(p.genre?.genres || []), ...(p.genre?.flavours || [])].join(', ') || 'not chosen yet')}</span> <span class="link-btn">change</span></summary>
+          ${genrePicker(p.genre ||= { genres: [], flavours: [], heat: '', audience: '' })}
+        </details>
+      </div>
+      <div class="plan-side">
+      <div class="velvet goals-card">
+        <div class="label small">Goals</div>
+        <label class="small">Words a day <input class="field sm" type="number" min="0" step="50" data-goal="daily" value="${p.goals.daily}"></label>
+        <label class="small">Book length <input class="field sm" type="number" min="0" step="1000" data-goal="total" value="${p.goals.total}"></label>
+        <div class="small muted">${fmt(total)} of ${fmt(p.goals.total)} words (${pct}%)</div>
+        <span class="goal-track wide"><span style="width:${pct}%"></span></span>
+      </div>
+      ${draftsCard(p)}
+      </div>
+    </div>
+    ${howBox('plan', 'What is the Plan?', [
+      'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
+      'Type in a card to write a short summary of what happens. It saves as you type.',
+      'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
+      'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
+      'New: write what your book is about in the <b>Story map</b> and press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
+    ])}
+    ${storyMap(p)}
+    ${timelineView(p)}
+    ${seriesOf(p) ? `
+    <section class="velvet card recap">
+      <div class="row-between"><h2 class="display sm">Recap for the next book</h2><span class="muted small">Book ${p.bookNo} of ${esc(seriesOf(p).name)}</span></div>
+      <p class="muted small">What later books in the series need to remember: where every relationship stands, who knows what, open threads. The AI reads it whenever it writes the books that come after this one.</p>
+      <textarea class="field" rows="6" data-book="recap" placeholder="Write it yourself, or press the button and the AI writes it from your scene summaries.">${esc(p.recap || '')}</textarea>
+      <button class="btn btn-outline sm" data-plan="recap">✦ Write the recap from my plan</button>
+    </section>` : ''}
+    <div class="plan-tools">
+      <label class="small">Show POV
+        <select class="field sm" data-plan="pov"><option value="">Everyone</option>${chars.map(c => `<option value="${c.id}" ${c.id === povFilter ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      </label>
+      <button class="btn btn-outline sm" data-plan="summarise-all">✦ Summarise scenes that have no summary</button>
+    </div>
+    ${p.acts.map(a => `
+      <section class="plan-act">
+        <h2 class="display sm">${esc(a.title)}</h2>
+        ${a.chapters.map(c => `
+          <div class="plan-ch">
+            <div class="plan-ch-title label">${esc(c.title)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + s.words, 0))} words</span></div>
+            <div class="cards">
+              ${c.scenes.map(s => {
+                const pov = p.codex.find(e => e.id === s.pov);
+                const dim = povFilter && s.pov !== povFilter;
+                return `
+                <article class="scard velvet ${dim ? 'dim' : ''}" data-scene="${s.id}">
+                  <header>
+                    <a class="label" href="#/b/${p.id}/write/${s.id}">${esc(s.title)}</a>
+                    <span class="chip st-${s.status.toLowerCase()}">${s.status}</span>
+                  </header>
+                  <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}${pov ? 'POV ' + esc(pov.name) : 'No POV'} · ${fmt(s.words)} words</div>
+                  ${threadChips(p, s)}
+                  <textarea class="field plain" rows="4" data-summary="${s.id}" placeholder="What happens here?">${esc(s.summary)}</textarea>
+                  <div class="row-actions">
+                    <select class="field xs" data-status-for="${s.id}">${SCENE_STATUSES.map(x => `<option ${x === s.status ? 'selected' : ''}>${x}</option>`).join('')}</select>
+                    <a class="link-btn" href="#/b/${p.id}/write/${s.id}">Write</a>
+                  </div>
+                </article>`;
+              }).join('')}
+              <button class="scard add" data-plan="add-scene" data-id="${c.id}">+ Scene</button>
+            </div>
+          </div>`).join('')}
+        <button class="btn-ghost label" data-plan="add-chapter" data-id="${a.id}">+ Chapter</button>
+      </section>`).join('')}
+    <button class="btn btn-outline" data-plan="add-act">+ Act</button>
+  </div>`;
+
+  if (state.ui.autoPlan === p.id) {
+    state.ui.autoPlan = null;
+    if (pickModel(state.settings, 'chat')) buildPlan(p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); });
+    else toast('Connect an AI in AI settings, then press Build my plan here.');
+  }
+
+  main.oninput = e => {
+    const t = e.target;
+    if (handleStoryInput(e, p)) return;
+    if (handleTimelineInput(e, p)) return;
+    if (t.dataset.summary) { findScene(p, t.dataset.summary).scene.summary = t.value; touch(p); }
+    if (t.dataset.book) { p[t.dataset.book] = t.value; touch(p); const bt = $('.book-title'); if (bt && t.dataset.book === 'title') bt.textContent = t.value; }
+    if (t.dataset.goal) { p.goals[t.dataset.goal] = Math.max(0, Number(t.value) || 0); touch(p); }
+  };
+  main.onchange = e => {
+    const t = e.target;
+    if (t.dataset.draft === 'name') { renameDraft(p, t.value); renderPlan(main, p); return; }
+    if (handleTimelineChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
+    if (t.dataset.told) { p.narration = { ...(p.narration || { tense: 'past' }), [t.dataset.told]: t.value }; touch(p); return; }
+    if (t.dataset.statusFor) { findScene(p, t.dataset.statusFor).scene.status = t.value; touch(p); renderPlan(main, p); }
+    if (t.dataset.plan === 'pov') { state.ui.povFilter = t.value; renderPlan(main, p); }
+    if (t.dataset.goal) renderPlan(main, p);
+  };
+  main.onclick = async e => {
+    if (await handleHowClick(e, () => renderPlan(main, p))) return;
+    if (handleTimelineClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
+    if (handleStoryClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
+    const gt = e.target.closest('[data-genre],[data-flavour],[data-heat],[data-audience]');
+    if (gt && genreClick(gt, p.genre)) { touch(p); state.ui.genreOpen = true; renderPlan(main, p); return; }
+    const d = e.target.closest('button[data-draft]');
+    if (d) {
+      if (d.dataset.draft === 'new') startNewDraft(p);
+      else if (d.dataset.draft === 'switch') switchToDraft(p, d.dataset.id);
+      else if (d.dataset.draft === 'delete') { if (!confirm('Delete this draft for good?')) return; deleteDraft(p, d.dataset.id); }
+      const y = scrollY; renderPlan(main, p); scrollTo(0, y);
+      const tag = $('.draft-tag'); if (tag) tag.textContent = (seriesOf(p) ? `Book ${p.bookNo} · ` : '') + p.draftName;
+      return;
+    }
+    const b = e.target.closest('[data-plan]');
+    if (!b) return;
+    const op = b.dataset.plan;
+    if (op === 'add-scene') {
+      const ch = p.acts.flatMap(a => a.chapters).find(c => c.id === b.dataset.id);
+      ch.scenes.push(newScene(`Scene ${ch.scenes.length + 1}`)); touch(p); renderPlan(main, p);
+    } else if (op === 'add-chapter') {
+      const a = p.acts.find(a => a.id === b.dataset.id);
+      a.chapters.push(newChapter(`Chapter ${p.acts.reduce((k, a) => k + a.chapters.length, 0) + 1}`)); touch(p); renderPlan(main, p);
+    } else if (op === 'add-act') {
+      p.acts.push(newAct(`Act ${p.acts.length + 1}`)); touch(p); renderPlan(main, p);
+    } else if (op === 'recap') {
+      if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
+      const lines = p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes.filter(s => s.summary.trim()).map(s => `- ${c.title} / ${s.title}: ${s.summary}`))).join('\n');
+      if (!lines) { toast('Add scene summaries first (or press Summarise scenes).'); return; }
+      b.disabled = true; b.textContent = '✦ Writing the recap…';
+      try { p.recap = (await completeText({ settings: state.settings, task: 'chat', maxTokens: 1200, ...recapPrompt(p, lines) })).trim(); touch(p); }
+      catch (err) { toast(err.message, 'error'); }
+      const y = scrollY; renderPlan(main, p); scrollTo(0, y);
+    } else if (op === 'summarise-all') {
+      if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
+      const todo = p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes)).filter(s => !s.summary.trim() && htmlToText(s.html).length > 80);
+      if (!todo.length) { toast('Every written scene already has a summary.'); return; }
+      b.disabled = true;
+      for (const [i, s] of todo.entries()) {
+        b.textContent = `✦ Summarising ${i + 1} of ${todo.length}…`;
+        try { s.summary = (await completeText({ settings: state.settings, task: 'chat', ...summaryPrompt(p, s.id) })).trim(); touch(p); }
+        catch (err) { toast(err.message, 'error'); break; }
+      }
+      renderPlan(main, p);
+    }
+  };
+}

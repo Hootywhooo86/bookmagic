@@ -1,0 +1,147 @@
+// Talks to AI providers straight from the browser, with the writer's own key.
+import { providerById, baseUrlFor, suggestedModel } from './providers.js';
+
+export class AiError extends Error {}
+
+function explain(status, body, provider) {
+  let msg = '';
+  try { const j = JSON.parse(body); msg = j.error?.message || j.message || j.error || ''; } catch { msg = body.slice(0, 200); }
+  if (status === 401 || status === 403) return `${provider.name} turned the key down (${status}). Check the key in AI settings. ${msg}`;
+  if (status === 404) return `${provider.name} does not know that model (404). Pick another model or press Load models in AI settings. ${msg}`;
+  if (status === 429) return `${provider.name} says slow down or the account is out of credit (429). ${msg}`;
+  return `${provider.name} error ${status}. ${msg}`;
+}
+
+function networkHint(provider) {
+  if (provider.noKey) return `Could not reach ${provider.name}. Is it running, and does it allow this site (CORS)? See the note on its card in AI settings.`;
+  return `Could not reach ${provider.name}. Check your connection. Some providers block calls made straight from a browser: if this keeps happening, use the same model through OpenRouter.`;
+}
+
+// Resolve which provider+model to use for a task ('draft' | 'chat' | 'voice').
+export function pickModel(settings, task) {
+  const t = settings.tasks[task];
+  if (t && t.provider && t.model) return t;
+  return suggestedModel(settings, task);
+}
+
+async function* readSse(res) {
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line.startsWith('data:')) yield line.slice(5).trim();
+    }
+  }
+}
+
+/**
+ * Stream text from a model. Yields text chunks.
+ * opts: { settings, task, system, messages:[{role, content}], temperature, maxTokens, signal }
+ */
+export async function* streamText(opts) {
+  const { settings, task, system, messages, signal } = opts;
+  const pick = opts.pick || pickModel(settings, task);
+  if (!pick) throw new AiError('No AI is connected yet. Open AI settings and add a key for Groq, OpenRouter or another provider.');
+  const provider = providerById(pick.provider);
+  const conf = settings.providers[provider.id] || {};
+  const base = baseUrlFor(provider, settings);
+  if (!base) throw new AiError(`Add the web address for ${provider.name} in AI settings.`);
+  const temperature = opts.temperature ?? (task === 'draft' ? settings.creativity : task === 'voice' ? 0.2 : 0.7);
+  const maxTokens = opts.maxTokens || 4000;
+
+  let res;
+  try {
+    if (provider.kind === 'anthropic') {
+      // Current Claude models choose their own sampling, so no temperature is sent.
+      res = await fetch(`${base}/messages`, {
+        method: 'POST', signal,
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': conf.apiKey || '',
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify({
+          model: pick.model, max_tokens: Math.max(maxTokens, 4000), stream: true,
+          system, messages,
+          output_config: { effort: task === 'voice' ? 'medium' : 'low' },
+        }),
+      });
+    } else {
+      const headers = { 'content-type': 'application/json' };
+      if (conf.apiKey) headers.authorization = `Bearer ${conf.apiKey}`;
+      if (provider.id === 'openrouter') { headers['HTTP-Referer'] = location.origin; headers['X-Title'] = 'Bookmagic'; }
+      res = await fetch(`${base}/chat/completions`, {
+        method: 'POST', signal, headers,
+        body: JSON.stringify({
+          model: pick.model, stream: true, temperature, max_tokens: maxTokens,
+          messages: system ? [{ role: 'system', content: system }, ...messages] : messages,
+        }),
+      });
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    throw new AiError(networkHint(provider));
+  }
+  if (!res.ok) throw new AiError(explain(res.status, await res.text(), provider));
+
+  try {
+    for await (const data of readSse(res)) {
+      if (!data || data === '[DONE]') continue;
+      let j; try { j = JSON.parse(data); } catch { continue; }
+      if (provider.kind === 'anthropic') {
+        if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') yield j.delta.text;
+        else if (j.type === 'message_delta' && j.delta?.stop_reason === 'refusal') throw new AiError('Claude declined this request. Try rewording it, or pick another model.');
+        else if (j.type === 'error') throw new AiError(j.error?.message || 'Claude stopped with an error.');
+      } else {
+        if (j.error) throw new AiError(j.error.message || 'The provider stopped with an error.');
+        const t = j.choices?.[0]?.delta?.content;
+        if (t) yield t;
+      }
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    throw e;
+  }
+}
+
+export async function completeText(opts) {
+  let out = '';
+  for await (const t of streamText(opts)) out += t;
+  return out;
+}
+
+// Ask the provider which models this key can use.
+export async function listModels(providerId, settings) {
+  const provider = providerById(providerId);
+  const conf = settings.providers[providerId] || {};
+  const base = baseUrlFor(provider, settings);
+  const headers = {};
+  if (provider.kind === 'anthropic') {
+    headers['x-api-key'] = conf.apiKey || '';
+    headers['anthropic-version'] = '2023-06-01';
+    headers['anthropic-dangerous-direct-browser-access'] = 'true';
+  } else if (conf.apiKey) headers.authorization = `Bearer ${conf.apiKey}`;
+  let res;
+  try { res = await fetch(`${base}/models${provider.kind === 'anthropic' ? '?limit=100' : ''}`, { headers }); }
+  catch { throw new AiError(networkHint(provider)); }
+  if (!res.ok) throw new AiError(explain(res.status, await res.text(), provider));
+  const j = await res.json();
+  const list = (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
+  return list.map(id => id.replace(/^models\//, '')).sort();
+}
+
+// Pull the first JSON object out of a model reply.
+export function parseJsonLoose(text) {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end < start) return null;
+  try { return JSON.parse(text.slice(start, end + 1)); } catch { return null; }
+}

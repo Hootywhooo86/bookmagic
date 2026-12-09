@@ -1,0 +1,217 @@
+// Builds what the AI sees. Three layers, in this order, every time:
+//   1. The book's style (house rules, style sheet, chapter formula, story facts): the system prompt.
+//      It is identical for every request in a book, which is what stops style drift.
+//   2. The voice lock: the POV character's voice, plus how the other narrators sound so they don't leak in.
+//   3. The scene: story so far, Codex entries in play, the previous scene's ending, the beats.
+import { allScenes, findScene, htmlToText } from './store.js';
+import { mentionsIn } from './codex.js';
+import { narrationText, genreText } from './setup.js';
+import { styleBlock } from './style.js';
+import { relationsBlock } from './relations.js';
+import { earlierBooks } from './series.js';
+import { timelineBlock } from './timeline.js';
+
+const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
+
+function codexBlock(entries) {
+  if (!entries.length) return '';
+  return 'CODEX (people, places and lore in play):\n' + entries.map(e =>
+    `- ${e.name}${e.aliases.length ? ` (also: ${e.aliases.join(', ')})` : ''} [${e.type}]: ${e.description || 'no notes yet'}`).join('\n');
+}
+
+function correctionsBlock(p, povId) {
+  const list = p.corrections.filter(c => !c.characterId || c.characterId === povId);
+  return list.length ? 'PINNED VOICE RULES (always follow):\n' + list.map(c => `- ${c.text}`).join('\n') : '';
+}
+
+// The voice lock: who we are inside, and who we must not sound like.
+function voiceLock(p, pov) {
+  if (!pov) return '';
+  const others = p.codex.filter(e => e.type === 'character' && e !== pov && (e.voiceSample || e.voiceNotes) &&
+    allScenes(p).some(x => x.scene.pov === e.id));
+  const lines = [`POINT OF VIEW: ${pov.name}. Every line of narration is filtered through ${pov.name}: their words, their rhythm, what they notice, what they would never say.`];
+  if (pov.voiceNotes) lines.push(`${pov.name}'s voice notes: ${pov.voiceNotes}`);
+  if (pov.voiceSample) lines.push(`How ${pov.name} sounds (match this closely):\n"""\n${pov.voiceSample.slice(0, 2500)}\n"""`);
+  if (others.length) {
+    lines.push(`OTHER NARRATORS IN THIS BOOK. Their voices must NOT leak into ${pov.name}'s scenes:\n` + others.map(o =>
+      `- ${o.name}: ${o.voiceNotes || o.voiceSample.slice(0, 220).replace(/\s+/g, ' ') + '…'}`).join('\n'));
+  }
+  return lines.join('\n\n');
+}
+
+function storySoFar(p, idx) {
+  const before = allScenes(p).slice(0, idx).filter(x => x.scene.summary);
+  if (!before.length) return '';
+  const lines = before.slice(-40).map(x => `- ${x.chapter.title} / ${x.scene.title}${x.scene.pov ? ` (${p.codex.find(e => e.id === x.scene.pov)?.name || ''})` : ''}: ${x.scene.summary}`);
+  return 'STORY SO FAR (scene summaries, in order; if a summary disagrees with the STORY FACTS, the facts are right):\n' + lines.join('\n');
+}
+
+function threadsBlock(p, scene) {
+  const ts = (scene.threads || []).map(id => (p.threads || []).find(t => t.id === id)).filter(Boolean);
+  return ts.length ? 'THREADS THIS SCENE MOVES FORWARD:\n' + ts.map(t => `- ${t.name}${t.arc ? `: ${t.arc}` : ''}`).join('\n') : '';
+}
+
+export function bookSystem(p, role) {
+  return [role, `Book: "${p.title}"${p.author ? ` by ${p.author}` : ''}.`, genreText(p),
+    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '',
+    p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', earlierBooks(p), styleBlock(p)].filter(Boolean).join('\n\n');
+}
+
+export function sceneContext(p, sceneId, { upToText } = {}) {
+  const loc = findScene(p, sceneId);
+  const scene = loc.scene;
+  const text = upToText ?? htmlToText(scene.html);
+  const pov = p.codex.find(e => e.id === scene.pov);
+  const scenes = allScenes(p);
+  const idx = scenes.findIndex(x => x.scene.id === sceneId);
+  const prev = idx > 0 ? scenes[idx - 1].scene : null;
+  const prevText = prev ? htmlToText(prev.html) : '';
+  const mentioned = mentionsIn(p.codex, text + '\n' + scene.summary + '\n' + prevText.slice(-1500));
+  if (pov && !mentioned.includes(pov)) mentioned.unshift(pov);
+
+  const parts = [
+    storySoFar(p, idx),
+    `WHERE WE ARE: ${loc.act.title} / ${loc.chapter.title} / ${scene.title}.`,
+    voiceLock(p, pov),
+    codexBlock(mentioned),
+    threadsBlock(p, scene),
+    relationsBlock(p, loc.chapter.id),
+    timelineBlock(p, loc.chapter.id),
+    correctionsBlock(p, scene.pov),
+    prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
+    scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',
+  ].filter(Boolean);
+  return { context: parts.join('\n\n'), text, pov, scene };
+}
+
+const WRITER = `You are the co-writer of this novel, writing inside the author's own manuscript. Follow the house rules, style sheet and story facts below in every line: they are the author's voice and they never change between chapters. Stay in the scene's point of view. Write vivid, specific prose. Output only prose: no headings, notes, brackets or commentary.`;
+
+export const writerSystem = p => bookSystem(p, WRITER);
+
+export function continuePrompt(p, sceneId, { words = 250, instruction = '' } = {}) {
+  const { context, text } = sceneContext(p, sceneId);
+  return {
+    system: writerSystem(p),
+    messages: [{
+      role: 'user',
+      content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 7000) || '(the scene is empty: start it)'}\n"""\n\nContinue the scene from exactly where it stops, for about ${words} words. Do not repeat what is already written.${instruction ? ` Direction from the author: ${instruction}` : ''}`,
+    }],
+  };
+}
+
+export function beatsPrompt(p, sceneId, { words = 900 } = {}) {
+  const { context } = sceneContext(p, sceneId);
+  return {
+    system: writerSystem(p),
+    messages: [{ role: 'user', content: `${context}\n\nWrite this whole scene from its beats, about ${words} words. Hit every beat, in order.` }],
+  };
+}
+
+// Each action says exactly what must change, so the result is never a copy of the input.
+export const REWRITE_MODES = {
+  show: { label: 'Show, don\'t tell', ask: 'Find every place the passage TELLS an emotion, trait or reaction (e.g. "she was nervous", "he felt angry", "it was beautiful") and replace it with what we would SEE, HEAR or FEEL in the body or the room: action, gesture, dialogue, physical sensation, a telling detail. Remove the telling words entirely. Keep the events and order the same.' },
+  rephrase: { label: 'Reword', ask: 'Rewrite the passage with fresh wording. Change at least half of the sentences\' structure and most word choices, while keeping the same meaning, events, length and voice. Do not reuse distinctive phrases from the original.' },
+  tighten: { label: 'Tighten', ask: 'Cut 25 to 40 percent of the words. Remove filler, hedges, repeated beats, filter words (saw, felt, noticed, seemed) and weak adverbs. Keep every event and the voice.' },
+  expand: { label: 'Expand', ask: 'Make the passage about twice as long by adding sensory detail (at least three senses), the POV character\'s inner thoughts, and small physical beats. Do not add new plot events.' },
+  intensify: { label: 'More intense', ask: 'Raise the emotional and physical intensity: sharper verbs, closer focus on the body and sensation, higher stakes in the interiority, more tension in the rhythm. Match the book\'s heat level and house rules.' },
+  voice: { label: 'In POV voice', ask: 'Rewrite the passage so every line sounds unmistakably like the point-of-view character, using their voice sample and voice notes: their vocabulary, rhythm, attitude and what they would notice. Remove anything that sounds like another narrator.' },
+  connect: { label: 'Deepen the connection', ask: 'Deepen the emotional connection between the characters in this passage. Add the small things that make a reader fall for the love interest: what he notices about her that no one else does, a tender or protective gesture, a moment of unguarded vulnerability, banter with heat under it, and the POV character\'s inner reaction in her body and thoughts. Keep the events, keep the voice, and do not make it cheesy.' },
+  senses: { label: 'Add senses', ask: 'Weave in concrete sensory detail (smell, sound, touch, taste, temperature) tied to the setting and the POV character\'s state. Keep length within 30 percent of the original.' },
+};
+
+export function rewritePrompt(p, sceneId, selection, mode, custom, { retry = false } = {}) {
+  const { context } = sceneContext(p, sceneId);
+  const ask = custom || REWRITE_MODES[mode].ask;
+  return {
+    system: writerSystem(p),
+    messages: [{ role: 'user', content: `${context}\n\nPASSAGE TO REWRITE:\n"""\n${selection}\n"""\n\nTASK: ${ask}${retry ? '\n\nYour previous attempt was almost identical to the original. That is not acceptable: make the changes the task asks for, clearly and throughout.' : ''}\n\nOutput only the new passage.` }],
+  };
+}
+
+// [bracket notes]: the author leaves instructions inside the text; carry them all out at once.
+export const BRACKET_RE = /\[([^\]\n]{2,300})\]/g;
+export function bracketPrompt(p, sceneId, text) {
+  const { context } = sceneContext(p, sceneId, { upToText: text });
+  return {
+    system: writerSystem(p),
+    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE, WITH THE AUTHOR'S NOTES IN [SQUARE BRACKETS]:\n"""\n${text}\n"""\n\nEach [bracketed note] is an instruction from the author about the text around it (usually the sentence or paragraph just before it). Carry out every note. Change only what the notes ask for, and whatever must change for the rest of the scene to stay consistent with those changes. Remove every bracket and note. Keep everything else exactly as it is.\n\nReturn the whole scene, start to finish, as prose only.` }],
+  };
+}
+
+// Fix everywhere: one correction, applied wherever the text breaks it.
+export function fixPrompt(p, sceneLoc, correction) {
+  const text = htmlToText(sceneLoc.scene.html);
+  return {
+    system: bookSystem(p, 'You are a meticulous continuity editor for this novel. You find every place a scene contradicts a correction from the author and propose the smallest edit that fixes it, in the same voice. Reply with JSON only.'),
+    messages: [{ role: 'user', content: `THE AUTHOR'S CORRECTION (this is now true):\n${correction}\n\nSCENE "${sceneLoc.scene.title}" (${sceneLoc.chapter.title}):\n"""\n${text}\n"""\n\nFind every sentence in this scene that contradicts the correction, or that only makes sense because of the old, wrong version (including later lines that build on the mistake). For each, give the exact original text and its fixed version.\n\nReturn JSON exactly like: {"edits":[{"find":"exact text copied from the scene, one sentence or a short run of sentences","replace":"the corrected text","why":"short reason"}]}\nReturn {"edits":[]} if nothing in this scene needs to change.` }],
+  };
+}
+
+export function summaryPrompt(p, sceneId) {
+  const { text } = sceneContext(p, sceneId);
+  return {
+    system: 'You summarise novel scenes for the author\'s outline and the AI\'s memory. Plain, short, present tense. Include who is there, what happens, and anything that changes (relationships, secrets revealed, injuries, promises). No preamble.',
+    messages: [{ role: 'user', content: `Scene text:\n"""\n${text}\n"""\n\nSummarise what happens in this scene in 2 to 4 sentences.` }],
+  };
+}
+
+export function chatSystem(p, { includeCodex, includeOutline, sceneId }) {
+  const parts = [bookSystem(p, `You are a creative partner for a novelist. Be specific and honest. Brainstorm, question, and help them think. Keep answers focused. Respect the house rules and story facts.`)];
+  if (includeOutline) {
+    const outline = p.acts.map(a => `${a.title}\n` + a.chapters.map(c => `  ${c.title}\n` + c.scenes.map(s =>
+      `    - ${s.title}${s.pov ? ` (POV ${p.codex.find(e => e.id === s.pov)?.name || '?'})` : ''}: ${s.summary || 'no summary'}`).join('\n')).join('\n')).join('\n');
+    parts.push('OUTLINE OF THE BOOK:\n' + outline);
+  }
+  if (includeCodex && p.codex.length) parts.push(codexBlock(p.codex));
+  if (sceneId && findScene(p, sceneId)) {
+    const { context, text } = sceneContext(p, sceneId);
+    parts.push('THE AUTHOR HAS THIS SCENE OPEN:\n' + context + `\n\nScene text:\n"""\n${tail(text, 8000)}\n"""`);
+  }
+  return parts.join('\n\n');
+}
+
+
+// ---------- Say it for me: from the picture in the author's head to prose ----------
+const isRomance = p => /romance|romantic|erotic|smut/i.test([...(p.genre?.genres || []), ...(p.genre?.flavours || [])].join(' '));
+
+export function connectionGuide(p) {
+  if (!isRomance(p)) return 'Make the emotion land: show what the POV character feels in their body and thoughts, not just what happens.';
+  return 'This is romance: the emotional connection is the point. Give the love interest that "book boyfriend" pull: he notices small specific things about her, he is attentive and protective without being told to be, he lets something vulnerable slip, his banter has heat under it, and his touch is deliberate. Show her inner reaction in her body and thoughts. Build tension through what is almost said and almost done.';
+}
+
+const LOOSE = 'The author describes scenes loosely and sometimes loses words, so their note may use placeholders like "the thing", "stuff", "you know, the look" or "she does the thing with his hair". Work out what they mean from the scene, the Codex and the story so far. Never mock or comment on the wording.';
+
+export function sayAskPrompt(p, sceneId, idea) {
+  const { context, text } = sceneContext(p, sceneId);
+  return {
+    system: bookSystem(p, `You help a novelist turn the picture in their head into a scene. ${LOOSE} You ask a few short, friendly questions with ready-made answers to tap, so they never have to hunt for words. Reply with JSON only.`),
+    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE SO FAR (end):\n"""\n${tail(text, 2500) || '(empty)'}\n"""\n\nWHAT THE AUTHOR SEES IN THEIR HEAD:\n"""\n${idea}\n"""\n\nFirst, say in one plain sentence what you think they mean. Then ask at most 3 short questions about what would most change how the moment is written (e.g. exactly what happens, how it feels, what he does or says, what detail matters). Each question gets 3 or 4 short, concrete, different answers to tap. Skip anything already clear.\n\nReturn JSON exactly like: {"meaning":"...","questions":[{"q":"...","options":["...","...","..."]}]}` }],
+  };
+}
+
+export function sayWritePrompt(p, sceneId, idea, answers, words = 300) {
+  const { context, text } = sceneContext(p, sceneId);
+  const qa = answers.filter(a => a.a).map(a => `- ${a.q} ${a.a}`).join('\n');
+  return {
+    system: writerSystem(p),
+    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 5000) || '(the scene is empty: start it)'}\n"""\n\nWHAT THE AUTHOR SEES IN THEIR HEAD:\n"""\n${idea}\n"""\n${qa ? `\nTHEIR ANSWERS:\n${qa}\n` : ''}\n${LOOSE}\n\n${connectionGuide(p)}\n\nWrite this moment as the next part of the scene, about ${words} words, continuing from exactly where the scene stops. Match the style sheet and the POV voice. Output only prose.` }],
+  };
+}
+
+// Find the word: the author selects a vague or missing word and gets real options.
+export function wordPrompt(p, sceneId, phrase, sentence) {
+  const { pov } = sceneContext(p, sceneId);
+  return {
+    system: bookSystem(p, `You help a novelist find the right word. ${LOOSE} Reply with JSON only.`),
+    messages: [{ role: 'user', content: `${pov ? `POV character: ${pov.name}.${pov.voiceNotes ? ' Voice: ' + pov.voiceNotes : ''}\n` : ''}The sentence:\n"""\n${sentence}\n"""\nThe words the author wants replaced: "${phrase}"\n\nGive 6 replacements that fit this sentence, this character's voice and the book's style. Mix plain and vivid options. Each replacement must slot straight into the sentence in place of the selected words. Add a 2 to 4 word note on the feel of each.\n\nReturn JSON exactly like: {"options":[{"text":"...","feel":"..."}]}` }],
+  };
+}
+
+// Fix everywhere, credit-light: several scenes per request, and only the paragraphs that could be affected.
+export function fixBatchPrompt(p, items, correction) {
+  const body = items.map(it => `[${it.tag}] ${it.where}\n"""\n${it.excerpt}\n"""`).join('\n\n');
+  return {
+    system: bookSystem(p, 'You are a meticulous continuity editor for this novel. You find every place the text contradicts a correction from the author and propose the smallest edit that fixes it, in the same voice. Reply with JSON only.'),
+    messages: [{ role: 'user', content: `THE AUTHOR'S CORRECTION (this is now true):\n${correction}\n\nEXCERPTS FROM THE BOOK (each tagged with its scene):\n\n${body}\n\nFind every sentence that contradicts the correction, or that only makes sense because of the old, wrong version (including later lines that build on the mistake). For each, give the scene tag, the exact original text and its fixed version.\n\nReturn JSON exactly like: {"edits":[{"scene":"S1","find":"exact text copied from the excerpt, one sentence or a short run of sentences","replace":"the corrected text","why":"short reason"}]}\nReturn {"edits":[]} if nothing needs to change.` }],
+  };
+}

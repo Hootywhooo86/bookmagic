@@ -1,0 +1,183 @@
+// AI settings: bring your own key, pick models, see recommendations.
+import { state, $, $$, esc, persistSettings, toast } from './app.js';
+import { PROVIDERS, TAG_LABELS, providerById, modelsFor, isConnected, suggestedModel, baseUrlFor } from './providers.js';
+import { listModels, completeText } from './ai.js';
+
+const TASKS = [
+  { id: 'draft', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
+  { id: 'chat', label: 'Chat & brainstorming', hint: 'Talk through plot, characters and ideas. A fast, cheap model works well here.' },
+  { id: 'voice', label: 'Deep voice check', hint: 'Line-by-line notes on POV drift. A careful, strong model gives the best notes.' },
+];
+
+const ADULT_LABELS = { yes: '18+ allowed', depends: '18+ depends on model', no: 'Blocks 18+' };
+
+function tagChips(m) {
+  const chips = (m.tags || []).map(t => `<span class="chip ${t === 'best' ? 'gold' : ''}">${TAG_LABELS[t]}</span>`);
+  if (m.checked === false) chips.push('<span class="chip warn" title="We could not confirm this model name yet. Press Load models to check it against your account.">Check name</span>');
+  if (m.missing) chips.push('<span class="chip warn" title="Your key\'s live model list does not include this one.">Not in your list</span>');
+  return chips.join('');
+}
+
+function modelOptions(task) {
+  const s = state.settings;
+  const chosen = s.tasks[task];
+  const auto = suggestedModel(s, task);
+  let html = `<option value="">Automatic${auto ? ` (now: ${esc(providerById(auto.provider).name)} · ${esc(auto.model)})` : ''}</option>`;
+  PROVIDERS.filter(p => isConnected(p, s)).forEach(p => {
+    const models = modelsFor(p, s);
+    if (!models.length) return;
+    html += `<optgroup label="${esc(p.name)}">` + models.map(m => {
+      const v = `${p.id}::${m.id}`;
+      const star = m.tags?.includes('best') ? '★ ' : m.tags?.length ? '☆ ' : '';
+      const tagText = (m.tags || []).map(t => TAG_LABELS[t]).join(', ');
+      return `<option value="${esc(v)}" ${chosen.provider === p.id && chosen.model === m.id ? 'selected' : ''}>${star}${esc(m.label)}${tagText ? ' — ' + tagText : ''}</option>`;
+    }).join('') + '</optgroup>';
+  });
+  return html;
+}
+
+function providerCard(p) {
+  const s = state.settings;
+  const conf = s.providers[p.id] || {};
+  const on = isConnected(p, s);
+  const models = modelsFor(p, s);
+  return `
+  <article class="provider velvet ${on ? 'on' : ''}" data-provider="${p.id}">
+    <header>
+      <div>
+        <h3 class="label">${esc(p.name)}</h3>
+        ${p.starter ? '<span class="chip gold">Recommended start</span>' : ''}
+        ${p.adult ? `<span class="chip adult-${p.adult}" title="${esc(p.adultNote)}">${ADULT_LABELS[p.adult]}</span>` : ''}
+      </div>
+      <span class="status label ${on ? 'ok' : ''}">${on ? 'Connected' : 'Not connected'}</span>
+    </header>
+    <p class="muted small">${esc(p.blurb)}</p>
+    ${p.adult ? `<p class="small adult-note">${esc(p.adultNote)}</p>` : ''}
+    ${p.noKey ? '' : `
+    <label class="lbl">API key ${p.keyUrl ? `<a href="${p.keyUrl}" target="_blank" rel="noopener">Get a key</a>` : ''}</label>
+    <div class="key-row">
+      <input class="field" type="password" autocomplete="off" spellcheck="false" data-field="apiKey" placeholder="Paste your ${esc(p.name)} key" value="${esc(conf.apiKey || '')}">
+      <button class="btn-ghost label" data-act="toggle-key" title="Show or hide">Show</button>
+    </div>`}
+    ${p.editableUrl ? `
+    <label class="lbl">Web address</label>
+    <input class="field" data-field="baseUrl" placeholder="https://…/v1" value="${esc(conf.baseUrl || p.baseUrl)}">` : ''}
+    <div class="prov-actions">
+      <button class="btn btn-gold sm" data-act="save-provider">${on ? 'Update' : p.noKey ? 'Turn on' : 'Save key'}</button>
+      <button class="btn btn-outline sm" data-act="test-provider" ${on ? '' : 'disabled'}>Test</button>
+      <button class="btn btn-outline sm" data-act="load-models" ${on ? '' : 'disabled'}>Load models</button>
+      ${on ? '<button class="btn-ghost label danger" data-act="disconnect-provider">Disconnect</button>' : ''}
+    </div>
+    <div class="prov-msg small" aria-live="polite"></div>
+    ${models.length ? `
+    <details ${on ? 'open' : ''}>
+      <summary class="label">${models.filter(m => m.curated).length} recommended${conf.liveModels?.length ? ` · ${conf.liveModels.length} available to your key` : ''}</summary>
+      <ul class="model-list">
+        ${models.filter(m => m.curated).map(m => `<li><span class="mname">${esc(m.label)}</span><code>${esc(m.id)}</code><span class="chips">${tagChips(m)}</span></li>`).join('')}
+        ${models.filter(m => m.live).length ? `<li class="more muted small">Plus ${models.filter(m => m.live).length} more from your live list. Pick any of them in "Which AI does what" above.</li>` : ''}
+      </ul>
+    </details>` : `<p class="muted small">${p.noKey ? 'Press Load models once it is running to see the models you have installed.' : 'Press Load models after saving your key to see every model it can use.'}</p>`}
+  </article>`;
+}
+
+export function renderSettings(main) {
+  const s = state.settings;
+  const connected = PROVIDERS.filter(p => isConnected(p, s));
+  main.innerHTML = `
+  <div class="settings wrap-wide">
+    <div class="page-head">
+      <div class="eyebrow label"><span class="diamond"></span>AI settings</div>
+      <h1 class="display">Bring your own AI</h1>
+      <p class="lede">Connect any provider with your own key. Bookmagic sends your words straight from this browser to the provider you choose. Keys stay in this browser and are never sent to us.</p>
+    </div>
+
+    <section class="velvet card corners glow">
+      <h2 class="display sm">Which AI does what</h2>
+      ${connected.length ? '' : '<p class="muted" style="margin-top:8px">Connect a provider below first. New here? Groq has a free tier, and OpenRouter gives you every major model with one key.</p>'}
+      <div class="tasks">
+        ${TASKS.map(t => `
+          <div class="task">
+            <div><span class="label">${t.label}</span><p class="muted small">${t.hint}</p></div>
+            <select class="field" data-task="${t.id}" ${connected.length ? '' : 'disabled'}>${modelOptions(t.id)}</select>
+          </div>`).join('')}
+        <div class="task">
+          <div><span class="label">Creativity for drafting</span><p class="muted small">Lower keeps close to your beats. Higher takes more risks. Claude models set this themselves.</p></div>
+          <div class="slider"><input type="range" min="0" max="1.2" step="0.1" value="${s.creativity}" data-act="creativity"><span id="creativity-val">${s.creativity}</span></div>
+        </div>
+      </div>
+      <p class="legend muted small">★ best for prose · ☆ recommended for something specific · "Check name" means press Load models to confirm the name with your account</p>
+    </section>
+
+    <h2 class="display sm section-title">Providers</h2>
+    <div class="providers">${PROVIDERS.map(providerCard).join('')}</div>
+
+    <p class="muted small fine">Running Ollama or LM Studio? Browsers only let a website talk to them when they allow it: start Ollama with <code>OLLAMA_ORIGINS=${esc(location.origin)}</code>, or turn on CORS in LM Studio's server settings.</p>
+  </div>`;
+
+  const pill = $('.ai-pill');
+  if (pill) { const ready = !!suggestedModel(s, 'chat'); pill.classList.toggle('ok', ready); pill.textContent = ready ? 'AI on' : 'Connect AI'; }
+  main.onclick = async e => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const card = el.closest('[data-provider]');
+    const pid = card?.dataset.provider;
+    const p = pid && providerById(pid);
+    const msg = card && $('.prov-msg', card);
+    const say = (t, kind = '') => { if (msg) { msg.textContent = t; msg.className = 'prov-msg small ' + kind; } };
+    const act = el.dataset.act;
+    if (act === 'toggle-key') {
+      const inp = $('[data-field="apiKey"]', card);
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+      el.textContent = inp.type === 'password' ? 'Show' : 'Hide';
+    } else if (act === 'save-provider') {
+      const conf = s.providers[pid] ||= {};
+      $$('[data-field]', card).forEach(i => { conf[i.dataset.field] = i.value.trim(); });
+      if (!p.noKey && !conf.apiKey) { say('Paste a key first.', 'bad'); return; }
+      if (p.editableUrl && !conf.baseUrl) { say('Add the web address first.', 'bad'); return; }
+      conf.enabled = true;
+      await persistSettings();
+      renderSettings(main);
+      toast(`${p.name} connected. Press Test to make sure it works.`);
+    } else if (act === 'disconnect-provider') {
+      delete s.providers[pid];
+      Object.values(s.tasks).forEach(t => { if (t.provider === pid) { t.provider = ''; t.model = ''; } });
+      await persistSettings();
+      renderSettings(main);
+    } else if (act === 'load-models') {
+      say('Asking for the model list…');
+      try {
+        const list = await listModels(pid, s);
+        s.providers[pid].liveModels = list;
+        await persistSettings();
+        renderSettings(main);
+        toast(`${p.name}: ${list.length} models available to your key.`);
+      } catch (err) { say(err.message, 'bad'); }
+    } else if (act === 'test-provider') {
+      const model = modelsFor(p, s).find(m => !m.missing && m.tags?.length) || modelsFor(p, s)[0];
+      if (!model) { say('Press Load models first, so there is a model to test with.', 'bad'); return; }
+      say(`Testing with ${model.label}…`);
+      try {
+        const out = await completeText({ settings: s, task: 'chat', pick: { provider: pid, model: model.id }, maxTokens: 30,
+          messages: [{ role: 'user', content: 'Reply with exactly: The ink is dry.' }] });
+        say(`Works. ${model.label} says: "${out.trim().slice(0, 80)}"`, 'good');
+      } catch (err) { say(err.message, 'bad'); }
+    }
+  };
+  main.onchange = async e => {
+    const sel = e.target.closest('[data-task]');
+    if (sel) {
+      const [provider, ...rest] = sel.value.split('::');
+      s.tasks[sel.dataset.task] = { provider: provider || '', model: rest.join('::') || '' };
+      await persistSettings();
+    }
+  };
+  main.oninput = async e => {
+    if (e.target.dataset.act === 'creativity') {
+      s.creativity = Number(e.target.value);
+      $('#creativity-val').textContent = s.creativity;
+      await persistSettings();
+    }
+  };
+}
+
+export { baseUrlFor };
