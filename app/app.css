@@ -633,3 +633,16 @@ body[data-view="backup"] .ai-pill{margin-left:0;}
 .mode-switch{display:grid; gap:6px; margin-bottom:12px;}
 .mode-switch .seg button{padding:7px 0;}
 .mode-switch .seg button[data-mode-set="spicy"].on{background:rgba(227,169,155,.16); color:var(--rose);}
+
+/* Account and sync */
+.wrap-narrow{max-width:620px; margin:0 auto; padding:48px 24px 80px;}
+.account-page .card{display:grid; gap:10px; margin-top:22px;}
+.account-page .card .btn{justify-self:start;}
+.account-page .plain-list{margin:4px 0 6px 18px; display:grid; gap:6px;}
+.sync-pill{font-size:12px; padding:4px 9px; border:1px solid var(--hair); white-space:nowrap; text-decoration:none; color:var(--muted);}
+.sync-pill.ok{color:var(--sage); border-color:rgba(63,110,58,.35);}
+.sync-pill.warn{color:var(--gold); border-color:var(--hair);}
+.sync-pill:hover{text-decoration:none; border-color:currentColor;}
+body[data-view="library"] .sync-pill, body[data-view="settings"] .sync-pill, body[data-view="backup"] .sync-pill, body[data-view="account"] .sync-pill{margin-left:auto;}
+body[data-view="library"] .sync-pill ~ .backup-pill, body[data-view="settings"] .sync-pill ~ .backup-pill, body[data-view="backup"] .sync-pill ~ .backup-pill, body[data-view="account"] .sync-pill ~ .backup-pill{margin-left:0;}
+body[data-view="account"] .backup-pill{margin-left:0;}

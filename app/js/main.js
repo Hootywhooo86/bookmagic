@@ -13,6 +13,8 @@ import { loadSeries, pullSeries, seriesOf, seriesById, booksIn, newSeries, joinS
 import { ensureDrafts } from './drafts.js';
 import { loadBackup, renderBackup, backupPill, backupReminder, isFullBackup, restoreFull } from './backup.js';
 import { renderSetup } from './setup.js';
+import { renderAccount, syncPill, handleAuthRedirect, startSync, noteDeleted, signedIn } from './sync.js';
+import { hooks } from './app.js';
 import { exportBook } from './export.js';
 import { suggestedModel } from './providers.js';
 
@@ -31,6 +33,7 @@ function parseRoute() {
   if (parts[0] === 'settings') return { name: 'settings', params: {} };
   if (parts[0] === 'new') return { name: 'new', params: {} };
   if (parts[0] === 'backup') return { name: 'backup', params: {} };
+  if (parts[0] === 'account') return { name: 'account', params: {} };
   if (parts[0] === 'b' && parts[1]) return { name: parts[2] || 'write', params: { book: parts[1], item: parts[3] } };
   return { name: 'library', params: {} };
 }
@@ -67,7 +70,7 @@ function topbar() {
       <a href="#/" class="brand"><span class="gold-text">Bookmagic</span></a>
       ${p ? `<span class="book-title" title="${esc(p.title)}">${esc(p.title)}</span><span class="draft-tag" title="${seriesOf(p) ? esc(seriesOf(p).name + ', book ' + p.bookNo) : ''}">${seriesOf(p) ? `Book ${p.bookNo} · ` : ''}${esc(p.draftName || 'Draft 1')}</span>` : ''}
       ${mid}
-      ${backupPill()}<button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${document.documentElement.dataset.theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
+      ${syncPill()}${backupPill()}<button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${document.documentElement.dataset.theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
       <a href="#/settings" class="ai-pill label ${aiReady ? 'ok' : ''}" title="Connect your AI">${aiReady ? 'AI on' : 'Connect AI'}</a>
     </header>`;
 }
@@ -155,6 +158,7 @@ async function route() {
   if (r.name === 'library') renderLibrary(main);
   else if (r.name === 'settings') renderSettings(main);
   else if (r.name === 'backup') renderBackup(main);
+  else if (r.name === 'account') renderAccount(main);
   else if (r.name === 'new') renderSetup(main, state.ui.newTitle || '');
   else if (r.name === 'write') renderWrite(main, p, r.params.item);
   else if (r.name === 'plan') renderPlan(main, p);
@@ -190,8 +194,9 @@ document.addEventListener('click', async e => {
     go(`#/b/${p.id}/write`);
   } else if (act === 'delete-book') {
     const p = project(el.dataset.id);
-    if (p && confirm(`Delete "${p.title}" from this browser? This cannot be undone. Export a backup first if you might want it.`)) {
+    if (p && confirm(`Delete "${p.title}"${signedIn() ? " from this browser and your account (every device)" : " from this browser"}? This cannot be undone. Export a backup first if you might want it.`)) {
       await removeProject(p.id);
+      noteDeleted(p.id);
       route();
     }
   } else if (act === 'new-series') {
@@ -253,7 +258,13 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', () => { state.projects.forEach(p => { if ($('#save-status')?.dataset.state === 'busy') touch(p, { now: true }); }); });
 
-boot().then(loadSeries).then(loadBackup).then(route).catch(err => {
+// After a sync brings in changes from another device, refresh what is on screen.
+hooks.afterPull = changedOpen => {
+  const r = state.route.name;
+  if (r === 'library' || r === 'account' || (changedOpen && r !== 'settings' && r !== 'new')) route();
+};
+
+boot().then(loadSeries).then(loadBackup).then(handleAuthRedirect).then(route).then(startSync).catch(err => {
   $('#app').innerHTML = `<div class="wrap-wide"><p>Bookmagic could not open its storage in this browser: ${esc(err.message)}. Private browsing windows can block it.</p></div>`;
 });
 
