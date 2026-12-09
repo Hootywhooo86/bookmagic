@@ -27,7 +27,9 @@ export const PROVIDERS = [
     models: [
       { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', tags: ['best'], checked: true },
       { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash (most used for adult roleplay, very cheap)', tags: ['spicy', 'value', 'fast'], checked: true },
-      { id: 'z-ai/glm-5.3', label: 'GLM 5.3 (good banter, cheap)', tags: ['spicy', 'value'], checked: true },
+      { id: 'z-ai/glm-5.3', label: 'GLM 5.3 (good banter and action, cheap)', tags: ['spicy', 'value'], checked: true },
+      { id: 'x-ai/grok-4.7', label: 'Grok 4.7 (no extra filter)', tags: ['spicy'], checked: true },
+      { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (smart, few refusals)', tags: ['spicy'], checked: true },
       { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro (richer prose)', tags: ['spicy'], checked: false },
       { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (few refusals)', tags: ['spicy'], checked: false },
       { id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra', tags: ['best'], checked: true },
@@ -185,6 +187,15 @@ export function baseUrlFor(provider, settings) {
 
 // The model the app would pick for a task when the writer has not chosen one.
 export function suggestedModel(settings, task) {
+  if (task === 'dark' || task === 'action') {
+    // Starts on Kimi K3.1 Pro (dark) or GLM 5.3 (action) through OpenRouter.
+    const or = PROVIDERS.find(p => p.id === 'openrouter');
+    if (or && isConnected(or, settings)) return { provider: 'openrouter', model: task === 'dark' ? 'moonshotai/kimi-k3.1-pro' : 'z-ai/glm-5.3' };
+  }
+  if (task === 'dark') {
+    const a = settings.tasks?.action;
+    return a && a.provider && a.model ? a : suggestedModel(settings, 'action');
+  }
   if (task === 'action') {
     const d = settings.tasks?.draft;
     return d && d.provider && d.model ? d : suggestedModel(settings, 'draft');

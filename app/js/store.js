@@ -111,7 +111,8 @@ const DEFAULT_SETTINGS = {
     spicy: { provider: '', model: '' },   // steamy scenes; empty = same as drafting
     slow: { provider: '', model: '' },
     group: { provider: '', model: '' },
-    action: { provider: '', model: '' },  // fights and danger; empty = the drafting model   // steamy scenes with 4+ people; empty = the Steamy model    // slow burn scenes; empty = Kimi on OpenRouter, else drafting
+    action: { provider: '', model: '' },
+    dark: { provider: '', model: '' },    // torture, captivity, psychological drama; empty = the Action model  // fights and danger; empty = the drafting model   // steamy scenes with 4+ people; empty = the Steamy model    // slow burn scenes; empty = Kimi on OpenRouter, else drafting
   },
   creativity: 0.8,
   autoMood: 'suggest',   // auto | suggest | off: switch Banter / Slow burn / Steamy when the mood changes

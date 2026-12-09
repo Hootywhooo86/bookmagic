@@ -760,6 +760,7 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .toolbar .heat-btn{border:1px solid var(--hair-strong); color:var(--gold); font-family:var(--display); letter-spacing:.1em; text-transform:uppercase; font-size:12px;}
 .toolbar .heat-btn.slow{background:linear-gradient(100deg,#8a6431,#c9a06a); color:#fff; border-color:transparent;}
 .toolbar .heat-btn.action{background:linear-gradient(100deg,#3f4a5a,#6b7a8f); color:#fff; border-color:transparent;}
+.toolbar .heat-btn.dark{background:linear-gradient(100deg,#2a2226,#4a3a40); color:#fff; border-color:transparent;}
 .toolbar .heat-btn.on{background:linear-gradient(100deg,#b8573f,#d98a5b); color:#fff; border-color:transparent;}
 
 .mood-tip{display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:8px 14px; margin:6px 0 0; border:1px solid var(--hair-strong); background:rgba(215,181,140,.08); font-size:14px;}
@@ -774,3 +775,4 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .stage-row span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 
 .mode-switch .seg button[data-mode-set="action"].on{background:rgba(107,122,143,.18); color:#4d5a6b;}
+.mode-switch .seg button[data-mode-set="dark"].on{background:rgba(42,34,38,.12); color:#3a2e33;}

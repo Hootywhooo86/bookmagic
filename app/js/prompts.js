@@ -42,6 +42,10 @@ export function sceneCast(p, scene) {
 export const GROUP_SIZE = 4;
 export const isGroupScene = (p, scene) => !!scene.spicy && sceneCast(p, scene).length >= GROUP_SIZE;
 function stagingBlock(p, scene) {
+  if (scene.dark && !scene.spicy) {
+    const st = (scene.staging || []).filter(s => s.where);
+    return `DARK SCENE (torture, captivity, cruelty or psychological drama, written as the author intends for adult readers): do not soften it, rush it or cut away. Build dread slowly. Live inside the POV character's mind: fear, defiance, dissociation, bargaining, the small details they fix on. Make the power between the characters clear and let it shift. Show the physical and mental cost, and carry it forward: pain, marks and trauma don't vanish in the next scene. Keep every character true to their Codex notes.${st.length ? `\nWHO'S WHERE (the author's staging; follow it):\n${st.map(s => `- ${s.name}: ${s.where}`).join('\n')}` : ''}`;
+  }
   if (scene.action && !scene.spicy) {
     const st = (scene.staging || []).filter(s => s.where);
     return `ACTION SCENE: write it blow by blow, fast and physical. Keep a running track of where everyone is, what each person is holding, every injury and how tired they are; injuries and lost weapons stay lost. Every move has a cause and a cost. Keep it physically possible and easy to follow: short sentences in the hits, a breath between exchanges.${st.length ? `\nWHO'S WHERE IN THE FIGHT (the author's staging; follow it):\n${st.map(s => `- ${s.name}: ${s.where}`).join('\n')}` : ''}`;
