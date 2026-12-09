@@ -339,7 +339,7 @@ async function open(key, box) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct));
   return JSON.parse(dec.decode(pt));
 }
-const keyPayload = () => ({ providers: state.settings.providers, tasks: state.settings.tasks, creativity: state.settings.creativity });
+const keyPayload = () => ({ providers: state.settings.providers, tasks: state.settings.tasks, creativity: state.settings.creativity, gdriveClientId: state.settings.gdriveClientId || '' });
 function applyKeys(remote, { merge }) {
   const s = state.settings;
   if (merge) {
@@ -351,6 +351,7 @@ function applyKeys(remote, { merge }) {
     s.providers = remote.providers || {};
     if (remote.tasks) s.tasks = { ...s.tasks, ...remote.tasks };
     if (remote.creativity != null) s.creativity = remote.creativity;
+    if (remote.gdriveClientId) s.gdriveClientId = remote.gdriveClientId;
   }
   saveSettingsQuiet();
 }

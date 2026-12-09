@@ -15,6 +15,7 @@ import { loadBackup, renderBackup, backupPill, backupReminder, isFullBackup, res
 import { renderSetup } from './setup.js';
 import { renderAccount, syncPill, handleAuthRedirect, startSync, noteDeleted, signedIn } from './sync.js';
 import { hooks } from './app.js';
+import { loadDrive } from './gdrive.js';
 import { exportBook } from './export.js';
 import { suggestedModel } from './providers.js';
 
@@ -267,7 +268,7 @@ hooks.afterPull = changedOpen => {
   if (r === 'library' || r === 'account' || (changedOpen && r !== 'settings' && r !== 'new')) route();
 };
 
-boot().then(loadSeries).then(loadBackup).then(handleAuthRedirect).then(route).then(startSync).catch(err => {
+boot().then(loadSeries).then(loadBackup).then(loadDrive).then(handleAuthRedirect).then(route).then(startSync).catch(err => {
   $('#app').innerHTML = `<div class="wrap-wide"><p>Bookmagic could not open its storage in this browser: ${esc(err.message)}. Private browsing windows can block it.</p></div>`;
 });
 
