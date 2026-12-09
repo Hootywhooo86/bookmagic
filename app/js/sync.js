@@ -12,7 +12,7 @@ import { featuresCard, wireFeatures } from './features.js';
 import { costsCard, fillCosts } from './costs.js';
 
 export const SB_URL = 'https://egyyyirkunmbrqmxhcoc.supabase.co';
-const SB_KEY = 'sb_publishable_NZqB3ApvM811yECUUIOcRA_6mOgsV0d';
+export const SB_KEY = 'sb_publishable_NZqB3ApvM811yECUUIOcRA_6mOgsV0d';
 const SESSION_KEY = 'bm-session';
 const appUrl = () => location.origin + location.pathname;
 
@@ -80,6 +80,7 @@ export async function signOut() {
 }
 
 let refreshing = null;
+export const authToken = () => token();
 async function token() {
   if (!session) throw new SyncError('Not signed in.');
   if (session.expires_at - 60 > Date.now() / 1000) return session.access_token;
