@@ -1,5 +1,5 @@
 // Keeps the app working offline. Your books are in the browser's storage, not here.
-const CACHE = 'bookmagic-v33';
+const CACHE = 'bookmagic-v34';
 const SHELL = ['./', 'index.html', 'app.css', 'icon.svg', 'manifest.webmanifest',
   'js/main.js', 'js/app.js', 'js/store.js', 'js/providers.js', 'js/ai.js', 'js/voice.js', 'js/prompts.js',
   'js/codex.js', 'js/sample.js', 'js/export.js', 'js/settings.js', 'js/write.js', 'js/plan.js',
@@ -11,7 +11,9 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(res => {
+  // no-cache: always check with the site (cheap: unchanged files come back as 304), so a new
+  // version shows up on the next refresh instead of up to 10 minutes later.
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => {
     const copy = res.clone();
     caches.open(CACHE).then(c => c.put(e.request, copy));
     return res;
