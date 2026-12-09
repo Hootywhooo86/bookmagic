@@ -16,6 +16,7 @@ let session = null;
 try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch { session = null; }
 const saveSession = s => { session = s; try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch {} };
 export const signedIn = () => !!session?.access_token;
+export const syncHealthy = () => status === 'idle';
 export const userEmail = () => session?.user?.email || '';
 
 class SyncError extends Error {}
@@ -141,20 +142,21 @@ let lastSync = null;
 function setStatus(s) {
   status = s;
   const el = document.getElementById('sync-pill');
-  if (el) { const v = pillView(); el.className = `sync-pill ${v.cls}`; el.textContent = v.text; el.title = v.title; }
+  if (el) { const v = pillView(); el.className = `sync-pill ${v.cls}`; el.innerHTML = pillInner(v); el.title = v.title; }
   const st = document.getElementById('sync-state');
   if (st) st.innerHTML = stateLine();
 }
 function pillView() {
-  if (!signedIn()) return { cls: 'warn', text: 'Sign in to sync', title: 'Sign in so your books follow you to every device' };
-  if (status === 'busy') return { cls: '', text: '↻ Syncing…', title: 'Saving to your account' };
-  if (status === 'offline') return { cls: 'warn', text: 'Offline', title: 'Your writing is saved on this device and will sync when you are back online' };
-  if (status === 'error') return { cls: 'warn', text: '! Sync problem', title: 'Open Account for details' };
-  return { cls: 'ok', text: '☁ Synced', title: lastSync ? `Last synced ${new Date(lastSync).toLocaleTimeString()}` : 'Synced with your account' };
+  if (!signedIn()) return { cls: 'warn', icon: '☁', label: 'Sign in to sync', title: 'Sign in so your books follow you to every device' };
+  if (status === 'busy') return { cls: '', icon: '↻', label: 'Syncing…', title: 'Saving to your account' };
+  if (status === 'offline') return { cls: 'warn', icon: '⚠', label: 'Offline', title: 'Your writing is saved on this device and will sync when you are back online' };
+  if (status === 'error') return { cls: 'warn', icon: '!', label: 'Sync problem', title: 'Open Account for details' };
+  return { cls: 'ok', icon: '☁', label: 'Synced', title: lastSync ? `Last synced ${new Date(lastSync).toLocaleTimeString()}` : 'Synced with your account' };
 }
+const pillInner = v => `<b>${v.icon}</b><span class="pill-text"> ${esc(v.label)}</span>`;
 export function syncPill() {
   const v = pillView();
-  return `<a href="#/account" class="sync-pill ${v.cls}" id="sync-pill" title="${esc(v.title)}">${esc(v.text)}</a>`;
+  return `<a href="#/account" class="sync-pill ${v.cls}" id="sync-pill" title="${esc(v.title)}">${pillInner(v)}</a>`;
 }
 
 // ---------- the sync itself ----------
@@ -287,7 +289,7 @@ export function startSync() {
   hooks.onSeries = () => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 3000); };
   hooks.onSettings = () => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 3000); };
   loadVault();
-  hooks.touch.push(() => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 15000); });
+  hooks.touch.push(() => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 10000); });
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); else if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; syncNow(); } });
   window.addEventListener('online', () => syncNow());
@@ -539,7 +541,7 @@ export async function stopKeySync({ deleteCloud }) {
 function stateLine() {
   if (!signedIn()) return '';
   const v = pillView();
-  return `<span class="${v.cls === 'ok' ? 'good' : v.cls === 'warn' ? 'bad' : ''}">${esc(v.text)}</span>${lastSync ? ` <span class="muted small">· last synced ${new Date(lastSync).toLocaleTimeString()}</span>` : ''}${lastError ? `<br><span class="bad small">${esc(lastError)}</span>` : ''}`;
+  return `<span class="${v.cls === 'ok' ? 'good' : v.cls === 'warn' ? 'bad' : ''}">${v.icon} ${esc(v.label)}</span>${lastSync ? ` <span class="muted small">· last synced ${new Date(lastSync).toLocaleTimeString()}</span>` : ''}${lastError ? `<br><span class="bad small">${esc(lastError)}</span>` : ''}`;
 }
 
 export function renderAccount(main) {
@@ -561,7 +563,7 @@ export function renderAccount(main) {
       <section class="velvet card corners glow">
         <h2 class="display sm">Sync</h2>
         <p id="sync-state">${stateLine()}</p>
-        <p class="muted small">Bookmagic syncs by itself: 15 seconds after you stop typing, when you come back to the tab, and every couple of minutes. Without internet you keep writing as normal, and it catches up when you're back online.</p>
+        <p class="muted small">Bookmagic saves to your account by itself: 10 seconds after you stop typing, when you come back to the tab, and every couple of minutes. Without internet you keep writing as normal, and it catches up when you're back online.</p>
         <div class="row-actions"><button class="btn btn-gold sm" data-acc="sync">Sync now</button></div>
       </section>
       <section class="velvet card" id="keys-card"><h2 class="display sm">AI keys on every device</h2><p class="muted small">Checking…</p></section>

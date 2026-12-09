@@ -17,6 +17,9 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const KEEP_DAYS = 14;
 const TOKEN_KEY = 'bm-gdrive-token';
 
+export const driveOn = () => !!D().on;
+export const driveReady = () => tokenValid();
+export const driveOk = () => D().status === 'ok';
 export const clientId = () => (state.settings?.gdriveClientId || BUILT_IN_CLIENT_ID || '').trim();
 
 const D = () => (state.gdrive ||= { on: false, folderId: '', files: {}, daily: [], lastAt: 0, status: 'off', error: '' });
