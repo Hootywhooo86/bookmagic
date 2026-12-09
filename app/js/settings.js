@@ -164,7 +164,7 @@ export function renderSettings(main) {
         </div>
         <div class="task">
           <div><span class="label">Creativity for drafting</span><p class="muted small">Lower keeps close to your beats. Higher takes more risks. Claude models set this themselves.</p></div>
-          <div class="slider"><input type="range" min="0" max="1.2" step="0.1" value="${s.creativity}" data-act="creativity"><span id="creativity-val">${s.creativity}</span></div>
+          <div class="slider"><input type="range" min="0" max="1.2" step="0.05" value="${s.creativity}" data-act="creativity"><span id="creativity-val">${Number(s.creativity).toFixed(2)}</span></div>
         </div>
       </div>
       <p class="legend muted small">★ best for prose · ☆ recommended for something specific · "Check name" means press Load models to confirm the name with your account</p>
@@ -262,8 +262,8 @@ export function renderSettings(main) {
       return;
     }
     if (e.target.dataset.act === 'creativity') {
-      s.creativity = Number(e.target.value);
-      $('#creativity-val').textContent = s.creativity;
+      s.creativity = Math.round(Number(e.target.value) * 100) / 100;
+      $('#creativity-val').textContent = s.creativity.toFixed(2);
       await persistSettings();
     }
   };
