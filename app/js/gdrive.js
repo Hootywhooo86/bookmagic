@@ -7,6 +7,7 @@ import { state, hooks, esc, toast, persistSettings } from './app.js';
 import { idb } from './store.js';
 import { buildExport } from './export.js';
 import { buildDocx, DOCX_MIME } from './docx.js';
+import { signedIn, authToken, SB_URL, SB_KEY } from './sync.js';
 import { fullBackup, updatePill } from './backup.js';
 
 // The Google Cloud "OAuth client ID" for this site. It is public (not a secret). It can also be
@@ -18,7 +19,8 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const TOKEN_KEY = 'bm-gdrive-token';
 
 export const driveOn = () => !!D().on;
-export const driveReady = () => tokenValid();
+export const driveReady = () => tokenValid() || !!D().server;
+export const driveStays = () => !!D().server;
 export const driveOk = () => D().status === 'ok';
 export const clientId = () => (state.settings?.gdriveClientId || BUILT_IN_CLIENT_ID || '').trim();
 
@@ -29,9 +31,41 @@ const tokenValid = () => tok && tok.exp > Date.now() + 30000;
 
 export async function loadDrive() {
   Object.assign(D(), (await idb.get('gdrive')) || {});
-  D().status = D().on ? (tokenValid() ? 'ok' : 'paused') : 'off';
+  D().status = D().on ? (tokenValid() || D().server ? 'ok' : 'paused') : 'off';
 }
-const save = () => idb.set('gdrive', { on: D().on, folderId: D().folderId, files: D().files, lastAt: D().lastAt });
+const save = () => idb.set('gdrive', { on: D().on, server: !!D().server, folderId: D().folderId, files: D().files, lastAt: D().lastAt });
+
+// ---------- staying connected ----------
+// When you're signed in to your Bookmagic account, Google gives a long-lasting permission that is
+// kept (encrypted) on the server, and the helper there hands this browser a fresh token whenever it
+// needs one, so Drive stays connected. Without an account, Google asks again after about an hour.
+async function helper(action, extra = {}) {
+  let res;
+  try {
+    res = await fetch(`${SB_URL}/functions/v1/gdrive`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: `Bearer ${await authToken()}` },
+      body: JSON.stringify({ action, ...extra }),
+    });
+  } catch { const e = new Error('Could not reach your account. Check your connection.'); e.code = 'offline'; throw e; }
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(j.message || `Drive helper error ${res.status}`); e.code = j.error || 'error'; throw e; }
+  return j;
+}
+const setTok = j => {
+  tok = { token: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+  try { sessionStorage.setItem(TOKEN_KEY, JSON.stringify(tok)); } catch {}
+};
+// A fresh token without bothering you, when the server holds the permission.
+async function ensureToken() {
+  if (tokenValid()) return true;
+  if (!D().server || !signedIn()) return false;
+  try { setTok(await helper('token')); return true; }
+  catch (e) {
+    if (e.code === 'expired' || e.code === 'not_connected') { D().server = false; await save(); }
+    return false;
+  }
+}
 
 // ---------- sign-in ----------
 let gisReady = null;
@@ -52,6 +86,29 @@ function loadGis() {
 export async function connectDrive({ first = false } = {}) {
   if (!clientId()) throw new Error('Add your Google client ID first (step 1 on this page).');
   await loadGis();
+  // Signed in to Bookmagic: ask Google for a lasting permission, kept on the server.
+  if (signedIn() && !state.settings?.gdriveClientId) {
+    if (D().server && await ensureToken()) { D().on = true; D().status = 'ok'; await save(); updatePill(); return; }
+    const code = await new Promise((resolve, reject) => {
+      const client = window.google.accounts.oauth2.initCodeClient({
+        client_id: clientId(), scope: SCOPE, ux_mode: 'popup',
+        callback: r => r.error ? reject(new Error(r.error === 'access_denied' ? 'Google access was not allowed.' : 'Google sign-in failed: ' + (r.error_description || r.error))) : resolve(r.code),
+        error_callback: e => reject(new Error(e?.type === 'popup_closed' ? 'The Google window was closed before finishing.' : e?.type === 'popup_failed_to_open' ? 'Your browser blocked the Google popup. Allow popups for this site and try again.' : 'Google sign-in failed.')),
+      });
+      client.requestCode({ prompt: 'consent' });
+    });
+    try {
+      const j = await helper('exchange', { code });
+      setTok(j);
+      D().server = !!j.connected;
+      D().on = true; D().status = 'ok'; D().error = '';
+      await save(); updatePill();
+      return;
+    } catch (e) {
+      if (e.code !== 'setup') throw e;
+      // The server part isn't set up yet: carry on with the hour-long connection below.
+    }
+  }
   await new Promise((resolve, reject) => {
     const client = window.google.accounts.oauth2.initTokenClient({
       client_id: clientId(),
@@ -72,18 +129,23 @@ export async function connectDrive({ first = false } = {}) {
 }
 
 export async function disconnectDrive() {
-  if (tok && window.google?.accounts?.oauth2?.revoke) { try { window.google.accounts.oauth2.revoke(tok.token, () => {}); } catch {} }
+  if (D().server && signedIn()) { try { await helper('disconnect'); } catch {} }
+  else if (tok && window.google?.accounts?.oauth2?.revoke) { try { window.google.accounts.oauth2.revoke(tok.token, () => {}); } catch {} }
   tok = null; try { sessionStorage.removeItem(TOKEN_KEY); } catch {}
-  Object.assign(D(), { on: false, status: 'off', folderId: '', files: {} });
+  Object.assign(D(), { on: false, server: false, status: 'off', folderId: '', files: {} });
   await save(); updatePill();
 }
 
 // ---------- Drive calls ----------
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-async function api(url, opts = {}) {
-  if (!tokenValid()) { D().status = 'paused'; updatePill(); throw new Error('paused'); }
+async function api(url, opts = {}, retried = false) {
+  if (!(await ensureToken())) { D().status = 'paused'; updatePill(); throw new Error('paused'); }
   const res = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${tok.token}`, ...(opts.headers || {}) } });
-  if (res.status === 401) { tok = null; D().status = 'paused'; updatePill(); throw new Error('paused'); }
+  if (res.status === 401) {
+    tok = null;
+    if (!retried && D().server) return api(url, opts, true);
+    D().status = 'paused'; updatePill(); throw new Error('paused');
+  }
   if (res.status === 404) return null;
   if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error?.message || `Google Drive error ${res.status}`); }
   return res.status === 204 ? {} : res.json().catch(() => ({}));
@@ -190,7 +252,7 @@ async function doPush(all, quiet) {
     const tidied = extra.length + old.length;
     if (!quiet) toast((n ? `Saved ${n} book${n === 1 ? '' : 's'} to Google Drive, in the Bookmagic folder.` : 'Google Drive is already up to date.') + (tidied ? ` Moved ${tidied} old cop${tidied === 1 ? 'y' : 'ies'} to the Drive bin.` : ''));
   } catch (e) {
-    if (e.message === 'paused') { D().status = 'paused'; updatePill(); if (!quiet) toast('Google Drive needs you to reconnect (Google signs you out after an hour). Press Reconnect on the Backups page.', 'error'); return; }
+    if (e.message === 'paused') { D().status = 'paused'; updatePill(); if (!quiet) toast('Google Drive needs you to reconnect. Press Reconnect on the Backups page; when you\'re signed in to your account it then stays connected.', 'error'); return; }
     D().status = 'error'; D().error = e.message; updatePill();
     if (!quiet) toast(e.message, 'error');
   }
@@ -211,7 +273,7 @@ document.addEventListener('visibilitychange', () => {
 export function driveStatus() {
   const d = D();
   if (!d.on) return null;
-  if (d.status === 'paused' || !tokenValid()) return { ok: false, label: 'Reconnect Drive', resume: true };
+  if (d.status === 'paused' || (!tokenValid() && !d.server)) return { ok: false, label: 'Reconnect Drive', resume: true };
   if (d.status === 'error') return { ok: false, label: 'Drive problem' };
   if (d.status === 'busy') return { ok: true, label: 'Saving to Drive…' };
   return { ok: true, label: d.lastAt ? 'Saved to Drive' : 'Drive on' };
@@ -241,10 +303,11 @@ export function driveCard() {
   return `
     <section class="velvet card ${st.ok ? '' : 'corners glow'}" id="drive-card">
       <h2 class="display sm">Google Drive</h2>
-      <p>${st.ok ? '<span class="good">✓ On.</span> Saving to the <b>Bookmagic</b> folder in your Google Drive 10 seconds after you stop typing.' : st.resume ? '<span class="bad">Paused.</span> Google signs you out of this connection after about an hour. Press Reconnect and it carries on (any changes since are uploaded straight away).' : `<span class="bad">Problem:</span> ${esc(d.error)}`}</p>
+      <p>${st.ok ? `<span class="good">✓ On${d.server ? ', and it stays connected' : ''}.</span> Saving to the <b>Bookmagic</b> folder in your Google Drive 10 seconds after you stop typing.${!d.server && signedIn() ? ' <b>Press Connect again once</b> and it stays connected for good, without asking every hour.' : !d.server ? ' Sign in to your Bookmagic account to keep it connected for good.' : ''}` : st.resume ? (signedIn() ? '<span class="bad">Paused.</span> Press Reconnect once and it stays connected from then on (any changes since are uploaded straight away).' : '<span class="bad">Paused.</span> Google signs you out after about an hour. Press Reconnect to carry on, or sign in to your Bookmagic account so it stays connected.') : `<span class="bad">Problem:</span> ${esc(d.error)}`}</p>
       <p class="muted small">${d.lastAt ? `Last saved ${new Date(d.lastAt).toLocaleString()}.` : 'Nothing saved yet.'} Each book is there as a Word file (.docx) and a .json backup, plus one full backup. The same files are updated each time, so they don't pile up. The day-by-day history is in your account.</p>
       <div class="row-actions">
         ${st.resume ? '<button class="btn btn-gold sm" data-gd="reconnect">Reconnect</button>' : '<button class="btn btn-gold sm" data-gd="push">Push everything to Drive now</button>'}
+        ${!st.resume && !d.server && signedIn() ? '<button class="btn btn-outline sm" data-gd="reconnect">Connect again to stay connected</button>' : ''}
         <a class="btn btn-outline sm" href="https://drive.google.com/drive/folders/${esc(d.folderId)}" target="_blank" rel="noopener" ${d.folderId ? '' : 'hidden'}>Open the folder</a>
         <button class="btn-ghost label" data-gd="off">Disconnect</button>
       </div>
