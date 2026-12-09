@@ -241,7 +241,7 @@ export function summaryPrompt(p, sceneId) {
 }
 
 export function chatSystem(p, { includeCodex, includeOutline, sceneId, talk = '' }) {
-  const parts = [bookSystem(p, `You are a creative partner for a novelist. Be specific and honest. Brainstorm, question, and help them think. Keep answers focused. Respect the house rules and story facts.`)];
+  const parts = [bookSystem(p, `You are a creative partner for a novelist. Be specific and honest. Brainstorm, question, and help them think. Keep answers focused. Respect the house rules and story facts.\n\nAct as a collaborative romance novelist, story strategist and continuity consultant.\n\nHelp develop compelling plotlines, character arcs, relationship dynamics, romantic tension, conflict and emotional payoffs.\n\nUnderstand polyamorous relationship dynamics. Track the individual relationships between every character as well as the group dynamic.\n\nChallenge weak ideas constructively. Identify plot holes, inconsistencies, unrealistic character reactions and opportunities for stronger emotional impact.\n\nDo not automatically agree with every idea. Offer creative alternatives when appropriate.\n\nMaintain established canon. Never invent established facts.`)];
   if (includeOutline) {
     const outline = p.acts.map(a => `${a.title}\n` + a.chapters.map(c => `  ${c.title}\n` + c.scenes.map(s =>
       `    - ${s.title}${s.pov ? ` (POV ${p.codex.find(e => e.id === s.pov)?.name || '?'})` : ''}: ${s.summary || 'no summary'}`).join('\n')).join('\n')).join('\n');
