@@ -4,7 +4,13 @@ const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const cache = new Map();
 
 export function namesOf(entry) {
-  return [entry.name, ...(entry.aliases || [])].map(n => n.trim()).filter(n => n.length >= 2);
+  const names = [entry.name, ...(entry.aliases || [])].map(n => n.trim()).filter(n => n.length >= 2);
+  // People are usually called by their first name: "Ryan" finds "Ryan Cole".
+  if (entry.type === 'character') {
+    const first = (entry.name || '').trim().split(/\s+/);
+    if (first.length > 1 && first[0].length >= 3 && !names.includes(first[0])) names.push(first[0]);
+  }
+  return names;
 }
 
 export function regexFor(entry) {
