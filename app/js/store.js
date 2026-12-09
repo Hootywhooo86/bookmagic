@@ -112,6 +112,7 @@ const DEFAULT_SETTINGS = {
     slow: { provider: '', model: '' },    // slow burn scenes; empty = Kimi on OpenRouter, else drafting
   },
   creativity: 0.8,
+  autoMood: 'suggest',   // auto | suggest | off: switch Banter / Slow burn / Steamy when the mood changes
 };
 export async function loadSettings() {
   const s = (await idb.get('settings')) || {};

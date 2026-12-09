@@ -3,6 +3,7 @@ import { state, $, $$, esc, persistSettings, toast } from './app.js';
 import { PROVIDERS, TAG_LABELS, providerById, modelsFor, isConnected, suggestedModel, baseUrlFor } from './providers.js';
 import { listModels, completeText } from './ai.js';
 import { signedIn } from './sync.js';
+import { AUTO_MODES, autoMode } from './mood.js';
 
 const TASKS = [
   { id: 'draft', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
@@ -106,6 +107,10 @@ export function renderSettings(main) {
             <select class="field" data-task="${t.id}" ${connected.length ? '' : 'disabled'}>${modelOptions(t.id)}</select>
           </div>`).join('')}
         <div class="task">
+          <div><span class="label">Setting the mood</span><p class="muted small">Reads the beats, your direction and the last few paragraphs (on this device, free), and moves between Banter, Slow burn and Steamy. ${esc(AUTO_MODES.find(m => m.id === autoMode()).hint)}</p></div>
+          <div class="seg sm auto-mood" role="group" aria-label="Setting the mood">${AUTO_MODES.map(m => `<button class="${autoMode() === m.id ? 'on' : ''}" data-auto-mood="${m.id}">${m.label}</button>`).join('')}</div>
+        </div>
+        <div class="task">
           <div><span class="label">Creativity for drafting</span><p class="muted small">Lower keeps close to your beats. Higher takes more risks. Claude models set this themselves.</p></div>
           <div class="slider"><input type="range" min="0" max="1.2" step="0.1" value="${s.creativity}" data-act="creativity"><span id="creativity-val">${s.creativity}</span></div>
         </div>
@@ -122,6 +127,8 @@ export function renderSettings(main) {
   const pill = $('.ai-pill');
   if (pill) { const ready = !!suggestedModel(s, 'chat'); pill.classList.toggle('ok', ready); pill.textContent = ready ? 'AI on' : 'Connect AI'; }
   main.onclick = async e => {
+    const am = e.target.closest('[data-auto-mood]');
+    if (am) { s.autoMood = am.dataset.autoMood; await persistSettings(); renderSettings(main); return; }
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const card = el.closest('[data-provider]');

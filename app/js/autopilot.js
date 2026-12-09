@@ -5,6 +5,7 @@
 import { state, esc, paras, touch, toast } from './app.js';
 import { allScenes, htmlToText, countWords } from './store.js';
 import { streamText, pickModel } from './ai.js';
+import { readMood, autoMode } from './mood.js';
 import { beatsPrompt } from './prompts.js';
 
 let AP = null;
@@ -108,6 +109,11 @@ async function writeCurrent(note = '') {
   a.out = ''; a.busy = true; a.review = false;
   a.host.show(scene.id);
   panel();
+  if (autoMode() === 'auto') {
+    // Full auto mood: each scene gets the AI that fits its beats.
+    const r = readMood({ beats: scene.summary || '', direction: note });
+    if (r) { scene.spicy = r.mood === 'spicy'; scene.slow = r.mood === 'slow'; }
+  }
   const prompt = beatsPrompt(a.p, scene.id, { words: a.words });
   if (note) prompt.messages[0].content += `\n\nTHE AUTHOR'S NOTE ON THE LAST ATTEMPT (follow it): ${note}`;
   a.abort = new AbortController();
