@@ -674,3 +674,11 @@ html .save-done.velvet{box-shadow:0 20px 50px -20px rgba(0,0,0,.35);}
 body[data-view="write"] .pill-text, body[data-view="plan"] .pill-text, body[data-view="love"] .pill-text, body[data-view="codex"] .pill-text, body[data-view="style"] .pill-text, body[data-view="voice"] .pill-text, body[data-view="chat"] .pill-text{display:none;}
 .save-btn{flex-shrink:0;}
 .sync-pill b, .backup-pill b{font-weight:600;}
+
+/* Import from Novelcrafter */
+.nc-how { margin: .4rem 0 1rem; }
+.nc-how summary { cursor: pointer; color: var(--gold); }
+.plain-list.numbered { list-style: decimal; padding-left: 1.3rem; }
+.plain-list.numbered li { margin: .45rem 0; }
+.nc-found { padding: 1rem 1.1rem; margin-top: 1rem; }
+.nc-found .field { margin-bottom: .6rem; }

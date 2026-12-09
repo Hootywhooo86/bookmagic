@@ -1,11 +1,12 @@
 // Google Drive: a copy of every book in a "Bookmagic" folder in your own Google Drive.
 // Uses Google's sign-in popup (Google Identity Services) with the narrow "drive.file" permission:
 // Bookmagic can only see and change the files it made, nothing else in your Drive.
-// After 10 seconds without typing, changed books are uploaded: one .json file per book (restorable),
-// one .doc per book (readable in Google Docs), and one full backup per day, keeping the last 14.
+// After 10 seconds without typing, changed books are uploaded: one Word file (.docx) and one .json
+// file (restorable) per book, plus one full backup. The same files are overwritten each time.
 import { state, hooks, esc, toast, persistSettings } from './app.js';
 import { idb } from './store.js';
 import { buildExport } from './export.js';
+import { buildDocx, DOCX_MIME } from './docx.js';
 import { fullBackup, updatePill } from './backup.js';
 
 // The Google Cloud "OAuth client ID" for this site. It is public (not a secret). It can also be
@@ -14,7 +15,6 @@ const BUILT_IN_CLIENT_ID = '419814835823-ms4sdlbttl6as9sprq2cr8ibjhnb79jv.apps.g
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
-const KEEP_DAYS = 14;
 const TOKEN_KEY = 'bm-gdrive-token';
 
 export const driveOn = () => !!D().on;
@@ -22,7 +22,7 @@ export const driveReady = () => tokenValid();
 export const driveOk = () => D().status === 'ok';
 export const clientId = () => (state.settings?.gdriveClientId || BUILT_IN_CLIENT_ID || '').trim();
 
-const D = () => (state.gdrive ||= { on: false, folderId: '', files: {}, daily: [], lastAt: 0, status: 'off', error: '' });
+const D = () => (state.gdrive ||= { on: false, folderId: '', files: {}, lastAt: 0, status: 'off', error: '' });
 let tok = null;
 try { tok = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null'); } catch { tok = null; }
 const tokenValid = () => tok && tok.exp > Date.now() + 30000;
@@ -31,7 +31,7 @@ export async function loadDrive() {
   Object.assign(D(), (await idb.get('gdrive')) || {});
   D().status = D().on ? (tokenValid() ? 'ok' : 'paused') : 'off';
 }
-const save = () => idb.set('gdrive', { on: D().on, folderId: D().folderId, files: D().files, daily: D().daily, lastAt: D().lastAt });
+const save = () => idb.set('gdrive', { on: D().on, folderId: D().folderId, files: D().files, lastAt: D().lastAt });
 
 // ---------- sign-in ----------
 let gisReady = null;
@@ -74,11 +74,12 @@ export async function connectDrive({ first = false } = {}) {
 export async function disconnectDrive() {
   if (tok && window.google?.accounts?.oauth2?.revoke) { try { window.google.accounts.oauth2.revoke(tok.token, () => {}); } catch {} }
   tok = null; try { sessionStorage.removeItem(TOKEN_KEY); } catch {}
-  Object.assign(D(), { on: false, status: 'off', folderId: '', files: {}, daily: [] });
+  Object.assign(D(), { on: false, status: 'off', folderId: '', files: {} });
   await save(); updatePill();
 }
 
 // ---------- Drive calls ----------
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
 async function api(url, opts = {}) {
   if (!tokenValid()) { D().status = 'paused'; updatePill(); throw new Error('paused'); }
   const res = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${tok.token}`, ...(opts.headers || {}) } });
@@ -88,28 +89,54 @@ async function api(url, opts = {}) {
   return res.status === 204 ? {} : res.json().catch(() => ({}));
 }
 
+// Files Bookmagic made that match a search (drive.file only ever shows Bookmagic's own files).
+async function list(q) {
+  const out = [];
+  let pageToken = '';
+  do {
+    const qs = new URLSearchParams({ q, fields: 'nextPageToken,files(id,name,mimeType,appProperties,createdTime)', pageSize: '1000', orderBy: 'createdTime' });
+    if (pageToken) qs.set('pageToken', pageToken);
+    const r = await api(`${API}/files?${qs}`);
+    out.push(...(r?.files || []));
+    pageToken = r?.nextPageToken || '';
+  } while (pageToken);
+  return out;
+}
+// Old copies go to Drive's bin (Google empties it after 30 days), never straight to deletion.
+const binFile = id => api(`${API}/files/${id}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }).catch(() => null);
+
+// One "Bookmagic" folder, shared by every device: found by name, so a phone and a laptop use the same one.
+let extraFolders = [];
 async function ensureFolder() {
   if (D().folderId) {
     const f = await api(`${API}/files/${D().folderId}?fields=id,trashed`);
     if (f && !f.trashed) return D().folderId;
   }
-  const f = await api(`${API}/files?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Bookmagic', mimeType: 'application/vnd.google-apps.folder' }) });
-  D().folderId = f.id; D().files = {}; D().daily = [];
-  return f.id;
+  const found = await list(`name='Bookmagic' and mimeType='${FOLDER_MIME}' and trashed=false`);
+  if (found.length) {
+    D().folderId = found[0].id;
+    extraFolders = found.slice(1).map(f => f.id);
+  } else {
+    const f = await api(`${API}/files?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Bookmagic', mimeType: FOLDER_MIME }) });
+    D().folderId = f.id;
+  }
+  D().files = {};
+  return D().folderId;
 }
 
-// Update the file if we made it before, otherwise create it in the Bookmagic folder.
-async function put(name, content, mime, existingId) {
+// Overwrite the file in place when it exists, otherwise create it in the Bookmagic folder.
+// Each file carries a tag (appProperties.bm) so every device finds and updates the same one.
+async function put(name, content, mime, existingId, tag) {
+  const send = (meta, url, method) => {
+    const boundary = 'bm' + Math.random().toString(36).slice(2);
+    const body = new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`, content, `\r\n--${boundary}--`]);
+    return api(url, { method, headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
+  };
   if (existingId) {
-    const r = await api(`${UPLOAD}/files/${existingId}?uploadType=media&fields=id`, { method: 'PATCH', headers: { 'Content-Type': mime }, body: content });
-    if (r) {
-      await api(`${API}/files/${existingId}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
-      return existingId;
-    }
+    const r = await send({ name, appProperties: { bm: tag } }, `${UPLOAD}/files/${existingId}?uploadType=multipart&fields=id`, 'PATCH');
+    if (r) return existingId;
   }
-  const boundary = 'bm' + Math.random().toString(36).slice(2);
-  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [D().folderId] })}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n${content}\r\n--${boundary}--`;
-  const r = await api(`${UPLOAD}/files?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
+  const r = await send({ name, parents: [D().folderId], appProperties: { bm: tag } }, `${UPLOAD}/files?uploadType=multipart&fields=id`, 'POST');
   return r.id;
 }
 
@@ -126,33 +153,42 @@ async function doPush(all, quiet) {
   try {
     D().status = 'busy'; updatePill();
     await ensureFolder();
+    // What is in the folder now, by tag. Untagged files are copies made by older versions of Bookmagic.
+    const tagged = new Map(), old = [], extra = [];
+    for (const f of await list(`'${D().folderId}' in parents and trashed=false`)) {
+      const tag = f.appProperties?.bm;
+      if (!tag) { if (f.mimeType !== FOLDER_MIME) old.push(f.id); continue; }
+      if (tagged.has(tag)) extra.push(f.id); else tagged.set(tag, f.id);
+    }
+    const tidy = old.length > 0 || extraFolders.length > 0;
     let n = 0;
     for (const p of state.projects) {
       const f = D().files[p.id] || {};
-      if (!all && f.at && f.at >= (p.updated || 0)) continue;
+      const jsonId = tagged.get(`book:${p.id}:json`), docId = tagged.get(`book:${p.id}:docx`);
+      if (!all && !tidy && jsonId && docId && f.at && f.at >= (p.updated || 0)) continue;
       const at = p.updated || Date.now();
-      const base = (p.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, '-');
-      const json = buildExport(p, 'json'), doc = buildExport(p, 'docx');
-      const jsonId = await put(`${base} (Bookmagic book).json`, json.content, json.mime, f.json);
-      const docId = await put(`${base}.doc`, doc.content, doc.mime, f.doc);
-      D().files[p.id] = { json: jsonId, doc: docId, at };
+      const base = (p.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Untitled';
+      const json = buildExport(p, 'json');
+      D().files[p.id] = {
+        json: await put(`${base} (Bookmagic book).json`, json.content, json.mime, jsonId, `book:${p.id}:json`),
+        doc: await put(`${base}.docx`, await buildDocx(p), DOCX_MIME, docId, `book:${p.id}:docx`),
+        at,
+      };
       n++;
     }
-    // One full backup per day (everything, API keys left out), keeping the last 14 days.
-    const day = new Date().toISOString().slice(0, 10);
-    const today = D().daily.find(d => d.day === day);
-    if (n || all || !today) {
-      const id = await put(`bookmagic-backup-${day}.json`, JSON.stringify(fullBackup()), 'application/json', today?.id);
-      if (!today) D().daily.push({ day, id }); else today.id = id;
-    }
-    const cut = new Date(Date.now() - KEEP_DAYS * 864e5).toISOString().slice(0, 10);
-    for (const d of D().daily.filter(d => d.day < cut)) await api(`${API}/files/${d.id}`, { method: 'DELETE' }).catch(() => null);
-    D().daily = D().daily.filter(d => d.day >= cut);
+    // One full backup of everything (API keys left out), always the same file, overwritten.
+    // The day-by-day history lives in your account (Account > Cloud backups).
+    const fullId = tagged.get('full');
+    if (n || all || !fullId) await put('Bookmagic full backup.json', JSON.stringify(fullBackup()), 'application/json', fullId, 'full');
+    // Bin duplicates and the piles of copies older versions made, now that fresh ones are in place.
+    for (const id of [...extra, ...old, ...extraFolders]) await binFile(id);
+    extraFolders = [];
     // Forget files of books that were deleted here (their Drive copies stay, as a safety net).
     for (const id of Object.keys(D().files)) if (!state.projects.some(p => p.id === id)) delete D().files[id];
     D().lastAt = Date.now(); D().status = 'ok'; D().error = '';
     await save(); updatePill();
-    if (!quiet) toast(n ? `Saved ${n} book${n === 1 ? '' : 's'} to Google Drive, in the Bookmagic folder.` : 'Google Drive is already up to date.');
+    const tidied = extra.length + old.length;
+    if (!quiet) toast((n ? `Saved ${n} book${n === 1 ? '' : 's'} to Google Drive, in the Bookmagic folder.` : 'Google Drive is already up to date.') + (tidied ? ` Moved ${tidied} old cop${tidied === 1 ? 'y' : 'ies'} to the Drive bin.` : ''));
   } catch (e) {
     if (e.message === 'paused') { D().status = 'paused'; updatePill(); if (!quiet) toast('Google Drive needs you to reconnect (Google signs you out after an hour). Press Reconnect on the Backups page.', 'error'); return; }
     D().status = 'error'; D().error = e.message; updatePill();
@@ -197,7 +233,7 @@ export function driveCard() {
   if (!d.on) return `
     <section class="velvet card corners glow" id="drive-card">
       <h2 class="display sm">Google Drive</h2>
-      <p>Connect once and Bookmagic saves to a <b>Bookmagic</b> folder in your Google Drive 10 seconds after you stop typing: each book as a Word file you can open in Google Docs, plus a backup file that can be restored here.</p>
+      <p>Connect once and Bookmagic saves to a <b>Bookmagic</b> folder in your Google Drive 10 seconds after you stop typing: each book as a Word file you can open in Google Docs, plus a backup file that can be restored here. The same files are updated each time, so they don't pile up.</p>
       <p class="muted small">Bookmagic only gets access to the files it creates. It can't see anything else in your Drive.</p>
       <div class="row-actions"><button class="btn btn-gold sm" data-gd="connect">Connect Google Drive</button>${state.settings?.gdriveClientId ? '<button class="btn-ghost label" data-gd="change-id">Use the built-in client ID</button>' : ''}</div>
     </section>`;
@@ -206,7 +242,7 @@ export function driveCard() {
     <section class="velvet card ${st.ok ? '' : 'corners glow'}" id="drive-card">
       <h2 class="display sm">Google Drive</h2>
       <p>${st.ok ? '<span class="good">✓ On.</span> Saving to the <b>Bookmagic</b> folder in your Google Drive 10 seconds after you stop typing.' : st.resume ? '<span class="bad">Paused.</span> Google signs you out of this connection after about an hour. Press Reconnect and it carries on (any changes since are uploaded straight away).' : `<span class="bad">Problem:</span> ${esc(d.error)}`}</p>
-      <p class="muted small">${d.lastAt ? `Last saved ${new Date(d.lastAt).toLocaleString()}.` : 'Nothing saved yet.'} Each book is there as a .doc (open it in Google Docs) and a .json backup, plus one full backup per day for the last ${KEEP_DAYS} days.</p>
+      <p class="muted small">${d.lastAt ? `Last saved ${new Date(d.lastAt).toLocaleString()}.` : 'Nothing saved yet.'} Each book is there as a Word file (.docx) and a .json backup, plus one full backup. The same files are updated each time, so they don't pile up. The day-by-day history is in your account.</p>
       <div class="row-actions">
         ${st.resume ? '<button class="btn btn-gold sm" data-gd="reconnect">Reconnect</button>' : '<button class="btn btn-gold sm" data-gd="push">Push everything to Drive now</button>'}
         <a class="btn btn-outline sm" href="https://drive.google.com/drive/folders/${esc(d.folderId)}" target="_blank" rel="noopener" ${d.folderId ? '' : 'hidden'}>Open the folder</a>
