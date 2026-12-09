@@ -1,5 +1,6 @@
 // Codex: characters, places, objects, lore and factions, with where each one appears.
 import { state, $, esc, touch, go, toast, fmt } from './app.js';
+import { interviewBox, ivClick, ivFiles } from './interview.js';
 import { CODEX_TYPES, newCodexEntry, allScenes, htmlToText, countWords } from './store.js';
 import { countMentions } from './codex.js';
 import { howBox } from './help.js';
@@ -52,10 +53,13 @@ export function renderCodex(main, p, entryId) {
     if (f === 'voiceSample') { const c = $('#vs-count'); if (c) c.textContent = `${countWords(t.value)} words`; }
   };
   main.onchange = e => {
+    if (e.target.id === 'iv-files' && entry) return ivFiles(e.target, p, entry, () => renderCodex(main, p, entry.id));
     if (entry && e.target.dataset.f === 'type') { entry.type = e.target.value; touch(p); renderCodex(main, p, entry.id); }
     if (entry && ['name', 'aliases'].includes(e.target.dataset.f)) renderCodex(main, p, entry.id);
   };
   main.onclick = e => {
+    const iv = e.target.closest('[data-iv]');
+    if (iv && entry) { e.preventDefault(); return ivClick(iv, p, entry, () => renderCodex(main, p, entry.id)); }
     const n = e.target.closest('[data-new]');
     if (n) {
       const t = CODEX_TYPES.find(t => t.id === n.dataset.new);
@@ -133,6 +137,7 @@ function entryEditor(p, e) {
         <textarea class="field" rows="3" data-f="voiceNotes" placeholder="e.g. Short sentences. Never swears. Thinks in sailing terms.">${esc(e.voiceNotes)}</textarea>
         <a class="link-btn" href="#/b/${p.id}/voice">Check ${esc(e.name)}'s scenes on the Voice page</a>
       </div>` : ''}
+      ${interviewBox(p, e)}
       <h2 class="display sm">Appears in</h2>
       ${apps.length ? `<div class="apps">${apps.map(x => `
         <a class="app-row" href="#/b/${p.id}/write/${x.scene.id}">

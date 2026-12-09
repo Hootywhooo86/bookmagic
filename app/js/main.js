@@ -1,4 +1,4 @@
-import { state, boot, $, esc, project, go, goalLine, fmt, ago, addProject, removeProject, toast, download, touch, persistSettings } from './app.js';
+import { state, boot, $, esc, project, go, goalLine, fmt, ago, addProject, removeProject, toast, download, touch, persistSettings, featureOn } from './app.js';
 import { newProject, projectWords, allScenes, uid } from './store.js';
 import { sampleProject } from './sample.js';
 import { renderSettings } from './settings.js';
@@ -59,7 +59,7 @@ function topbar() {
         <div class="menu-wrap">
           <button class="btn-ghost label" data-act="export-menu">Export</button>
           <div class="menu" id="export-menu" hidden>
-            <button data-act="export" data-fmt="docx">Word document (.docx)</button>
+            <button data-act="export" data-fmt="docx">Word document (.docx)</button>${featureOn('epub') ? '<button data-act="export" data-fmt="epub" title="For Kindle (Send to Kindle or KDP), Apple Books and Kobo">ePub, Kindle-ready (.epub)</button>' : ''}
             <button data-act="export" data-fmt="md">Markdown (.md)</button>
             <button data-act="export" data-fmt="txt">Plain text (.txt)</button>
             <button data-act="export" data-fmt="json">Full backup (.json)</button>

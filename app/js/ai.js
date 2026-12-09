@@ -1,5 +1,6 @@
 // Talks to AI providers straight from the browser, with the writer's own key.
 import { providerById, baseUrlFor, suggestedModel } from './providers.js';
+import { recordCost } from './costs.js';
 
 export class AiError extends Error {}
 
@@ -83,6 +84,7 @@ export async function* streamText(opts) {
         body: JSON.stringify({
           model: pick.model, stream: true, temperature, max_tokens: maxTokens,
           messages: system ? [{ role: 'system', content: system }, ...messages] : messages,
+          ...(provider.id === 'openai' ? { stream_options: { include_usage: true } } : {}),
         }),
       });
     }
@@ -92,23 +94,36 @@ export async function* streamText(opts) {
   }
   if (!res.ok) throw new AiError(explain(res.status, await res.text(), provider));
 
+  // What this call used, for the credit tracker in Account. OpenRouter reports the exact cost.
+  const usage = { in: 0, out: 0, cost: null, exact: false };
+  let outChars = 0;
+  const inChars = (system || '').length + JSON.stringify(messages).length;
   try {
     for await (const data of readSse(res)) {
       if (!data || data === '[DONE]') continue;
       let j; try { j = JSON.parse(data); } catch { continue; }
       if (provider.kind === 'anthropic') {
-        if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') yield j.delta.text;
+        if (j.type === 'message_start' && j.message?.usage) { usage.in = j.message.usage.input_tokens || 0; usage.exact = true; }
+        if (j.type === 'message_delta' && j.usage) usage.out = j.usage.output_tokens || usage.out;
+        if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') { outChars += j.delta.text.length; yield j.delta.text; }
         else if (j.type === 'message_delta' && j.delta?.stop_reason === 'refusal') throw new AiError('Claude declined this request. Try rewording it, or pick another model.');
         else if (j.type === 'error') throw new AiError(j.error?.message || 'Claude stopped with an error.');
       } else {
         if (j.error) throw new AiError(j.error.message || 'The provider stopped with an error.');
+        if (j.usage) {
+          usage.in = j.usage.prompt_tokens || usage.in; usage.out = j.usage.completion_tokens || usage.out; usage.exact = true;
+          if (typeof j.usage.cost === 'number') usage.cost = j.usage.cost;
+        }
         const t = j.choices?.[0]?.delta?.content;
-        if (t) yield t;
+        if (t) { outChars += t.length; yield t; }
       }
     }
   } catch (e) {
     if (e.name === 'AbortError') return;
     throw e;
+  } finally {
+    if (!usage.exact) { usage.in = Math.round(inChars / 4); usage.out = Math.round(outChars / 4); }
+    if (outChars || usage.out) recordCost({ action: opts.action || task, provider: provider.id, model: pick.model, ...usage });
   }
 }
 
