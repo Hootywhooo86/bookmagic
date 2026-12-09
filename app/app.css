@@ -759,6 +759,7 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 #ap-note{width:100%;}
 .toolbar .heat-btn{border:1px solid var(--hair-strong); color:var(--gold); font-family:var(--display); letter-spacing:.1em; text-transform:uppercase; font-size:12px;}
 .toolbar .heat-btn.slow{background:linear-gradient(100deg,#8a6431,#c9a06a); color:#fff; border-color:transparent;}
+.toolbar .heat-btn.action{background:linear-gradient(100deg,#3f4a5a,#6b7a8f); color:#fff; border-color:transparent;}
 .toolbar .heat-btn.on{background:linear-gradient(100deg,#b8573f,#d98a5b); color:#fff; border-color:transparent;}
 
 .mood-tip{display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:8px 14px; margin:6px 0 0; border:1px solid var(--hair-strong); background:rgba(215,181,140,.08); font-size:14px;}
@@ -771,3 +772,5 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .staging{display:grid; gap:6px; padding:10px 0;} .staging.ask{border:1px solid var(--gold); padding:10px; background:rgba(215,181,140,.08);}
 .stage-row{display:grid; grid-template-columns:110px 1fr; gap:8px; align-items:center; font-size:13px;} .stage-row input[data-stage-new]{grid-column:1 / -1;}
 .stage-row span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+
+.mode-switch .seg button[data-mode-set="action"].on{background:rgba(107,122,143,.18); color:#4d5a6b;}

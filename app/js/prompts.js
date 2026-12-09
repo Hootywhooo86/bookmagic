@@ -42,6 +42,10 @@ export function sceneCast(p, scene) {
 export const GROUP_SIZE = 4;
 export const isGroupScene = (p, scene) => !!scene.spicy && sceneCast(p, scene).length >= GROUP_SIZE;
 function stagingBlock(p, scene) {
+  if (scene.action && !scene.spicy) {
+    const st = (scene.staging || []).filter(s => s.where);
+    return `ACTION SCENE: write it blow by blow, fast and physical. Keep a running track of where everyone is, what each person is holding, every injury and how tired they are; injuries and lost weapons stay lost. Every move has a cause and a cost. Keep it physically possible and easy to follow: short sentences in the hits, a breath between exchanges.${st.length ? `\nWHO'S WHERE IN THE FIGHT (the author's staging; follow it):\n${st.map(s => `- ${s.name}: ${s.where}`).join('\n')}` : ''}`;
+  }
   if (!isGroupScene(p, scene)) return '';
   const cast = sceneCast(p, scene);
   const where = new Map((scene.staging || []).filter(s => s.where).map(s => [s.name.toLowerCase(), s.where]));
