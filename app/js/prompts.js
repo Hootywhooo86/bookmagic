@@ -13,10 +13,24 @@ import { timelineBlock } from './timeline.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
 
-function codexBlock(entries) {
-  if (!entries.length) return '';
-  return 'CODEX (people, places and lore in play):\n' + entries.map(e =>
-    `- ${e.name}${e.aliases.length ? ` (also: ${e.aliases.join(', ')})` : ''} [${e.type}]: ${e.description || 'no notes yet'}`).join('\n');
+const clip = (s, n) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
+const ROLE_WORDS = { pov: 'POV character', main: 'main character', side: 'side character' };
+function codexLine(e, { short = false } = {}) {
+  const tags = [e.type, ROLE_WORDS[e.role], e.love ? 'love interest' : ''].filter(Boolean).join(', ');
+  const lines = [`- ${e.name}${e.aliases?.length ? ` (also called: ${e.aliases.join(', ')})` : ''} [${tags}]: ${clip(e.description, short ? 400 : 1800) || 'no notes yet'}`];
+  if (!short && e.type === 'character' && e.voiceNotes) lines.push(`  How they talk: ${clip(e.voiceNotes, 400)}`);
+  return lines.join('\n');
+}
+// Everyone and everything named in the text, plus whoever their notes mention (their connections).
+export function codexFor(p, text) {
+  const found = mentionsIn(p.codex, text);
+  const linked = mentionsIn(p.codex.filter(e => !found.includes(e)), found.map(e => e.description || '').join('\n'));
+  return { found, linked };
+}
+function codexBlock(entries, linked = []) {
+  if (!entries.length && !linked.length) return '';
+  return 'CODEX (people, places and lore in play; their notes are canon):\n' + entries.map(e => codexLine(e)).join('\n') +
+    (linked.length ? '\n\nCONNECTED (named in the notes above, for background):\n' + linked.map(e => codexLine(e, { short: true })).join('\n') : '');
 }
 
 function correctionsBlock(p, povId) {
@@ -57,7 +71,7 @@ export function bookSystem(p, role) {
     p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', earlierBooks(p), styleBlock(p)].filter(Boolean).join('\n\n');
 }
 
-export function sceneContext(p, sceneId, { upToText } = {}) {
+export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
   const loc = findScene(p, sceneId);
   const scene = loc.scene;
   const text = upToText ?? htmlToText(scene.html);
@@ -66,14 +80,15 @@ export function sceneContext(p, sceneId, { upToText } = {}) {
   const idx = scenes.findIndex(x => x.scene.id === sceneId);
   const prev = idx > 0 ? scenes[idx - 1].scene : null;
   const prevText = prev ? htmlToText(prev.html) : '';
-  const mentioned = mentionsIn(p.codex, text + '\n' + scene.summary + '\n' + prevText.slice(-1500));
+  const { found: mentioned, linked } = codexFor(p, text + '\n' + scene.summary + '\n' + prevText.slice(-1500) + '\n' + extra);
   if (pov && !mentioned.includes(pov)) mentioned.unshift(pov);
+  const linkedOnly = linked.filter(e => !mentioned.includes(e));
 
   const parts = [
     storySoFar(p, idx),
     `WHERE WE ARE: ${loc.act.title} / ${loc.chapter.title} / ${scene.title}.`,
     voiceLock(p, pov),
-    codexBlock(mentioned),
+    codexBlock(mentioned, linkedOnly),
     threadsBlock(p, scene),
     relationsBlock(p, loc.chapter.id),
     timelineBlock(p, loc.chapter.id),
@@ -89,7 +104,7 @@ const WRITER = `You are the co-writer of this novel, writing inside the author's
 export const writerSystem = p => bookSystem(p, WRITER);
 
 export function continuePrompt(p, sceneId, { words = 250, instruction = '' } = {}) {
-  const { context, text } = sceneContext(p, sceneId);
+  const { context, text } = sceneContext(p, sceneId, { extra: instruction });
   return {
     system: writerSystem(p),
     messages: [{
@@ -120,7 +135,7 @@ export const REWRITE_MODES = {
 };
 
 export function rewritePrompt(p, sceneId, selection, mode, custom, { retry = false } = {}) {
-  const { context } = sceneContext(p, sceneId);
+  const { context } = sceneContext(p, sceneId, { extra: custom || '' });
   const ask = custom || REWRITE_MODES[mode].ask;
   return {
     system: writerSystem(p),
@@ -155,7 +170,7 @@ export function summaryPrompt(p, sceneId) {
   };
 }
 
-export function chatSystem(p, { includeCodex, includeOutline, sceneId }) {
+export function chatSystem(p, { includeCodex, includeOutline, sceneId, talk = '' }) {
   const parts = [bookSystem(p, `You are a creative partner for a novelist. Be specific and honest. Brainstorm, question, and help them think. Keep answers focused. Respect the house rules and story facts.`)];
   if (includeOutline) {
     const outline = p.acts.map(a => `${a.title}\n` + a.chapters.map(c => `  ${c.title}\n` + c.scenes.map(s =>
@@ -163,6 +178,12 @@ export function chatSystem(p, { includeCodex, includeOutline, sceneId }) {
     parts.push('OUTLINE OF THE BOOK:\n' + outline);
   }
   if (includeCodex && p.codex.length) parts.push(codexBlock(p.codex));
+  else if (talk) {
+    // Codex switched off: still bring in whoever the conversation is about, and their connections.
+    const { found, linked } = codexFor(p, talk);
+    const block = codexBlock(found, linked);
+    if (block) parts.push(block);
+  }
   if (sceneId && findScene(p, sceneId)) {
     const { context, text } = sceneContext(p, sceneId);
     parts.push('THE AUTHOR HAS THIS SCENE OPEN:\n' + context + `\n\nScene text:\n"""\n${tail(text, 8000)}\n"""`);
@@ -182,7 +203,7 @@ export function connectionGuide(p) {
 const LOOSE = 'The author describes scenes loosely and sometimes loses words, so their note may use placeholders like "the thing", "stuff", "you know, the look" or "she does the thing with his hair". Work out what they mean from the scene, the Codex and the story so far. Never mock or comment on the wording.';
 
 export function sayAskPrompt(p, sceneId, idea) {
-  const { context, text } = sceneContext(p, sceneId);
+  const { context, text } = sceneContext(p, sceneId, { extra: idea });
   return {
     system: bookSystem(p, `You help a novelist turn the picture in their head into a scene. ${LOOSE} You ask a few short, friendly questions with ready-made answers to tap, so they never have to hunt for words. Reply with JSON only.`),
     messages: [{ role: 'user', content: `${context}\n\nTHE SCENE SO FAR (end):\n"""\n${tail(text, 2500) || '(empty)'}\n"""\n\nWHAT THE AUTHOR SEES IN THEIR HEAD:\n"""\n${idea}\n"""\n\nFirst, say in one plain sentence what you think they mean. Then ask at most 3 short questions about what would most change how the moment is written (e.g. exactly what happens, how it feels, what he does or says, what detail matters). Each question gets 3 or 4 short, concrete, different answers to tap. Skip anything already clear.\n\nReturn JSON exactly like: {"meaning":"...","questions":[{"q":"...","options":["...","...","..."]}]}` }],
@@ -190,8 +211,8 @@ export function sayAskPrompt(p, sceneId, idea) {
 }
 
 export function sayWritePrompt(p, sceneId, idea, answers, words = 300) {
-  const { context, text } = sceneContext(p, sceneId);
   const qa = answers.filter(a => a.a).map(a => `- ${a.q} ${a.a}`).join('\n');
+  const { context, text } = sceneContext(p, sceneId, { extra: idea + '\n' + qa });
   return {
     system: writerSystem(p),
     messages: [{ role: 'user', content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 5000) || '(the scene is empty: start it)'}\n"""\n\nWHAT THE AUTHOR SEES IN THEIR HEAD:\n"""\n${idea}\n"""\n${qa ? `\nTHEIR ANSWERS:\n${qa}\n` : ''}\n${LOOSE}\n\n${connectionGuide(p)}\n\nWrite this moment as the next part of the scene, about ${words} words, continuing from exactly where the scene stops. Match the style sheet and the POV voice. Output only prose.` }],

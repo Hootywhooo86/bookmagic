@@ -60,7 +60,7 @@ export function renderChat(main, p, chatId) {
     $('#chat-send').textContent = 'Stop';
     abort = new AbortController();
     try {
-      for await (const t of streamText({ settings: state.settings, task: 'chat', system: chatSystem(p, { includeOutline: ctx.outline, includeCodex: ctx.codex, sceneId: ctx.sceneId }),
+      for await (const t of streamText({ settings: state.settings, task: 'chat', system: chatSystem(p, { includeOutline: ctx.outline, includeCodex: ctx.codex, sceneId: ctx.sceneId, talk: chat.messages.slice(-8).map(m => m.content).join('\n') }),
         messages: chat.messages.map(m => ({ role: m.role, content: m.content })), signal: abort.signal, maxTokens: 2000 })) {
         reply.content += t;
         el.innerHTML = paras(reply.content);
