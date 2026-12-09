@@ -16,6 +16,7 @@ import { renderSetup } from './setup.js';
 import { renderAccount, syncPill, handleAuthRedirect, startSync, noteDeleted, signedIn } from './sync.js';
 import { hooks } from './app.js';
 import { loadDrive } from './gdrive.js';
+import { saveButton, saveAll } from './savebtn.js';
 import { exportBook } from './export.js';
 import { suggestedModel } from './providers.js';
 
@@ -71,7 +72,7 @@ function topbar() {
       <a href="#/" class="brand"><span class="gold-text">Bookmagic</span></a>
       ${p ? `<span class="book-title" title="${esc(p.title)}">${esc(p.title)}</span><span class="draft-tag" title="${seriesOf(p) ? esc(seriesOf(p).name + ', book ' + p.bookNo) : ''}">${seriesOf(p) ? `Book ${p.bookNo} · ` : ''}${esc(p.draftName || 'Draft 1')}</span>` : ''}
       ${mid}
-      ${syncPill()}${backupPill()}<button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${document.documentElement.dataset.theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
+      ${saveButton()}${syncPill()}${backupPill()}<button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${themeLabel(document.documentElement.dataset.theme)}</button>
       <a href="#/settings" class="ai-pill label ${aiReady ? 'ok' : ''}" title="Connect your AI">${aiReady ? 'AI on' : 'Connect AI'}</a>
     </header>`;
 }
@@ -173,6 +174,8 @@ async function route() {
 
 // ---- global events (library + top bar) ----
 document.addEventListener('click', async e => {
+  const sv = e.target.closest('[data-act="save-all"]');
+  if (sv) { saveAll(sv); return; }
   if (e.target.closest('[data-act="theme"]')) {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     applyTheme(next);
@@ -258,12 +261,13 @@ window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', () => { state.projects.forEach(p => { if ($('#save-status')?.dataset.state === 'busy') touch(p, { now: true }); }); });
 
 // When synced AI keys arrive, refresh pages that show them.
+function themeLabel(t) { return t === 'dark' ? '<b>☀</b><span class="pill-text"> Light</span>' : '<b>☾</b><span class="pill-text"> Dark</span>'; }
 function applyTheme(t) {
   if (t !== 'dark' && t !== 'light') return;
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('bm-theme', t); } catch {}
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#09080a' : '#f7f4ef');
-  const b = document.querySelector('[data-act="theme"]'); if (b) b.textContent = t === 'dark' ? '☀ Light' : '☾ Dark';
+  const b = document.querySelector('[data-act="theme"]'); if (b) b.innerHTML = themeLabel(t);
 }
 hooks.afterKeys = () => {
   if (state.settings.theme && state.settings.theme !== document.documentElement.dataset.theme) applyTheme(state.settings.theme);

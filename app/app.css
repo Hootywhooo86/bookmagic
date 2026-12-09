@@ -585,6 +585,7 @@ body[data-view="library"] .ai-pill, body[data-view="settings"] .ai-pill{margin-l
 .draft-now .draft-name{flex:1; width:auto;}
 .topbar .tabs .tab{white-space:nowrap;}
 @media (max-width:1380px){ .tab{padding:8px 8px; font-size:13px;} .topbar .goal .goal-track{display:none;} .book-title{max-width:140px;} }
+@media (max-width:1520px){ .topbar{gap:10px;} .bar-right{gap:10px;} .tab{padding:8px 9px;} .save-btn{padding:7px 16px;} }
 @media (max-width:1180px){ .topbar .goal, .draft-tag{display:none;} }
 .board.secrets td{min-width:130px;}
 .board.secrets .lane-h b{display:inline-block; max-width:220px; margin-bottom:4px;}
@@ -649,3 +650,27 @@ body[data-view="account"] .backup-pill{margin-left:0;}
 .cloud-book{margin:10px 0 14px;}
 .cloud-days{list-style:none; margin:6px 0 0; padding:0; display:grid; gap:2px;}
 .cloud-days li{display:grid; grid-template-columns:150px 1fr auto; align-items:center; gap:10px; padding:4px 0; border-bottom:1px solid var(--hair);}
+
+/* The gold Save button */
+.save-btn{position:relative; overflow:hidden; background:var(--gold-gradient); background-size:160% 100%; color:#0b0b0c; border:0; padding:7px 22px; font-family:'Barlow Condensed',sans-serif; font-weight:500; letter-spacing:.28em; text-transform:uppercase; font-size:13px; cursor:pointer; white-space:nowrap; box-shadow:0 8px 22px -12px rgba(215,181,140,.8), inset 0 0 0 1px rgba(255,255,255,.25);}
+.save-btn span{position:relative; z-index:1;}
+.save-btn::after{content:''; position:absolute; top:0; left:-60%; width:40%; height:100%; background:linear-gradient(100deg, transparent, rgba(255,255,255,.75), transparent); transform:skewX(-20deg); animation:save-glint 4.5s ease-in-out infinite;}
+.save-btn:hover{box-shadow:0 10px 28px -10px rgba(215,181,140,1), inset 0 0 0 1px rgba(255,255,255,.4); background-position:100% 0;}
+.save-btn.saving::after{animation-duration:1s;}
+@keyframes save-glint{0%,62%{left:-60%} 100%{left:130%}}
+@media (prefers-reduced-motion: reduce){.save-btn::after{animation:none; display:none;}}
+body[data-view="library"] .save-btn, body[data-view="settings"] .save-btn, body[data-view="backup"] .save-btn, body[data-view="account"] .save-btn{margin-left:auto;}
+.save-btn ~ .sync-pill{margin-left:0 !important;}
+.save-done{position:fixed; top:68px; right:20px; z-index:60; width:min(380px, calc(100vw - 40px)); border:1px solid var(--hair); box-shadow:0 20px 50px -20px rgba(0,0,0,.35); padding:16px 18px; transition:opacity .5s, transform .5s;}
+.save-done.ok{border-color:rgba(215,181,140,.6);}
+.save-done.out{opacity:0; transform:translateY(-6px);}
+.save-done-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;}
+.save-done ul{list-style:none; margin:0 0 8px; padding:0; display:grid; gap:8px;}
+.save-done li{display:grid; grid-template-columns:18px 1fr; gap:8px; align-items:start;}
+.save-done li > span{font-weight:700;}
+.save-done li.good > span{color:var(--sage);} .save-done li.bad > span{color:var(--rose);}
+html .save-done.velvet{box-shadow:0 20px 50px -20px rgba(0,0,0,.35);}
+/* In a book, the top bar is busy: pills shrink to their icon (the full text is in the tooltip). */
+body[data-view="write"] .pill-text, body[data-view="plan"] .pill-text, body[data-view="love"] .pill-text, body[data-view="codex"] .pill-text, body[data-view="style"] .pill-text, body[data-view="voice"] .pill-text, body[data-view="chat"] .pill-text{display:none;}
+.save-btn{flex-shrink:0;}
+.sync-pill b, .backup-pill b{font-weight:600;}

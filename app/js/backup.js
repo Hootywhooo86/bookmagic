@@ -157,17 +157,17 @@ function ago(t) {
   return `${Math.round(h / 24)} days ago`;
 }
 
+const bpInner = st => st.label ? `<b>${st.ok ? '✓' : '!'}</b><span class="pill-text"> ${esc(st.label)}</span>` : '<b>⛁</b><span class="pill-text"> Backups</span>';
 export function backupPill() {
   const st = backupStatus();
-  if (!st.label) return `<a href="#/backup" class="backup-pill ok" id="backup-pill" title="Backups and Google Drive">Backups</a>`;
-  return `<a href="#/backup" class="backup-pill ${st.ok ? 'ok' : 'warn'}" id="backup-pill" title="Keep your writing safe">${st.ok ? '✓' : '!'} ${esc(st.label)}</a>`;
+  return `<a href="#/backup" class="backup-pill ${st.ok ? 'ok' : 'warn'}" id="backup-pill" title="${esc(st.label || 'Backups and Google Drive')}">${bpInner(st)}</a>`;
 }
 export function updatePill() {
   const el = document.getElementById('backup-pill');
   if (!el) return;
   const st = backupStatus();
   el.className = `backup-pill ${st.ok ? 'ok' : 'warn'}`;
-  el.textContent = st.label ? `${st.ok ? '✓' : '!'} ${st.label}` : 'Backups';
+  el.innerHTML = bpInner(st); el.title = st.label || 'Backups and Google Drive';
 }
 
 // ---------- page ----------

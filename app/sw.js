@@ -1,9 +1,9 @@
 // Keeps the app working offline. Your books are in the browser's storage, not here.
-const CACHE = 'bookmagic-v18';
+const CACHE = 'bookmagic-v19';
 const SHELL = ['./', 'index.html', 'app.css', 'icon.svg', 'manifest.webmanifest',
   'js/main.js', 'js/app.js', 'js/store.js', 'js/providers.js', 'js/ai.js', 'js/voice.js', 'js/prompts.js',
   'js/codex.js', 'js/sample.js', 'js/export.js', 'js/settings.js', 'js/write.js', 'js/plan.js',
-  'js/codexview.js', 'js/voiceview.js', 'js/chat.js', 'js/setup.js', 'js/help.js', 'js/develop.js', 'js/extract.js', 'js/style.js', 'js/storymap.js', 'js/relations.js', 'js/series.js', 'js/drafts.js', 'js/timeline.js', 'js/backup.js', 'js/sync.js', 'js/gdrive.js'];
+  'js/codexview.js', 'js/voiceview.js', 'js/chat.js', 'js/setup.js', 'js/help.js', 'js/develop.js', 'js/extract.js', 'js/style.js', 'js/storymap.js', 'js/relations.js', 'js/series.js', 'js/drafts.js', 'js/timeline.js', 'js/backup.js', 'js/sync.js', 'js/gdrive.js', 'js/savebtn.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // Network first for the app's own files (so updates arrive), cache as the offline fallback.
