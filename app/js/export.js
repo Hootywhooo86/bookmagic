@@ -1,9 +1,15 @@
 import { download, esc } from './app.js';
 import { htmlToText } from './store.js';
+import { buildDocx, DOCX_MIME } from './docx.js';
 
 const slug = s => (s || 'book').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'book';
 
-export function exportBook(p, format) {
+export async function exportBook(p, format) {
+  if (format === 'docx') {
+    try { download(`${slug(p.title)}.docx`, new Blob([await buildDocx(p)], { type: DOCX_MIME })); }
+    catch (e) { const f = buildExport(p, 'doc'); download(f.filename, f.content, f.mime); }
+    return;
+  }
   const f = buildExport(p, format);
   if (f) download(f.filename, f.content, f.mime);
 }
@@ -31,8 +37,8 @@ export function buildExport(p, format) {
     return { filename: `${name}.${format}`, content: out, mime: md ? 'text/markdown' : 'text/plain' };
   }
 
-  if (format === 'docx') {
-    // An HTML document that Word, Pages, LibreOffice and Google Docs open as a Word file.
+  if (format === 'doc') {
+    // Fallback when the .docx helper can't load (offline): an HTML document that Word, Pages, LibreOffice and Google Docs open as a Word file.
     let body = `<h1 style="text-align:center">${esc(p.title)}</h1>${p.author ? `<p style="text-align:center"><i>by ${esc(p.author)}</i></p>` : ''}`;
     p.acts.forEach(a => {
       body += `<h1 style="page-break-before:always;text-align:center">${esc(a.title)}</h1>`;

@@ -5,6 +5,7 @@ import { state, $, esc, hooks, toast, addProject } from './app.js';
 import { idb, projectWords, today } from './store.js';
 import { saveSeries } from './series.js';
 import { driveCard, driveClick } from './gdrive.js';
+import { importCard, wireImport } from './ncimport.js';
 
 export const SB_URL = 'https://egyyyirkunmbrqmxhcoc.supabase.co';
 const SB_KEY = 'sb_publishable_NZqB3ApvM811yECUUIOcRA_6mOgsV0d';
@@ -147,11 +148,11 @@ function setStatus(s) {
   if (st) st.innerHTML = stateLine();
 }
 function pillView() {
-  if (!signedIn()) return { cls: 'warn', icon: '☁', label: 'Sign in to sync', title: 'Sign in so your books follow you to every device' };
-  if (status === 'busy') return { cls: '', icon: '↻', label: 'Syncing…', title: 'Saving to your account' };
+  if (!signedIn()) return { cls: 'warn', icon: '☁', label: 'Sign in', title: 'Sign in to your account so your books follow you to every device' };
+  if (status === 'busy') return { cls: '', icon: '↻', label: 'Saving…', title: 'Saving to your account' };
   if (status === 'offline') return { cls: 'warn', icon: '⚠', label: 'Offline', title: 'Your writing is saved on this device and will sync when you are back online' };
-  if (status === 'error') return { cls: 'warn', icon: '!', label: 'Sync problem', title: 'Open Account for details' };
-  return { cls: 'ok', icon: '☁', label: 'Synced', title: lastSync ? `Last synced ${new Date(lastSync).toLocaleTimeString()}` : 'Synced with your account' };
+  if (status === 'error') return { cls: 'warn', icon: '!', label: 'Account problem', title: 'Open Account for details' };
+  return { cls: 'ok', icon: '☁', label: 'Account', title: lastSync ? `Saved to your account at ${new Date(lastSync).toLocaleTimeString()}` : 'Saved to your account' };
 }
 const pillInner = v => `<b>${v.icon}</b><span class="pill-text"> ${esc(v.label)}</span>`;
 export function syncPill() {
@@ -541,7 +542,7 @@ export async function stopKeySync({ deleteCloud }) {
 function stateLine() {
   if (!signedIn()) return '';
   const v = pillView();
-  return `<span class="${v.cls === 'ok' ? 'good' : v.cls === 'warn' ? 'bad' : ''}">${v.icon} ${esc(v.label)}</span>${lastSync ? ` <span class="muted small">· last synced ${new Date(lastSync).toLocaleTimeString()}</span>` : ''}${lastError ? `<br><span class="bad small">${esc(lastError)}</span>` : ''}`;
+  return `<span class="${v.cls === 'ok' ? 'good' : v.cls === 'warn' ? 'bad' : ''}">${v.icon} ${esc(v.cls === 'ok' ? 'Everything is saved to your account' : v.label)}</span>${lastSync ? ` <span class="muted small">· last saved ${new Date(lastSync).toLocaleTimeString()}</span>` : ''}${lastError ? `<br><span class="bad small">${esc(lastError)}</span>` : ''}`;
 }
 
 export function renderAccount(main) {
@@ -561,11 +562,12 @@ export function renderAccount(main) {
       <h1 class="display">Your books, on every device</h1>
       <p class="lede">You're signed in as <b>${esc(userEmail())}</b>. Every book, series and draft is saved to your private account and appears on any computer where you sign in.</p>
       <section class="velvet card corners glow">
-        <h2 class="display sm">Sync</h2>
+        <h2 class="display sm">Saving to your account</h2>
         <p id="sync-state">${stateLine()}</p>
         <p class="muted small">Bookmagic saves to your account by itself: 10 seconds after you stop typing, when you come back to the tab, and every couple of minutes. Without internet you keep writing as normal, and it catches up when you're back online.</p>
-        <div class="row-actions"><button class="btn btn-gold sm" data-acc="sync">Sync now</button></div>
+        <div class="row-actions"><button class="btn btn-gold sm" data-acc="sync">Save to account now</button></div>
       </section>
+      ${importCard()}
       <section class="velvet card" id="keys-card"><h2 class="display sm">AI keys on every device</h2><p class="muted small">Checking…</p></section>
       ${driveCard()}
       <section class="velvet card" id="cloud-card">
@@ -602,11 +604,13 @@ export function renderAccount(main) {
         <p class="small">${mode === 'in' ? '<a href="#" data-acc-mode="up">New here? Create an account</a> · <a href="#" data-acc-mode="reset">Forgot password?</a>' : '<a href="#" data-acc-mode="in">I already have an account</a>'}</p>
         ${state.ui.accMsg ? `<p class="hint velvet small"><span class="diamond"></span>${esc(state.ui.accMsg)}</p>` : ''}
       </section>
+      ${mode === 'reset' ? '' : importCard()}
       ${state.projects.length ? `<p class="muted small">The ${state.projects.length} book${state.projects.length === 1 ? '' : 's'} already in this browser will be added to your account when you sign in.</p>` : ''}
     </div>`;
   }
 
   if (signedIn() && !state.ui.recovery) fillKeysCard();
+  wireImport();
 
   main.onclick = async e => {
     const g = e.target.closest('[data-gd]');

@@ -11,6 +11,8 @@ function loadScript(src) {
 }
 
 const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+// The zip helper (Word .docx files are zips), loaded once when first needed.
+export async function loadZip() { await loadScript(JSZIP); return window.JSZip; }
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 

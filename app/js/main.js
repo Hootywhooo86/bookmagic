@@ -59,7 +59,7 @@ function topbar() {
         <div class="menu-wrap">
           <button class="btn-ghost label" data-act="export-menu">Export</button>
           <div class="menu" id="export-menu" hidden>
-            <button data-act="export" data-fmt="docx">Word document (.doc)</button>
+            <button data-act="export" data-fmt="docx">Word document (.docx)</button>
             <button data-act="export" data-fmt="md">Markdown (.md)</button>
             <button data-act="export" data-fmt="txt">Plain text (.txt)</button>
             <button data-act="export" data-fmt="json">Full backup (.json)</button>
