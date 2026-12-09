@@ -27,7 +27,7 @@ function memoPrompt(p, scene) {
   const pov = p.codex.find(e => e.id === scene.pov);
   return {
     system: 'You keep the memory of a novel for the AIs that write it. From one scene, write what actually happened, so later scenes stay consistent. Plain, short, past tense, use names. Include who is there, what happens, and anything that changes: relationships, secrets revealed or kept, injuries, promises, what people now know. No preamble.',
-    messages: [{ role: 'user', content: `Scene: "${scene.title}"${pov ? ` (point of view: ${pov.name})` : ''}\n\n"""\n${text.slice(0, 24000)}\n"""\n\nWrite what happened in this scene in 2 to 5 sentences.` }],
+    messages: [{ role: 'user', content: `Scene: "${scene.title}"${pov ? ` (point of view: ${pov.name})` : ''}\n\n"""\n${text.slice(0, 24000)}\n"""\n\nWrite what happened in this scene: a short paragraph, or a few short bullet points if a lot happens.` }],
   };
 }
 
@@ -85,7 +85,7 @@ export function renderMemory(main, p) {
         return `${head}<div class="mem-row" data-scene="${scene.id}">
           <div class="mem-head"><a href="#/b/${p.id}/write/${scene.id}">${esc(scene.title)}</a> ${STATUS[st]}
             ${st !== 'short' ? `<button class="link-btn" data-mem="one" data-id="${scene.id}">↻ Refresh</button>` : ''}</div>
-          <textarea class="field" rows="2" data-mem-text="${scene.id}" placeholder="${st === 'short' ? 'Write more of the scene first.' : 'No note yet.'}">${esc(memoText(scene))}</textarea>
+          <textarea class="field" rows="3" data-mem-text="${scene.id}" placeholder="${st === 'short' ? 'Write more of the scene first.' : 'No note yet.'}">${esc(memoText(scene))}</textarea>
         </div>`;
       }).join('')}
     </section>

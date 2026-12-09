@@ -794,3 +794,9 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .memorypage .mem-fact{display:flex; gap:8px; margin:6px 0;}
 .memorypage .mem-fact input{flex:1;}
 .chip.good{color:var(--sage); border-color:rgba(169,195,160,.5);}
+
+/* per-job instructions */
+.task .instr{margin-top:6px;}
+.task .instr summary{cursor:pointer; list-style:none; font-size:13px;}
+.task .instr summary::-webkit-details-marker{display:none;}
+.task .instr textarea{width:100%; margin-top:6px; font-size:13px; line-height:1.45; resize:vertical;}
