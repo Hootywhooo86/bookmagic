@@ -179,6 +179,19 @@ function replaceInPlace(local, data) {
   Object.assign(local, data);
 }
 
+// When part of a sync goes wrong, a short note of what failed (no book text) is kept in the
+// account, so problems on another computer can be looked into.
+const notes = [];
+function note(part, e) { console.warn(`Sync: ${part} did not sync this time`, e); notes.push([part, e]); }
+let device = null, helloSent = false;
+function report(list) {
+  try {
+    device ||= localStorage.getItem('bm-device') || (() => { const d = Math.random().toString(36).slice(2, 8); localStorage.setItem('bm-device', d); return d; })();
+    const data = { at: new Date().toISOString(), app: 'v' + (window.BM_VERSION || ''), ua: navigator.userAgent.slice(0, 160), books: state.projects.length, waiting: meta ? state.projects.filter(dirty).length : null, errors: list.map(([part, e]) => ({ part, msg: String(e?.message || e).slice(0, 300), stack: String(e?.stack || '').slice(0, 600) })) };
+    rest('user_kv?on_conflict=user_id,key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key: 'diag:' + device, data } }).catch(() => {});
+  } catch {}
+}
+
 async function doSync({ quiet = true } = {}) {
   setStatus('busy');
   let changedOpen = false;
@@ -225,35 +238,44 @@ async function doSync({ quiet = true } = {}) {
         conflicts++;
       }
     }
-    // 2. Series (shared universes) travel as one bundle.
-    await syncSeries();
-    await syncPrefs();
-    // Keys never hold up saving books: if they fail, books still save and keys retry next time.
-    await syncKeys().catch(e => console.warn('AI keys did not sync this time', e));
-    // 3. Push what changed here.
+    // 2. Push the books that changed here first: nothing else may hold them up.
     for (const id of [...meta.deletes]) {
       await rest(`books?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: { deleted: true, data: null } });
       meta.deletes = meta.deletes.filter(x => x !== id);
     }
     let pushed = 0;
+    let failed = null;
     for (const p of state.projects.filter(dirty)) {
       const at = p.updated || 0;
-      const out = await rest('books?on_conflict=user_id,id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation', body: { id: p.id, title: p.title, data: p, deleted: false } });
-      const row = Array.isArray(out) ? out[0] : out;
-      meta.books[p.id] = { remoteAt: row?.updated_at, localAt: at };
-      pushed++;
-      await cloudSnapshot(p);
+      try {
+        const out = await rest('books?on_conflict=user_id,id&select=updated_at', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation', body: { id: p.id, title: p.title, data: p, deleted: false } });
+        const row = Array.isArray(out) ? out[0] : out;
+        meta.books[p.id] = { remoteAt: row?.updated_at, localAt: at };
+        pushed++;
+        await saveMeta();
+      } catch (e) {
+        if (e.message === 'offline' || !signedIn()) throw e;
+        note('book ' + p.id, e); failed = e; continue; // the next book still goes
+      }
+      await cloudSnapshot(p).catch(e => note('snapshot', e));
     }
-    await pruneSnapshots();
+    // 3. Then the extras. Each one on its own, so a problem with one never stops the others.
+    await syncSeries().catch(e => note('series', e));
+    await syncPrefs().catch(e => note('settings', e));
+    await syncKeys().catch(e => note('keys', e));
+    await pruneSnapshots().catch(e => note('prune', e));
     await saveMeta();
     lastSync = Date.now(); lastError = '';
     setStatus('idle');
     if (conflicts) toast(`${conflicts} book${conflicts === 1 ? ' was' : 's were'} changed on two devices. This device's version is kept, and the other one is saved under Plan > Drafts.`);
     else if (!quiet) toast(pulled || pushed ? `Synced: ${pulled} updated from your other devices, ${pushed} saved to your account.` : 'Everything is already up to date.');
     if (changedOpen || pulled) hooks.afterPull?.(changedOpen);
+    if ((notes.length || !helloSent) && !failed) { helloSent = true; report(notes.splice(0)); }
+    if (failed) throw failed;
   } catch (e) {
     await saveMeta().catch(() => {});
     if (e.message === 'offline') { setStatus('offline'); return; }
+    report([['sync', e], ...notes.splice(0)]);
     lastError = e.message;
     setStatus(signedIn() ? 'error' : 'off');
     if (!quiet) toast(e.message, 'error');
