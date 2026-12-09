@@ -185,6 +185,10 @@ export function baseUrlFor(provider, settings) {
 
 // The model the app would pick for a task when the writer has not chosen one.
 export function suggestedModel(settings, task) {
+  if (task === 'group') {
+    const sp = settings.tasks?.spicy;
+    return sp && sp.provider && sp.model ? sp : suggestedModel(settings, 'spicy');
+  }
   if (task === 'slow') {
     // Slow burn starts on Kimi K3.1 Pro through OpenRouter; otherwise the drafting model.
     const or = PROVIDERS.find(p => p.id === 'openrouter');

@@ -7,7 +7,7 @@ import { openAutopilot, stopAutopilot } from './autopilot.js';
 import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
-import { continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt } from './prompts.js';
+import { sceneCast, isGroupScene, GROUP_SIZE, continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt } from './prompts.js';
 import { uid } from './store.js';
 import { quickCheck, deepCheckPrompt } from './voice.js';
 import { providerById, PROVIDERS, modelsFor, isConnected, TAG_LABELS } from './providers.js';
@@ -182,7 +182,7 @@ function heatButton() {
   const m = moodOf(cur().scene);
   b.classList.toggle('on', m === 'spicy');
   b.classList.toggle('slow', m === 'slow');
-  b.innerHTML = MOODS[m];
+  b.innerHTML = m === 'spicy' && isGroupScene(W.p, cur().scene) ? '🔥 Steamy · group' : MOODS[m];
 }
 function setMood(mood, { quiet = false } = {}) {
   const { scene } = cur();
@@ -193,8 +193,9 @@ function setMood(mood, { quiet = false } = {}) {
   hideMoodTip();
   renderPanel();
   if (quiet) return;
-  const pick = pickModel(state.settings, mood);
-  toast(`${MOODS[mood]} on${pick ? ` (${pick.model})` : ''}. Your beats and the story so far carry on as they were.`);
+  const task = sceneTask();
+  const pick = pickModel(state.settings, task);
+  toast(`${task === 'group' ? '🔥 Steamy (group of 4+)' : MOODS[mood]} on${pick ? ` (${pick.model})` : ''}. Your beats and the story so far carry on as they were.`);
 }
 const nextMood = () => ({ draft: 'slow', slow: 'spicy', spicy: 'draft' })[moodOf(cur().scene)];
 
@@ -332,6 +333,7 @@ function renderPanel() {
   else if (tab === 'codex') body.innerHTML = codexPanel();
   else if (tab === 'ai') body.innerHTML = aiPanel();
   else if (tab === 'voice') body.innerHTML = voicePanel();
+  heatButton();
 }
 
 function povOptions(selected) {
@@ -405,7 +407,10 @@ function modelLine(task) {
 }
 
 // Story vs Steamy: each scene writes with the Story model, or the Steamy model when marked steamy.
-function sceneTask() { return moodOf(cur()?.scene); }
+function sceneTask() {
+  const m = moodOf(cur()?.scene);
+  return m === 'spicy' && W && isGroupScene(W.p, cur().scene) ? 'group' : m;
+}
 
 function modelChoices(task) {
   const s = state.settings;
@@ -425,20 +430,56 @@ function modelChoices(task) {
   return html;
 }
 
+// Who's where: for group scenes, where each person is and how their bodies are placed.
+function stagingBox() {
+  const { scene } = cur();
+  const cast = sceneCast(W.p, scene);
+  const st = scene.staging || [];
+  const val = n => esc(st.find(x => x.name.toLowerCase() === n.toLowerCase())?.where || '');
+  const group = cast.length >= GROUP_SIZE;
+  return `<div class="staging ${W.stagingAsk === scene.id ? 'ask' : ''}" id="staging">
+      <label class="lbl">Who's where ${group ? `<span class="muted">(${cast.length} people: group scene)</span>` : `<span class="muted">(${cast.length} in this scene; ${GROUP_SIZE}+ switches to the Group model)</span>`}</label>
+      ${W.stagingAsk === scene.id ? '<p class="small"><b>Before writing:</b> tell the AI where everyone is and how they\'re positioned, so nobody gets lost. Leave any blank and press Write again to go anyway.</p>' : ''}
+      ${cast.map(n => `<div class="stage-row"><span>${esc(n)}</span><input class="field sm" data-stage="${esc(n)}" value="${val(n)}" placeholder="e.g. on the bed behind her, hands on her hips"></div>`).join('')}
+      <div class="stage-row"><input class="field sm" data-stage-new placeholder="Someone else? Type a name, press Enter"></div>
+    </div>`;
+}
+function setStage(name, where) {
+  const { scene } = cur();
+  scene.staging ||= [];
+  const row = scene.staging.find(x => x.name.toLowerCase() === name.toLowerCase());
+  if (row) row.where = where; else scene.staging.push({ name, where });
+  touch(W.p);
+}
+// Group scene with people not placed yet: ask once before writing.
+function needsStaging() {
+  const { scene } = cur();
+  if (sceneTask() !== 'group' || W.stagingAsk === scene.id) return false;
+  const st = scene.staging || [];
+  const missing = sceneCast(W.p, scene).filter(n => !st.find(x => x.name.toLowerCase() === n.toLowerCase() && x.where));
+  if (!missing.length) return false;
+  W.stagingAsk = scene.id;
+  state.ui.rightTab = 'ai'; renderPanel();
+  $('#staging')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  toast(`Group scene: where are ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ' and the others' : ''}? Fill in Who's where, then press Write again.`);
+  return true;
+}
+
 function modeSwitch() {
   const task = sceneTask();
   const pick = pickModel(state.settings, task);
   if (!pick) return modelLine('draft');
-  const label = { draft: 'Story model', slow: 'Slow burn model', spicy: 'Steamy model' }[task];
-  const note = { draft: 'Flip to Slow burn for the longing and tension, or Steamy when it heats up.', slow: 'Slow burn is on for this scene: lingering looks, tension, almost-touches.', spicy: 'Steamy is on for this scene.' }[task];
+  const label = { draft: 'Story model', slow: 'Slow burn model', spicy: 'Steamy model', group: 'Group steamy model (4+ people)' }[task];
+  const note = { draft: 'Flip to Slow burn for the longing and tension, or Steamy when it heats up.', slow: 'Slow burn is on for this scene: lingering looks, tension, almost-touches.', spicy: `Steamy is on for this scene. With ${GROUP_SIZE} or more people in it, the Group model takes over.`, group: 'Steamy is on, and with 4 or more people the Group model writes it, keeping track of who is where.' }[task];
   return `<div class="mode-switch">
       <div class="seg sm" role="group" aria-label="Writing mode">
         <button class="${task === 'draft' ? 'on' : ''}" data-mode-set="draft" title="Use your Story model for banter, plot and everyday scenes">Story &amp; banter</button>
         <button class="${task === 'slow' ? 'on' : ''}" data-mode-set="slow" title="Use your Slow burn model for tension and longing (Ctrl+Shift+B)">Slow burn</button>
-        <button class="${task === 'spicy' ? 'on' : ''}" data-mode-set="spicy" title="Use your Steamy model for this scene (Ctrl+Shift+H)">🔥 Steamy</button>
+        <button class="${task === 'spicy' || task === 'group' ? 'on' : ''}" data-mode-set="spicy" title="Use your Steamy model for this scene (Ctrl+Shift+H)">🔥 Steamy</button>
       </div>
       <label class="lbl">${label}</label>
       <select class="field sm" data-mode-model="${task}">${modelChoices(task)}</select>
+      ${task === 'spicy' || task === 'group' ? stagingBox() : ''}
       <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${note} Switch any time, even halfway through a scene: the toolbar button, Ctrl+Shift+B for Slow burn or Ctrl+Shift+H for Steamy. Only the model changes, your beats and the story so far carry on.</p>
     </div>`;
 }
@@ -670,9 +711,10 @@ async function aiAction(el) {
     const words = Number($('#ai-words')?.value || 250);
     const instruction = $('#ai-direction')?.value.trim() || '';
     moodCheck({ direction: instruction });
+    if (needsStaging()) return;
     return runStream('continue', continuePrompt(p, W.sceneId, { words, instruction }));
   }
-  if (kind === 'beats') { moodCheck(); return runStream('continue', beatsPrompt(p, W.sceneId)); }
+  if (kind === 'beats') { moodCheck(); if (needsStaging()) return; return runStream('continue', beatsPrompt(p, W.sceneId)); }
   if (kind === 'rewrite') {
     const sel = getSelection();
     const ed = $('#editor');
@@ -685,7 +727,7 @@ async function aiAction(el) {
     if (el.dataset.mode === 'custom' && !custom) { toast('Type what you want done first.'); return; }
     const mode = custom ? 'rephrase' : el.dataset.mode;
     W.retryPrompt = rewritePrompt(p, W.sceneId, text, mode, custom, { retry: true });
-    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, mode, custom), mode === 'intensify' ? 'spicy' : sceneTask());
+    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, mode, custom), mode === 'intensify' ? (isGroupScene(p, cur().scene) ? 'group' : 'spicy') : sceneTask());
   }
   if (kind === 'brackets') {
     const text = $('#editor').innerText;
@@ -872,6 +914,11 @@ function bindWrite(main) {
     document.execCommand(t.includes('\n') ? 'insertHTML' : 'insertText', false, t.includes('\n') ? html : t);
   });
   main.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.matches('[data-stage-new]')) {
+      const name = e.target.value.trim();
+      if (name) { setStage(name, cur().scene.staging?.find(x => x.name === name)?.where || 'in the scene'); renderPanel(); heatButton(); setTimeout(() => $(`[data-stage="${CSS.escape(name)}"]`)?.focus(), 50); }
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); setMood(cur().scene.spicy ? 'draft' : 'spicy'); }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); setMood(cur().scene.slow ? 'draft' : 'slow'); }
   });
@@ -1039,6 +1086,7 @@ function bindWrite(main) {
       const n = $(`.t-scene[data-scene="${W.sceneId}"] .t-name`); if (n) n.textContent = e.target.value;
       touch(p);
     }
+    if (e.target.dataset.stage) { setStage(e.target.dataset.stage, e.target.value.trim()); heatButton(); }
     const f = e.target.dataset.sceneField;
     if (f) {
       cur().scene[f] = e.target.value;

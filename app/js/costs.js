@@ -9,7 +9,7 @@ let log = null;
 const ready = idb.get(KEY).then(v => { log = Array.isArray(v?.log) ? v.log : []; }).catch(() => { log = []; });
 
 const ACTION_NAMES = {
-  draft: 'Writing', spicy: 'Steamy writing', slow: 'Slow burn writing', chat: 'Chat', voice: 'Voice check',
+  draft: 'Writing', spicy: 'Steamy writing', slow: 'Slow burn writing', group: 'Group steamy writing', chat: 'Chat', voice: 'Voice check',
   continue: 'Continue', rewrite: 'Rewrite', whole: 'Do [notes]', say: 'Say it for me', beats: 'Write from beats',
   autopilot: 'Autopilot scene', interview: 'Codex interview', angles: 'New angles', photo: 'Describe a photo',
   fold: 'Add interview to notes', summary: 'Summarise', word: 'Find the word', fix: 'Fix everywhere',

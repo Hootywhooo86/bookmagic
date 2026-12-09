@@ -109,7 +109,8 @@ const DEFAULT_SETTINGS = {
     chat: { provider: '', model: '' },
     voice: { provider: '', model: '' },
     spicy: { provider: '', model: '' },   // steamy scenes; empty = same as drafting
-    slow: { provider: '', model: '' },    // slow burn scenes; empty = Kimi on OpenRouter, else drafting
+    slow: { provider: '', model: '' },
+    group: { provider: '', model: '' },   // steamy scenes with 4+ people; empty = the Steamy model    // slow burn scenes; empty = Kimi on OpenRouter, else drafting
   },
   creativity: 0.8,
   autoMood: 'suggest',   // auto | suggest | off: switch Banter / Slow burn / Steamy when the mood changes
