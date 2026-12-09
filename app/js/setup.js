@@ -121,6 +121,17 @@ export async function renderSetup(main, title) {
   } else if (title && W.step === 0 && !W.title) reset(title);
   draw(main);
 }
+// For the Save button and backup files: the setup in progress, if any.
+export const currentSetup = () => (W && (W.title || W.chars?.length || W.step > 0) ? structuredClone(W) : null);
+export async function saveSetupNow() {
+  const d = currentSetup();
+  if (!d) return false;
+  if ($('#w-title') || $('#w-about') || $('#w-premise')) { save(); }
+  W.savedAt = Date.now();
+  await idb.set(DRAFT, structuredClone(W));
+  if (signedIn()) await putKv('setup', structuredClone(W));
+  return true;
+}
 export async function discardSetup() { W = null; await dropDraft(); }
 
 function stepper() {

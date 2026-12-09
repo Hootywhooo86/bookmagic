@@ -1,6 +1,7 @@
 // The big gold Save button: at the end of a writing day, put everything everywhere.
 // The account already saves by itself 10 seconds after typing stops; this adds a full backup on this
 // computer (the backup folder, or a downloaded file) and in Google Drive when it is connected.
+import { saveSetupNow } from './setup.js';
 import { state, esc, touch, project } from './app.js';
 import { signedIn, syncNow, syncHealthy } from './sync.js';
 import { canUseFolder, backupNow, resumeFolder, downloadBackup } from './backup.js';
@@ -27,6 +28,10 @@ export async function saveAll(btn) {
     // 1. Save the open book in this browser right now.
     const open = project();
     if (open && document.getElementById('save-status')?.dataset.state === 'busy') await touch(open, { now: true });
+
+    // An unfinished new-book setup counts too.
+    const setupSaved = await saveSetupNow().catch(() => false);
+    if (setupSaved) results.push({ ok: true, what: 'Unfinished new book', note: signedIn() ? 'saved in this browser and your account' : 'saved in this browser and in the backup file' });
 
     // 2. Your account.
     if (signedIn()) { await syncNow(); results.push({ ok: syncHealthy(), what: 'Your account', note: syncHealthy() ? 'every book, draft and setting' : 'could not reach it; it will retry by itself' }); }

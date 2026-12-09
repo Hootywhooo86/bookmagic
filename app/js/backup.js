@@ -6,6 +6,7 @@
 //    Browsers without folder access get a reminder to download a backup instead.
 // 3. Restore: a backup file brings back every book, the series and the settings (API keys are never
 //    put in backups).
+import { currentSetup } from './setup.js';
 import { state, hooks, esc, toast, download } from './app.js';
 import { idb } from './store.js';
 import { driveStatus, driveCard, driveClick } from './gdrive.js';
@@ -38,7 +39,7 @@ export function fullBackup() {
   const settings = structuredClone(state.settings || {});
   // Never write API keys into a file.
   for (const k of Object.keys(settings.providers || {})) delete settings.providers[k].apiKey;
-  return { app: 'bookmagic', kind: 'full-backup', version: 1, date: new Date().toISOString(), projects: state.projects, series: state.series || [], settings };
+  return { app: 'bookmagic', kind: 'full-backup', version: 1, date: new Date().toISOString(), projects: state.projects, series: state.series || [], settings, setup: currentSetup() };
 }
 
 const stamp = () => new Date().toISOString().slice(0, 10);
@@ -135,6 +136,7 @@ export async function restoreFull(data, { addProject }) {
   }
   await idb.set('series', structuredClone(state.series || []));
   try { hooks.onSeries?.(); } catch {}
+  if (data.setup && !(await idb.get('setup-draft'))) await idb.set('setup-draft', data.setup); // an unfinished new book
   return { added, replaced };
 }
 
