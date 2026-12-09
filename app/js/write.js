@@ -1,5 +1,8 @@
 // The Write view: manuscript tree, the editor, and the side panel (scene, codex, AI, voice).
-import { state, $, $$, esc, paras, touch, recordWords, go, toast, fmt } from './app.js';
+import { state, $, $$, esc, paras, touch, recordWords, go, toast, fmt, featureOn } from './app.js';
+import { balanceButton, openBalance } from './balance.js';
+import { startReading, stopReading, canSpeak } from './readaloud.js';
+import { openAutopilot, stopAutopilot } from './autopilot.js';
 import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
@@ -17,8 +20,21 @@ export function leaveWrite() {
   if (!W) return;
   W.abort?.abort();
   clearHighlights();
+  stopReading();
+  stopAutopilot();
   W = null;
 }
+
+// Show a scene in the editor (used by Autopilot as it moves from scene to scene).
+export const writeHost = {
+  current: () => W?.sceneId,
+  show(id) {
+    if (!W || !findScene(W.p, id)) return;
+    history.replaceState(null, '', `#/b/${W.p.id}/write/${id}`);
+    renderTree();
+    openScene(id);
+  },
+};
 
 export function renderWrite(main, p, sceneId) {
   const first = allScenes(p)[0];
@@ -41,12 +57,14 @@ export function renderWrite(main, p, sceneId) {
           <span class="sep"></span>
           <button data-cmd="highlight" class="${state.ui.noHighlight ? '' : 'on'}" title="Underline Codex names in the text">Codex marks</button>
           <button data-cmd="focus" title="Hide the side panels">Focus</button>
+          ${featureOn('readAloud') && canSpeak() ? '<button data-cmd="read-aloud" title="Read this scene out loud, a voice per character">🔊 Read aloud</button>' : ''}
           <span class="grow"></span>
           <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">✦ Find the word</button>
           <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">✦ Continue</button>
           <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">✦ Rewrite</button>
           <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">✦ Do [notes]</button>
           <button data-cmd="ai-fix" class="gold" title="Correct something once and fix it across the chapter or book">✦ Fix everywhere</button>
+          ${featureOn('autopilot') ? '<button data-cmd="autopilot" class="gold" title="Write scene after scene from their beats">✦ Autopilot</button>' : ''}
         </div>
         <div class="paper">
           <div id="editor" class="prose" contenteditable="true" spellcheck="true" data-placeholder="Start writing… or open the AI tab to write from your beats."></div>
@@ -152,7 +170,7 @@ function openScene(id) {
 function updateFoot() {
   const { scene, chapter } = cur();
   const chWords = chapter.scenes.reduce((n, s) => n + (s.words || 0), 0);
-  $('#editor-foot').textContent = `${fmt(scene.words)} words in this scene · ${fmt(chWords)} in the chapter`;
+  $('#editor-foot').innerHTML = `<span>${fmt(scene.words)} words in this scene · ${fmt(chWords)} in the chapter</span>${balanceButton()}`;
 }
 
 let markTimer, panelTimer;
@@ -566,7 +584,7 @@ async function runStream(mode, prompt, task = sceneTask(), opts = {}) {
   renderPanel();
   $('#ai-out')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   try {
-    for await (const t of streamText({ settings: state.settings, task, ...prompt, signal: W.abort.signal })) {
+    for await (const t of streamText({ settings: state.settings, task, action: mode, ...prompt, signal: W.abort.signal })) {
       W.output += t;
       const box = $('#ai-text');
       if (box) { box.innerHTML = paras(W.output); box.scrollTop = box.scrollHeight; }
@@ -820,6 +838,7 @@ function bindWrite(main) {
   main.addEventListener('click', async e => {
     const t = e.target;
     const p = W.p;
+    if (t.closest('[data-balance]')) return openBalance(p, cur().chapter.id);
     const cmd = t.closest('[data-cmd]')?.dataset.cmd;
     if (cmd) {
       e.preventDefault();
@@ -827,6 +846,8 @@ function bindWrite(main) {
       else if (cmd === 'break') { ed.focus(); document.execCommand('insertHTML', false, '<p class="scene-break">⁂</p><p><br></p>'); onEditorInput(); }
       else if (cmd === 'highlight') { state.ui.noHighlight = !state.ui.noHighlight; t.classList.toggle('on', !state.ui.noHighlight); refreshMarks(); }
       else if (cmd === 'focus') { document.body.classList.toggle('focus-mode'); }
+      else if (cmd === 'read-aloud') { startReading(p, cur().scene, ed); }
+      else if (cmd === 'autopilot') { openAutopilot(p, W.sceneId, writeHost); }
       else if (cmd === 'ai-continue') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'continue' } }); }
       else if (cmd === 'ai-rewrite') { state.ui.rightTab = 'ai'; renderPanel(); toast('Pick how to rewrite it on the right.'); }
       else if (cmd === 'ai-word') { findWord(); }

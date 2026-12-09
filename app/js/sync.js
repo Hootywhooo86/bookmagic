@@ -6,6 +6,8 @@ import { idb, projectWords, today } from './store.js';
 import { saveSeries } from './series.js';
 import { driveCard, driveClick } from './gdrive.js';
 import { importCard, wireImport } from './ncimport.js';
+import { featuresCard, wireFeatures } from './features.js';
+import { costsCard, fillCosts } from './costs.js';
 
 export const SB_URL = 'https://egyyyirkunmbrqmxhcoc.supabase.co';
 const SB_KEY = 'sb_publishable_NZqB3ApvM811yECUUIOcRA_6mOgsV0d';
@@ -567,6 +569,8 @@ export function renderAccount(main) {
         <p class="muted small">Bookmagic saves to your account by itself: 10 seconds after you stop typing, when you come back to the tab, and every couple of minutes. Without internet you keep writing as normal, and it catches up when you're back online.</p>
         <div class="row-actions"><button class="btn btn-gold sm" data-acc="sync">Save to account now</button></div>
       </section>
+      ${costsCard()}
+      ${featuresCard()}
       ${importCard()}
       <section class="velvet card" id="keys-card"><h2 class="display sm">AI keys on every device</h2><p class="muted small">Checking…</p></section>
       ${driveCard()}
@@ -604,13 +608,15 @@ export function renderAccount(main) {
         <p class="small">${mode === 'in' ? '<a href="#" data-acc-mode="up">New here? Create an account</a> · <a href="#" data-acc-mode="reset">Forgot password?</a>' : '<a href="#" data-acc-mode="in">I already have an account</a>'}</p>
         ${state.ui.accMsg ? `<p class="hint velvet small"><span class="diamond"></span>${esc(state.ui.accMsg)}</p>` : ''}
       </section>
-      ${mode === 'reset' ? '' : importCard()}
+      ${mode === 'reset' ? '' : costsCard() + featuresCard() + importCard()}
       ${state.projects.length ? `<p class="muted small">The ${state.projects.length} book${state.projects.length === 1 ? '' : 's'} already in this browser will be added to your account when you sign in.</p>` : ''}
     </div>`;
   }
 
   if (signedIn() && !state.ui.recovery) fillKeysCard();
   wireImport();
+  wireFeatures();
+  fillCosts();
 
   main.onclick = async e => {
     const g = e.target.closest('[data-gd]');

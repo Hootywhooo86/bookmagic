@@ -19,6 +19,7 @@ function codexLine(e, { short = false } = {}) {
   const tags = [e.type, ROLE_WORDS[e.role], e.love ? 'love interest' : ''].filter(Boolean).join(', ');
   const lines = [`- ${e.name}${e.aliases?.length ? ` (also called: ${e.aliases.join(', ')})` : ''} [${tags}]: ${clip(e.description, short ? 400 : 1800) || 'no notes yet'}`];
   if (!short && e.type === 'character' && e.voiceNotes) lines.push(`  How they talk: ${clip(e.voiceNotes, 400)}`);
+  if (!short && e.docs?.length) lines.push(`  From the author's documents: ${clip(e.docs.map(d => d.text).join(' / ').replace(/\s+/g, ' '), 1200)}`);
   return lines.join('\n');
 }
 // Everyone and everything named in the text, plus whoever their notes mention (their connections).

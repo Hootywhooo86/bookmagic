@@ -1,10 +1,16 @@
-import { download, esc } from './app.js';
+import { download, esc, toast } from './app.js';
 import { htmlToText } from './store.js';
 import { buildDocx, DOCX_MIME } from './docx.js';
+import { buildEpub } from './epub.js';
 
 const slug = s => (s || 'book').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'book';
 
 export async function exportBook(p, format) {
+  if (format === 'epub') {
+    try { download(`${slug(p.title)}.epub`, await buildEpub(p)); }
+    catch (e) { toast(e.message || 'Could not make the ePub.', 'error'); }
+    return;
+  }
   if (format === 'docx') {
     try { download(`${slug(p.title)}.docx`, new Blob([await buildDocx(p)], { type: DOCX_MIME })); }
     catch (e) { const f = buildExport(p, 'doc'); download(f.filename, f.content, f.mime); }

@@ -8,6 +8,9 @@ export const state = {
   ui: { rightTab: 'scene', chatId: null, codexFilter: '' },
 };
 
+// Optional features, switched on or off in Account. Everything starts switched on.
+export const featureOn = name => state.settings?.features?.[name] !== false;
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
