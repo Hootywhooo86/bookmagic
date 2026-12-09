@@ -52,7 +52,7 @@ export async function removeProject(id) {
   state.projects = state.projects.filter(p => p.id !== id);
   await idb.deleteProject(id);
 }
-export function persistSettings() { return saveSettings(state.settings); }
+export function persistSettings() { try { hooks.onSettings?.(); } catch (e) { console.warn(e); } return saveSettings(state.settings); }
 
 // Track words written today for the daily goal.
 export function recordWords(p, delta) {

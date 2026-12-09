@@ -258,6 +258,9 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', route);
 window.addEventListener('beforeunload', () => { state.projects.forEach(p => { if ($('#save-status')?.dataset.state === 'busy') touch(p, { now: true }); }); });
 
+// When synced AI keys arrive, refresh pages that show them.
+hooks.afterKeys = () => { if (['settings', 'library'].includes(state.route.name)) route(); };
+
 // After a sync brings in changes from another device, refresh what is on screen.
 hooks.afterPull = changedOpen => {
   const r = state.route.name;
