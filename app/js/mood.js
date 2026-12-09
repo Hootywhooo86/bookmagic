@@ -37,17 +37,26 @@ const COOL = [/\bmeeting\b/, /\binvestigat/, /\bplan(s|ning)?\b/, /\bfamily dinn
 const count = (list, t) => list.reduce((n, re) => n + ((t.match(new RegExp(re.source, 'g')) || []).length), 0);
 
 // mood: 'draft' (Banter), 'slow', 'spicy', 'action'
+// What's next counts most (your direction), then the last few paragraphs (where the scene is right
+// now), then the beats (the whole scene's plan, which matters most before much is written).
 export function readMood({ beats = '', direction = '', recent = '' }) {
-  const ahead = `${direction} ${beats}`.toLowerCase();
-  const back = recent.slice(-1500).toLowerCase();
-  const hot = count(STEAMY, ahead) * 2 + count(STEAMY, back);
-  const warm = count(SLOW, ahead) * 2 + count(SLOW, back);
-  const cool = count(COOL, ahead);
-  const fight = count(FIGHT, ahead) * 2 + count(FIGHT, back);
-  if (hot >= 4 && hot >= fight) return { mood: 'spicy', score: hot };
-  if (fight >= 5 && fight > warm) return { mood: 'action', score: fight };
-  if (warm >= 4 && warm > hot) return { mood: 'slow', score: warm };
-  if (hot + warm + fight <= 1 && (cool > 0 || ahead.trim())) return { mood: 'draft', score: cool };
+  const dir = direction.toLowerCase(), plan = beats.toLowerCase();
+  const near = recent.slice(-700).toLowerCase(), earlier = recent.slice(-1800, -700).toLowerCase();
+  const planW = recent.trim().length < 300 ? 2 : 1;
+  const score = list => count(list, dir) * 3 + count(list, near) * 2 + count(list, plan) * planW + count(list, earlier);
+  // Your direction says what comes next, so when it clearly points somewhere, follow it.
+  const d = { spicy: count(STEAMY, dir), action: count(FIGHT, dir), slow: count(SLOW, dir) };
+  const dTop = Object.entries(d).sort((x, y) => y[1] - x[1]);
+  if (dTop[0][1] >= 2 && dTop[0][1] > dTop[1][1]) return { mood: dTop[0][0], score: dTop[0][1] * 3 };
+  if (dir.trim() && dTop[0][1] === 0 && count(COOL, dir) > 0) return { mood: 'draft', score: count(COOL, dir) };
+  const s = { spicy: score(STEAMY), action: score(FIGHT), slow: score(SLOW) };
+  const cool = count(COOL, dir) * 3 + count(COOL, plan) + count(COOL, near);
+  const need = { spicy: 4, action: 5, slow: 4 };
+  const ranked = Object.entries(s).sort((x, y) => y[1] - x[1]);
+  const [top, val] = ranked[0], second = ranked[1][1];
+  // Steamy wins ties with slow burn (kissing is in both); otherwise the leader must be clearly ahead.
+  if (val >= need[top] && (val > second * 1.2 || (top === 'spicy' && val >= second))) return { mood: top, score: val };
+  if (val <= 2 && (cool > 0 || dir.trim() || plan.trim())) return { mood: 'draft', score: cool };
   return null; // not sure: leave it as it is
 }
 
