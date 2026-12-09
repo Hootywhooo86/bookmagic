@@ -116,10 +116,11 @@ async function writeCurrent(note = '') {
   }
   const prompt = beatsPrompt(a.p, scene.id, { words: a.words });
   if (note) prompt.messages[0].content += `\n\nTHE AUTHOR'S NOTE ON THE LAST ATTEMPT (follow it): ${note}`;
+  const task = scene.spicy ? (isGroupScene(a.p, scene) ? 'group' : 'spicy') : scene.slow ? 'slow' : scene.action ? 'action' : scene.dark ? 'dark' : 'draft';
   a.abort = new AbortController();
   let last = 0;
   try {
-    for await (const t of streamText({ settings: state.settings, task: scene.spicy ? (isGroupScene(a.p, scene) ? 'group' : 'spicy') : scene.slow ? 'slow' : scene.action ? 'action' : scene.dark ? 'dark' : 'draft', action: 'autopilot', ...prompt, signal: a.abort.signal })) {
+    for await (const t of streamText({ settings: state.settings, task, action: 'autopilot', ...prompt, signal: a.abort.signal })) {
       a.out += t;
       if (Date.now() - last > 250) {
         last = Date.now();
@@ -133,6 +134,7 @@ async function writeCurrent(note = '') {
   if (a.out.trim() && !a.stopped) {
     scene.html = paras(a.out.trim());
     scene.words = countWords(a.out);
+    scene.lastWriter = { task, model: pickModel(state.settings, task)?.model || '' };
     if (scene.status === 'Idea') scene.status = 'Draft';
     touch(a.p);
     a.host.show(scene.id);

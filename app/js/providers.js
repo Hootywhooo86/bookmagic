@@ -16,6 +16,30 @@ export const TAG_LABELS = {
   spicy: '18+ friendly',
 };
 
+// What a model is best at, shown as emoji badges in every model list. Based on Dec 2026 research:
+// OpenRouter's roleplay usage ranking, RP-Bench / EQ-Bench results quoted by Loreweaver, and writers' reports.
+export const BADGES = {
+  banter: { emoji: '💬', label: 'Banter & dialogue', task: 'draft' },
+  slow: { emoji: '🕯', label: 'Slow burn & longing', task: 'slow' },
+  spicy: { emoji: '🔥', label: 'Steamy scenes', task: 'spicy' },
+  group: { emoji: '👥', label: 'Group scenes (keeps track of many people)', task: 'group' },
+  action: { emoji: '⚔', label: 'Action & fights', task: 'action' },
+  dark: { emoji: '🖤', label: 'Dark & psychological', task: 'dark' },
+  plan: { emoji: '🧠', label: 'Planning & chat', task: 'chat' },
+  voice: { emoji: '🎯', label: 'Voice checks', task: 'voice' },
+  cheap: { emoji: '💰', label: 'Cheap for its quality' },
+};
+
+// Badges for a model, also for live-list names like deepseek/deepseek-v4.1-flash-1017 (matched by the longest known start).
+export function badgesFor(provider, model) {
+  if (model.good) return model.good;
+  let best = null;
+  provider.models.forEach(m => { if (m.good && model.id.startsWith(m.id) && (!best || m.id.length > best.id.length)) best = m; });
+  return best ? best.good : [];
+}
+export const badgeText = goods => goods.map(g => BADGES[g]?.emoji).filter(Boolean).join('');
+export const bestFor = (goods, task) => goods.some(g => BADGES[g]?.task === task);
+
 export const PROVIDERS = [
   {
     id: 'openrouter', name: 'OpenRouter', kind: 'openai',
@@ -25,16 +49,17 @@ export const PROVIDERS = [
     blurb: 'One key for hundreds of models from every lab. The easiest place to start.',
     starter: true,
     models: [
-      { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', tags: ['best'], checked: true },
-      { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash (most used for adult roleplay, very cheap)', tags: ['spicy', 'value', 'fast'], checked: true },
-      { id: 'z-ai/glm-5.3', label: 'GLM 5.3 (good banter and action, cheap)', tags: ['spicy', 'value'], checked: true },
-      { id: 'x-ai/grok-4.7', label: 'Grok 4.7 (no extra filter)', tags: ['spicy'], checked: true },
-      { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (smart, few refusals)', tags: ['spicy'], checked: true },
-      { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro (richer prose)', tags: ['spicy'], checked: false },
-      { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (few refusals)', tags: ['spicy'], checked: false },
-      { id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra', tags: ['best'], checked: true },
-      { id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2 (premium price)', tags: ['deep'], checked: true },
-      { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (slow burn, tension and longing)', tags: ['value'], checked: true },
+      { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', tags: ['best'], good: ['plan'], checked: true },
+      { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash (most used for adult roleplay, very cheap)', tags: ['spicy', 'value', 'fast'], good: ['spicy', 'banter', 'cheap'], checked: true },
+      { id: 'z-ai/glm-5.3', label: 'GLM 5.3 (good banter and action, cheap)', tags: ['spicy', 'value'], good: ['action', 'banter', 'cheap'], checked: true },
+      { id: 'z-ai/glm-5.3-flash', label: 'GLM 5.3 Flash (fast, keeps a story moving)', tags: ['spicy', 'value', 'fast'], good: ['action', 'banter', 'cheap'], checked: true },
+      { id: 'x-ai/grok-4.7', label: 'Grok 4.7 (no extra filter)', tags: ['spicy'], good: ['dark'], checked: true },
+      { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (finest prose of the open models, few refusals)', tags: ['spicy'], good: ['spicy', 'group', 'slow'], checked: true },
+      { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro (richer prose)', tags: ['spicy'], good: ['spicy', 'group'], checked: false },
+      { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (plays dark, mature drama fully)', tags: ['spicy'], good: ['dark', 'spicy'], checked: false },
+      { id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra (refuses most 18+)', tags: ['best'], good: ['plan', 'voice'], checked: true },
+      { id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2 (premium price)', tags: ['deep'], good: ['plan', 'voice'], checked: true },
+      { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (slow burn, tension and longing)', tags: ['value'], good: ['slow', 'dark'], checked: true },
       { id: 'qwen/qwen4-max', label: 'Qwen4 Max', tags: ['value'], checked: true },
       { id: 'qwen/qwen4-35b-a3b', label: 'Qwen4 35B A3B', tags: ['fast', 'value'], checked: true },
     ],

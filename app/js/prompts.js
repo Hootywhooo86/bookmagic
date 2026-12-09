@@ -134,13 +134,24 @@ const WRITER = `You are the co-writer of this novel, writing inside the author's
 
 export const writerSystem = p => bookSystem(p, WRITER);
 
+// Every continuation must read as one writer: no seams where one AI hands over to another.
+const FLOW = `Pick up mid-flow, as if the same writer never stopped: same tense, same point of view, same narrator voice, sentence rhythm, paragraph length and vocabulary as the last paragraphs above. No recap, no summary of what just happened, no new scene-setting, no "meanwhile". If the mood is shifting, let it shift through what happens next, not through a change of voice.`;
+
+const MOOD_WORDS = { draft: 'banter and story', chat: 'banter and story', slow: 'slow-burn tension', spicy: 'steamy', group: 'steamy (group)', action: 'action', dark: 'dark and psychological' };
+
+// Added when a different AI (or a different mode) takes over this scene from the one that wrote the last part.
+export function handoffBlock(from, to) {
+  const f = MOOD_WORDS[from] || 'the previous', t = MOOD_WORDS[to] || 'this';
+  return `HANDOFF (important): the text above was written in the ${f} mode${from === to ? ' by a different AI' : ''}, and you are taking over now in the ${t} mode. The reader must not notice any change of writer. Before you write, look at the last three paragraphs: copy their tense, person, narrator voice, how long the sentences run, how much dialogue there is, the characters' names and nicknames as used, and the exact physical situation (who is where, what they are wearing or holding, what was just said). Continue the very next moment. Move into the new mood gradually across the first paragraph or two; do not jump.`;
+}
+
 export function continuePrompt(p, sceneId, { words = 250, instruction = '' } = {}) {
   const { context, text } = sceneContext(p, sceneId, { extra: instruction });
   return {
     system: writerSystem(p),
     messages: [{
       role: 'user',
-      content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 7000) || '(the scene is empty: start it)'}\n"""\n\nContinue the scene from exactly where it stops, for about ${words} words. Do not repeat what is already written.${instruction ? ` Direction from the author: ${instruction}` : ''}`,
+      content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 7000) || '(the scene is empty: start it)'}\n"""\n\nContinue the scene from exactly where it stops, for about ${words} words. Do not repeat what is already written. ${FLOW}${instruction ? ` Direction from the author: ${instruction}` : ''}`,
     }],
   };
 }
@@ -149,7 +160,7 @@ export function beatsPrompt(p, sceneId, { words = 900 } = {}) {
   const { context } = sceneContext(p, sceneId);
   return {
     system: writerSystem(p),
-    messages: [{ role: 'user', content: `${context}\n\nWrite this whole scene from its beats, about ${words} words. Hit every beat, in order.` }],
+    messages: [{ role: 'user', content: `${context}\n\nWrite this whole scene from its beats, about ${words} words. Hit every beat, in order. Keep the narrator voice, tense, rhythm and vocabulary of the end of the previous scene, even if this scene's mood is different: one writer, start to finish.` }],
   };
 }
 
@@ -246,7 +257,7 @@ export function sayWritePrompt(p, sceneId, idea, answers, words = 300) {
   const { context, text } = sceneContext(p, sceneId, { extra: idea + '\n' + qa });
   return {
     system: writerSystem(p),
-    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 5000) || '(the scene is empty: start it)'}\n"""\n\nWHAT THE AUTHOR SEES IN THEIR HEAD:\n"""\n${idea}\n"""\n${qa ? `\nTHEIR ANSWERS:\n${qa}\n` : ''}\n${LOOSE}\n\n${connectionGuide(p)}\n\nWrite this moment as the next part of the scene, about ${words} words, continuing from exactly where the scene stops. Match the style sheet and the POV voice. Output only prose.` }],
+    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 5000) || '(the scene is empty: start it)'}\n"""\n\nWHAT THE AUTHOR SEES IN THEIR HEAD:\n"""\n${idea}\n"""\n${qa ? `\nTHEIR ANSWERS:\n${qa}\n` : ''}\n${LOOSE}\n\n${connectionGuide(p)}\n\nWrite this moment as the next part of the scene, about ${words} words, continuing from exactly where the scene stops. ${FLOW} Match the style sheet and the POV voice. Output only prose.` }],
   };
 }
 

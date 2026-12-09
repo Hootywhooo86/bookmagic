@@ -7,10 +7,10 @@ import { openAutopilot, stopAutopilot } from './autopilot.js';
 import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
-import { sceneCast, isGroupScene, GROUP_SIZE, continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt } from './prompts.js';
+import { sceneCast, isGroupScene, GROUP_SIZE, continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt, handoffBlock } from './prompts.js';
 import { uid } from './store.js';
-import { quickCheck, deepCheckPrompt } from './voice.js';
-import { providerById, PROVIDERS, modelsFor, isConnected, TAG_LABELS } from './providers.js';
+import { quickCheck, deepCheckPrompt, compare } from './voice.js';
+import { providerById, PROVIDERS, modelsFor, isConnected, TAG_LABELS, badgesFor, badgeText, bestFor } from './providers.js';
 import { howBox, handleHowClick } from './help.js';
 import { persistSettings } from './app.js';
 import { sceneVersions } from './drafts.js';
@@ -427,10 +427,12 @@ function modelChoices(task) {
   PROVIDERS.filter(p => isConnected(p, s)).forEach(p => {
     const models = modelsFor(p, s);
     if (!models.length) return;
-    html += `<optgroup label="${esc(p.name)}">` + models.map(m => {
+    const rows = models.map(m => ({ m, goods: badgesFor(p, m) })).map(r => ({ ...r, top: bestFor(r.goods, task) }));
+    rows.sort((a, b) => b.top - a.top);
+    html += `<optgroup label="${esc(p.name)}">` + rows.map(({ m, goods, top }) => {
       const v = `${p.id}::${m.id}`;
-      const hot = m.tags?.includes('spicy') ? '🔥 ' : '';
-      return `<option value="${esc(v)}" ${chosen.provider === p.id && chosen.model === m.id ? 'selected' : ''}>${hot}${esc(m.label)}</option>`;
+      const badges = badgeText(goods) || (m.tags?.includes('spicy') ? '🔞' : '');
+      return `<option value="${esc(v)}" ${chosen.provider === p.id && chosen.model === m.id ? 'selected' : ''}>${top ? '★ ' : ''}${badges ? badges + ' ' : ''}${esc(m.label)}</option>`;
     }).join('') + '</optgroup>';
   });
   return html;
@@ -531,7 +533,7 @@ function aiPanel() {
       ${W.outputMode === 'rewrite' && W.original ? `<details class="before"><summary class="small muted">Show the original</summary><p class="small muted">${esc(W.original)}</p></details>` : ''}
       ${W.retried ? '<p class="small gold">The first try barely changed anything, so Bookmagic asked again.</p>' : ''}
       <div class="ai-text" id="ai-text">${paras(W.output)}</div>
-      ${!W.busy ? driftGuard() : ''}
+      ${!W.busy ? driftGuard() + flowGuard() : ''}
       <div class="row-actions">
         ${W.busy ? '<button class="btn btn-outline sm" data-ai="stop">Stop</button>' : `
           <button class="btn btn-gold sm" data-ai="accept">${W.outputMode === 'rewrite' ? 'Replace selection' : W.outputMode === 'whole' ? 'Replace the scene' : 'Insert at end'}</button>
@@ -550,6 +552,17 @@ function driftGuard() {
   if (q.score == null) return '';
   const ok = q.score >= 65;
   return `<p class="small drift ${ok ? 'good' : 'bad'}">${ok ? '✓' : '!'} Sounds like ${esc(pov.name)}: ${q.score}%. ${ok ? 'The voice holds.' : 'This has drifted. Press Try again, or use "In POV voice" after inserting.'}</p>`;
+}
+
+// Free check after an AI handoff: does the new text read like the scene it continues? Same device-side stylometry, no credits.
+function flowGuard() {
+  if (!W.handoff || !W.output || countWords(W.output) < 60) return '';
+  const before = htmlToText(cur().scene.html).slice(-2500);
+  if (countWords(before) < 80) return '';
+  const q = compare(before, W.output, 'the scene so far');
+  const ok = q.score >= 65;
+  const name = m => ({ ...MOOD_NAMES, group: '🔥 Steamy group', chat: 'Banter' })[m] || m || 'the last AI';
+  return `<p class="small drift ${ok ? 'good' : 'bad'}">${ok ? '✓' : '!'} Hand-off from ${esc(name(W.handoff.from))} to ${esc(name(W.handoff.to))}: flows on from the scene ${q.score}%. ${ok ? 'No seam.' : esc(q.notes[0]?.text || 'The rhythm changed.') + ' Press Try again for a smoother join.'}</p>`;
 }
 
 // ---------- say it for me ----------
@@ -698,7 +711,21 @@ async function runStream(mode, prompt, task = sceneTask(), opts = {}) {
   W.output = '';
   W.outputMode = mode;
   W.busy = mode;
-  W.lastPrompt = { mode, prompt, task };
+  // Seamless handoff: if another AI or mode wrote the last part of this scene, tell the new one to carry it on invisibly.
+  W.handoff = null; W.writer = null;
+  const basePrompt = prompt;
+  if (mode === 'continue' || mode === 'say') {
+    const { scene } = cur();
+    const pick = pickModel(state.settings, task);
+    W.writer = { task, model: pick?.model || '' };
+    const last = scene.lastWriter;
+    if (last && htmlToText(scene.html).trim() && (last.task !== task || last.model !== W.writer.model) ) {
+      W.handoff = { from: last.task, to: task };
+      const m = prompt.messages.at(-1);
+      prompt = { ...prompt, messages: [...prompt.messages.slice(0, -1), { ...m, content: m.content + '\n\n' + handoffBlock(last.task, task) }] };
+    }
+  }
+  W.lastPrompt = { mode, prompt: basePrompt, task };
   state.ui.rightTab = 'ai';
   renderPanel();
   $('#ai-out')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -770,7 +797,7 @@ async function aiAction(el) {
   if (kind === 'accept') {
     if (W.outputMode === 'rewrite') replaceRange(W.selRange, W.output);
     else if (W.outputMode === 'whole') { $('#editor').innerHTML = toHtml(W.output); onEditorInput(); refreshMarks(); }
-    else insertAtEnd(W.output);
+    else { insertAtEnd(W.output); if (W.writer) { cur().scene.lastWriter = W.writer; touch(W.p); } }
     W.output = ''; W.selRange = null;
     renderPanel();
     toast('Added to your scene.');
