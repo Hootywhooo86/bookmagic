@@ -10,6 +10,7 @@ import { styleBlock } from './style.js';
 import { relationsBlock } from './relations.js';
 import { earlierBooks } from './series.js';
 import { timelineBlock } from './timeline.js';
+import { makeFocus, relevant, involvesCast } from './focus.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
 
@@ -83,11 +84,20 @@ function voiceLock(p, pov) {
   return lines.join('\n\n');
 }
 
-function storySoFar(p, idx) {
-  const before = allScenes(p).slice(0, idx).filter(x => x.scene.summary);
-  if (!before.length) return '';
-  const lines = before.slice(-40).map(x => `- ${x.chapter.title} / ${x.scene.title}${x.scene.pov ? ` (${p.codex.find(e => e.id === x.scene.pov)?.name || ''})` : ''}: ${x.scene.summary}`);
-  return 'STORY SO FAR (scene summaries, in order; if a summary disagrees with the STORY FACTS, the facts are right):\n' + lines.join('\n');
+// The last few scenes always (they lead straight into this one); earlier scenes only when they
+// involve someone in this scene. The rest of the book is left out to keep the AI on topic.
+const RECENT = 6, EARLIER_MAX = 15;
+function storySoFar(p, idx, focus) {
+  const all = allScenes(p).slice(0, idx).filter(x => x.scene.summary);
+  if (!all.length) return '';
+  const recent = all.slice(-RECENT);
+  const involved = all.slice(0, -RECENT).filter(x => involvesCast(focus, x.scene.summary));
+  const earlier = involved.slice(-EARLIER_MAX);
+  const notHere = all.length - recent.length - involved.length, older = involved.length - earlier.length;
+  const skipped = [notHere ? `${notHere} without anyone in this scene` : '', older ? `${older} older ones` : ''].filter(Boolean).join(' and ');
+  const before = [...earlier, ...recent];
+  const lines = before.map(x => `- ${x.chapter.title} / ${x.scene.title}${x.scene.pov ? ` (${p.codex.find(e => e.id === x.scene.pov)?.name || ''})` : ''}: ${x.scene.summary}`);
+  return 'STORY SO FAR (scene summaries, in order; if a summary disagrees with the STORY FACTS, the facts are right' + (skipped ? `; earlier scenes left out: ${skipped}` : '') + '):\n' + lines.join('\n');
 }
 
 function threadsBlock(p, scene) {
@@ -95,10 +105,10 @@ function threadsBlock(p, scene) {
   return ts.length ? 'THREADS THIS SCENE MOVES FORWARD:\n' + ts.map(t => `- ${t.name}${t.arc ? `: ${t.arc}` : ''}`).join('\n') : '';
 }
 
-export function bookSystem(p, role) {
+export function bookSystem(p, role, focus = null) {
   return [role, `Book: "${p.title}"${p.author ? ` by ${p.author}` : ''}.`, genreText(p),
     narrationText(p) ? `How the book is told: ${narrationText(p)}` : '',
-    p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', earlierBooks(p), styleBlock(p)].filter(Boolean).join('\n\n');
+    p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', earlierBooks(p), styleBlock(p, { focus })].filter(Boolean).join('\n\n');
 }
 
 export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
@@ -111,28 +121,31 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
   const prev = idx > 0 ? scenes[idx - 1].scene : null;
   const prevText = prev ? htmlToText(prev.html) : '';
   const { found: mentioned, linked } = codexFor(p, text + '\n' + scene.summary + '\n' + prevText.slice(-1500) + '\n' + extra);
+  // Who this scene is about: the scene's cast, plus anyone named in the author's direction.
+  const castNames = [...sceneCast(p, scene), ...mentionsIn(p.codex.filter(e => e.type === 'character'), extra).map(e => e.name)];
+  const focus = makeFocus(p, castNames);
   if (pov && !mentioned.includes(pov)) mentioned.unshift(pov);
   const linkedOnly = linked.filter(e => !mentioned.includes(e));
 
   const parts = [
-    storySoFar(p, idx),
+    storySoFar(p, idx, focus),
     `WHERE WE ARE: ${loc.act.title} / ${loc.chapter.title} / ${scene.title}.`,
     voiceLock(p, pov),
     codexBlock(mentioned, linkedOnly),
     threadsBlock(p, scene),
-    relationsBlock(p, loc.chapter.id),
-    timelineBlock(p, loc.chapter.id),
+    relationsBlock(p, loc.chapter.id, focus),
+    timelineBlock(p, loc.chapter.id, focus),
     correctionsBlock(p, scene.pov),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
     scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',
     stagingBlock(p, scene),
   ].filter(Boolean);
-  return { context: parts.join('\n\n'), text, pov, scene };
+  return { context: parts.join('\n\n'), text, pov, scene, focus };
 }
 
 const WRITER = `You are the co-writer of this novel, writing inside the author's own manuscript. Follow the house rules, style sheet and story facts below in every line: they are the author's voice and they never change between chapters. Stay in the scene's point of view. Write vivid, specific prose. Output only prose: no headings, notes, brackets or commentary.`;
 
-export const writerSystem = p => bookSystem(p, WRITER);
+export const writerSystem = (p, focus = null) => bookSystem(p, WRITER, focus);
 
 // Every continuation must read as one writer: no seams where one AI hands over to another.
 const FLOW = `Pick up mid-flow, as if the same writer never stopped: same tense, same point of view, same narrator voice, sentence rhythm, paragraph length and vocabulary as the last paragraphs above. No recap, no summary of what just happened, no new scene-setting, no "meanwhile". If the mood is shifting, let it shift through what happens next, not through a change of voice.`;
@@ -146,9 +159,9 @@ export function handoffBlock(from, to) {
 }
 
 export function continuePrompt(p, sceneId, { words = 250, instruction = '' } = {}) {
-  const { context, text } = sceneContext(p, sceneId, { extra: instruction });
+  const { context, text, focus } = sceneContext(p, sceneId, { extra: instruction });
   return {
-    system: writerSystem(p),
+    system: writerSystem(p, focus),
     messages: [{
       role: 'user',
       content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 7000) || '(the scene is empty: start it)'}\n"""\n\nContinue the scene from exactly where it stops, for about ${words} words. Do not repeat what is already written. ${FLOW}${instruction ? ` Direction from the author: ${instruction}` : ''}`,
@@ -157,9 +170,9 @@ export function continuePrompt(p, sceneId, { words = 250, instruction = '' } = {
 }
 
 export function beatsPrompt(p, sceneId, { words = 900 } = {}) {
-  const { context } = sceneContext(p, sceneId);
+  const { context, focus } = sceneContext(p, sceneId);
   return {
-    system: writerSystem(p),
+    system: writerSystem(p, focus),
     messages: [{ role: 'user', content: `${context}\n\nWrite this whole scene from its beats, about ${words} words. Hit every beat, in order. Keep the narrator voice, tense, rhythm and vocabulary of the end of the previous scene, even if this scene's mood is different: one writer, start to finish.` }],
   };
 }
@@ -177,10 +190,10 @@ export const REWRITE_MODES = {
 };
 
 export function rewritePrompt(p, sceneId, selection, mode, custom, { retry = false } = {}) {
-  const { context } = sceneContext(p, sceneId, { extra: custom || '' });
+  const { context, focus } = sceneContext(p, sceneId, { extra: custom || '' });
   const ask = custom || REWRITE_MODES[mode].ask;
   return {
-    system: writerSystem(p),
+    system: writerSystem(p, focus),
     messages: [{ role: 'user', content: `${context}\n\nPASSAGE TO REWRITE:\n"""\n${selection}\n"""\n\nTASK: ${ask}${retry ? '\n\nYour previous attempt was almost identical to the original. That is not acceptable: make the changes the task asks for, clearly and throughout.' : ''}\n\nOutput only the new passage.` }],
   };
 }
@@ -188,9 +201,9 @@ export function rewritePrompt(p, sceneId, selection, mode, custom, { retry = fal
 // [bracket notes]: the author leaves instructions inside the text; carry them all out at once.
 export const BRACKET_RE = /\[([^\]\n]{2,300})\]/g;
 export function bracketPrompt(p, sceneId, text) {
-  const { context } = sceneContext(p, sceneId, { upToText: text });
+  const { context, focus } = sceneContext(p, sceneId, { upToText: text });
   return {
-    system: writerSystem(p),
+    system: writerSystem(p, focus),
     messages: [{ role: 'user', content: `${context}\n\nTHE SCENE, WITH THE AUTHOR'S NOTES IN [SQUARE BRACKETS]:\n"""\n${text}\n"""\n\nEach [bracketed note] is an instruction from the author about the text around it (usually the sentence or paragraph just before it). Carry out every note. Change only what the notes ask for, and whatever must change for the rest of the scene to stay consistent with those changes. Remove every bracket and note. Keep everything else exactly as it is.\n\nReturn the whole scene, start to finish, as prose only.` }],
   };
 }
@@ -254,9 +267,9 @@ export function sayAskPrompt(p, sceneId, idea) {
 
 export function sayWritePrompt(p, sceneId, idea, answers, words = 300) {
   const qa = answers.filter(a => a.a).map(a => `- ${a.q} ${a.a}`).join('\n');
-  const { context, text } = sceneContext(p, sceneId, { extra: idea + '\n' + qa });
+  const { context, text, focus } = sceneContext(p, sceneId, { extra: idea + '\n' + qa });
   return {
-    system: writerSystem(p),
+    system: writerSystem(p, focus),
     messages: [{ role: 'user', content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 5000) || '(the scene is empty: start it)'}\n"""\n\nWHAT THE AUTHOR SEES IN THEIR HEAD:\n"""\n${idea}\n"""\n${qa ? `\nTHEIR ANSWERS:\n${qa}\n` : ''}\n${LOOSE}\n\n${connectionGuide(p)}\n\nWrite this moment as the next part of the scene, about ${words} words, continuing from exactly where the scene stops. ${FLOW} Match the style sheet and the POV voice. Output only prose.` }],
   };
 }
