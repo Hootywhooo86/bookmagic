@@ -6,6 +6,7 @@ import { listModels, completeText } from './ai.js';
 const TASKS = [
   { id: 'draft', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
   { id: 'chat', label: 'Chat & brainstorming', hint: 'Talk through plot, characters and ideas. A fast, cheap model works well here.' },
+  { id: 'spicy', label: 'Steamy scenes', hint: 'Switches in by itself for scenes marked Steamy and for "More intense". Pick an 18+ friendly model. You can flip between Story and Steamy in the editor while you write.' },
   { id: 'voice', label: 'Deep voice check', hint: 'Line-by-line notes on POV drift. A careful, strong model gives the best notes.' },
 ];
 

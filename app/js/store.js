@@ -108,6 +108,7 @@ const DEFAULT_SETTINGS = {
     draft: { provider: '', model: '' },
     chat: { provider: '', model: '' },
     voice: { provider: '', model: '' },
+    spicy: { provider: '', model: '' },   // steamy scenes; empty = same as drafting
   },
   creativity: 0.8,
 };
