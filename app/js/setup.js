@@ -3,6 +3,8 @@
 import { state, $, esc, addProject, go } from './app.js';
 import { newProject, newCodexEntry } from './store.js';
 import { seriesById, joinSeries, booksIn } from './series.js';
+import { idb } from './store.js';
+import { putKv, getKv, signedIn } from './sync.js';
 
 export const NARRATION = [
   { id: 'first-single', title: 'One narrator, told as "I"', sub: 'One character tells the whole story in their own words.', example: 'I knew the moment I saw him that he was trouble.', pov: 'single' },
@@ -84,10 +86,42 @@ function reset(title = '') {
   W = { step: 0, title, author: '', genre: { genres: [], flavours: [], heat: '', audience: 'Adult' }, style: '', tense: 'past', chars: [], places: [], about: 0, premise: '', moments: '' };
 }
 
-export function renderSetup(main, title) {
-  if (!W || (title && W.step === 0 && !W.title)) reset(title || '');
+// Setup answers are kept as you go (in this browser, and in your account when signed in), so a
+// refresh, a closed tab or another computer picks up where you left off.
+const DRAFT = 'setup-draft';
+let keepTimer, typingTimer;
+function keep() {
+  if (!W) return;
+  W.savedAt = Date.now();
+  const copy = structuredClone(W);
+  idb.set(DRAFT, copy).catch(() => {});
+  clearTimeout(keepTimer);
+  keepTimer = setTimeout(() => { if (signedIn()) putKv('setup', copy).catch(() => {}); }, 3000);
+}
+async function dropDraft() {
+  clearTimeout(keepTimer);
+  await idb.set(DRAFT, null).catch(() => {});
+  if (signedIn()) putKv('setup', null).catch(() => {});
+}
+// The unfinished setup, if any: the newest of this browser's copy and the account's copy.
+export async function setupDraft() {
+  let d = await idb.get(DRAFT).catch(() => null);
+  if (signedIn()) {
+    const r = await getKv('setup').catch(() => null);
+    if (r && (!d || (r.savedAt || 0) > (d.savedAt || 0))) d = r;
+  }
+  return d && (d.title || d.chars?.length || d.step > 0) ? d : null;
+}
+
+export async function renderSetup(main, title) {
+  if (!W) {
+    const d = state.ui.freshSetup ? null : await setupDraft();
+    state.ui.freshSetup = false;
+    if (d && !title) W = d; else reset(title || '');
+  } else if (title && W.step === 0 && !W.title) reset(title);
   draw(main);
 }
+export async function discardSetup() { W = null; await dropDraft(); }
 
 function stepper() {
   return `<ol class="stepper">${STEPS.map((s, i) => `<li class="${i === W.step ? 'on' : i < W.step ? 'done' : ''}"><span>${i < W.step ? '✓' : i + 1}</span>${s}</li>`).join('')}</ol>`;
@@ -201,6 +235,7 @@ function body() {
 }
 
 function draw(main) {
+  keep();
   const last = W.step === STEPS.length - 1;
   main.innerHTML = `
   <div class="setup">
@@ -245,6 +280,7 @@ function draw(main) {
     if (w === 'next' || w === 'skip') return next(main, w === 'skip');
     if (w === 'finish') return finish();
   };
+  main.oninput = () => { save(); clearTimeout(typingTimer); typingTimer = setTimeout(keep, 800); };
   main.onkeydown = e => {
     if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA') return;
     e.preventDefault();
@@ -318,6 +354,7 @@ async function finish() {
   if (ser) { p.bookNo = booksIn(ser).length + 1; joinSeries(p, ser); }
   const toPlan = !!W.premise;
   reset();
+  W = null; await dropDraft();
   if (toPlan) { state.ui.autoPlan = p.id; go(`#/b/${p.id}/plan`); }
   else go(`#/b/${p.id}/write`);
 }
