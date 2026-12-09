@@ -4,6 +4,7 @@ import { PROVIDERS, TAG_LABELS, BADGES, badgesFor, badgeText, bestFor, providerB
 import { listModels, completeText } from './ai.js';
 import { signedIn } from './sync.js';
 import { AUTO_MODES, autoMode } from './mood.js';
+import { DEFAULT_INSTRUCTIONS, instructionsFor } from './instructions.js';
 
 const TASKS = [
   { id: 'draft', short: 'Banter, plot and everyday scenes.', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
@@ -33,6 +34,18 @@ function tagChips(m, p) {
 // A small ⓘ that opens the full explanation in a pop-up beside it (click or tap; Esc or a tap elsewhere closes it).
 export function infoTip(text) {
   return `<span class="info"><button type="button" class="info-btn" data-info aria-label="What is this?" aria-expanded="false">ⓘ</button><span class="info-pop" role="tooltip" hidden>${text}</span></span>`;
+}
+
+// "✎ Instructions": the author's own guidance for this job, sent with every request for it.
+let instrTimer;
+function instrBox(task) {
+  const own = state.settings.taskInstructions?.[task];
+  const text = instructionsFor(state.settings, task);
+  const tag = own != null ? (own.trim() ? 'yours' : 'off') : DEFAULT_INSTRUCTIONS[task] ? 'suggested' : '';
+  return `<details class="instr"><summary class="link-btn">✎ Instructions${tag ? ` <span class="muted">(${tag})</span>` : ''}</summary>
+    <textarea class="field" rows="8" data-instr="${task}" placeholder="Tell this AI how to write, in your own words. Sent with every request for this job.">${esc(text)}</textarea>
+    <p class="muted small">Saved as you type, and synced to your account. ${DEFAULT_INSTRUCTIONS[task] && own != null ? `<button class="link-btn" data-instr-reset="${task}">Back to the suggested text</button>` : ''}</p>
+  </details>`;
 }
 
 function taskEmoji(task) {
@@ -125,7 +138,7 @@ export function renderSettings(main) {
       <div class="tasks">
         ${TASKS.map(t => `
           <div class="task">
-            <div><span class="label">${taskEmoji(t.id)}${t.label}</span> ${infoTip(t.hint)}<p class="muted small">${t.short}</p></div>
+            <div><span class="label">${taskEmoji(t.id)}${t.label}</span> ${infoTip(t.hint)}<p class="muted small">${t.short}</p>${instrBox(t.id)}</div>
             <select class="field" data-task="${t.id}" ${connected.length ? '' : 'disabled'}>${modelOptions(t.id)}</select>
           </div>`).join('')}
         <div class="task">
@@ -149,6 +162,8 @@ export function renderSettings(main) {
   const pill = $('.ai-pill');
   if (pill) { const ready = !!suggestedModel(s, 'chat'); pill.classList.toggle('ok', ready); pill.textContent = ready ? 'AI on' : 'Connect AI'; }
   main.onclick = async e => {
+    const ir = e.target.closest('[data-instr-reset]');
+    if (ir) { if (s.taskInstructions) delete s.taskInstructions[ir.dataset.instrReset]; await persistSettings(); renderSettings(main); return; }
     const am = e.target.closest('[data-auto-mood]');
     if (am) { s.autoMood = am.dataset.autoMood; await persistSettings(); renderSettings(main); return; }
     const el = e.target.closest('[data-act]');
@@ -198,6 +213,7 @@ export function renderSettings(main) {
     }
   };
   main.onchange = async e => {
+    if (e.target.dataset.instr) { clearTimeout(instrTimer); await persistSettings(); return; }
     const sel = e.target.closest('[data-task]');
     if (sel) {
       const [provider, ...rest] = sel.value.split('::');
@@ -206,6 +222,11 @@ export function renderSettings(main) {
     }
   };
   main.oninput = async e => {
+    if (e.target.dataset.instr) {
+      (s.taskInstructions ||= {})[e.target.dataset.instr] = e.target.value;
+      clearTimeout(instrTimer); instrTimer = setTimeout(() => persistSettings(), 600);
+      return;
+    }
     if (e.target.dataset.act === 'creativity') {
       s.creativity = Number(e.target.value);
       $('#creativity-val').textContent = s.creativity;
