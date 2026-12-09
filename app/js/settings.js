@@ -1,10 +1,11 @@
 // AI settings: bring your own key, pick models, see recommendations.
-import { state, $, $$, esc, persistSettings, toast } from './app.js';
+import { state, $, $$, esc, persistSettings, toast, touch } from './app.js';
 import { PROVIDERS, TAG_LABELS, BADGES, badgesFor, badgeText, bestFor, providerById, modelsFor, isConnected, suggestedModel, baseUrlFor } from './providers.js';
 import { listModels, completeText } from './ai.js';
 import { signedIn } from './sync.js';
 import { AUTO_MODES, autoMode } from './mood.js';
 import { DEFAULT_INSTRUCTIONS, instructionsFor } from './instructions.js';
+import { presets, activePreset, savePreset, applyPreset, deletePreset, presetChanged } from './presets.js';
 
 const TASKS = [
   { id: 'draft', short: 'Banter, plot and everyday scenes.', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
@@ -37,6 +38,21 @@ export function infoTip(text) {
 }
 
 // "✎ Instructions": the author's own guidance for this job, sent with every request for it.
+// Presets bar: switch between saved setups, save the current one, and pick one per book.
+function presetBar() {
+  const a = activePreset();
+  const books = state.projects.filter(p => !p.deleted);
+  return `<div class="preset-bar">
+    <span class="label">Preset</span> ${infoTip('A preset saves every choice on this card under a name: the model for each job, your instructions, Setting the mood and creativity. Switch between them here. Give a book its own preset and opening that book switches to it. Presets are saved to your account.')}
+    <select class="field sm" data-preset-pick><option value="">${presets().length ? 'Pick a preset…' : 'No presets yet'}</option>${presets().map(x => `<option value="${x.id}" ${a?.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+    ${a ? `<span class="muted small">${presetChanged() ? 'Changed since saved.' : 'In use.'}</span>${presetChanged() ? ` <button class="btn btn-outline sm" data-preset="update">Update "${esc(a.name)}"</button>` : ''}` : ''}
+    <input class="field sm" id="preset-name" placeholder="Name, e.g. Romance novel writer" value="">
+    <button class="btn btn-gold sm" data-preset="save">Save current as preset</button>
+    ${a ? `<button class="btn-ghost label" data-preset="delete">Delete "${esc(a.name)}"</button>` : ''}
+    ${a && books.length ? `<label class="small">Use "${esc(a.name)}" for book <select class="field sm" data-preset-book><option value="">choose a book…</option>${books.map(b => `<option value="${b.id}" ${b.preset === a.id ? 'selected' : ''}>${esc(b.title)}${b.preset === a.id ? ' ✓' : ''}</option>`).join('')}</select></label>` : ''}
+  </div>`;
+}
+
 let instrTimer;
 function instrBox(task) {
   const own = state.settings.taskInstructions?.[task];
@@ -135,6 +151,7 @@ export function renderSettings(main) {
       <h2 class="display sm">Which AI does what</h2>
       ${connected.length ? '' : '<p class="muted" style="margin-top:8px">Connect a provider below first. New here? Groq has a free tier, and OpenRouter gives you every major model with one key.</p>'}
       <p class="muted small badge-legend" style="margin-top:8px">What each model is best at: ${Object.values(BADGES).map(b => `<span class="nowrap">${b.emoji} ${esc(b.label)}</span>`).join(' · ')}. In each list, ★ marks the models that are best for that job; they come first.</p>
+      ${presetBar()}
       <div class="tasks">
         ${TASKS.map(t => `
           <div class="task">
@@ -162,6 +179,17 @@ export function renderSettings(main) {
   const pill = $('.ai-pill');
   if (pill) { const ready = !!suggestedModel(s, 'chat'); pill.classList.toggle('ok', ready); pill.textContent = ready ? 'AI on' : 'Connect AI'; }
   main.onclick = async e => {
+    const pb = e.target.closest('[data-preset]');
+    if (pb) {
+      const a = activePreset();
+      if (pb.dataset.preset === 'save') {
+        const name = $('#preset-name').value.trim();
+        if (!name) { toast('Type a name for the preset first.'); $('#preset-name').focus(); return; }
+        await savePreset(name); toast(`Saved as "${name}".`);
+      } else if (pb.dataset.preset === 'update' && a) { await savePreset(a.name); toast(`"${a.name}" updated.`); }
+      else if (pb.dataset.preset === 'delete' && a) { await deletePreset(a.id); toast(`"${a.name}" deleted.`); }
+      renderSettings(main); return;
+    }
     const ir = e.target.closest('[data-instr-reset]');
     if (ir) { if (s.taskInstructions) delete s.taskInstructions[ir.dataset.instrReset]; await persistSettings(); renderSettings(main); return; }
     const am = e.target.closest('[data-auto-mood]');
@@ -214,6 +242,12 @@ export function renderSettings(main) {
   };
   main.onchange = async e => {
     if (e.target.dataset.instr) { clearTimeout(instrTimer); await persistSettings(); return; }
+    if (e.target.matches('[data-preset-pick]')) { if (e.target.value) applyPreset(e.target.value); renderSettings(main); return; }
+    if (e.target.matches('[data-preset-book]')) {
+      const b = state.projects.find(p => p.id === e.target.value), a = activePreset();
+      if (b && a) { b.preset = a.id; touch(b); toast(`"${b.title}" will use "${a.name}".`); }
+      renderSettings(main); return;
+    }
     const sel = e.target.closest('[data-task]');
     if (sel) {
       const [provider, ...rest] = sel.value.split('::');

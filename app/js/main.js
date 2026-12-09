@@ -19,6 +19,7 @@ import { loadDrive } from './gdrive.js';
 import { saveButton, saveAll } from './savebtn.js';
 import { exportBook } from './export.js';
 import { renderMemory } from './memory.js';
+import { seedPresets, presetForBook } from './presets.js';
 import { suggestedModel } from './providers.js';
 
 const TABS = [
@@ -163,7 +164,8 @@ async function route() {
   $('#app').innerHTML = topbar() + '<main id="main"></main>';
   const main = $('#main');
   const p = project();
-  if (p) { pullSeries(p); ensureDrafts(p); }
+  if (p) { pullSeries(p); ensureDrafts(p); presetForBook(p); }
+  try { seedPresets(); } catch (e) { console.warn(e); }
   if (p) document.title = `${p.title} · Bookmagic`;
   else document.title = 'Bookmagic';
   if (r.name === 'library') renderLibrary(main);
