@@ -109,6 +109,7 @@ const DEFAULT_SETTINGS = {
     chat: { provider: '', model: '' },
     voice: { provider: '', model: '' },
     spicy: { provider: '', model: '' },   // steamy scenes; empty = same as drafting
+    slow: { provider: '', model: '' },    // slow burn scenes; empty = Kimi on OpenRouter, else drafting
   },
   creativity: 0.8,
 };

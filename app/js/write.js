@@ -60,7 +60,7 @@ export function renderWrite(main, p, sceneId) {
           ${featureOn('readAloud') && canSpeak() ? '<button data-cmd="read-aloud" title="Read this scene out loud, a voice per character">🔊 Read aloud</button>' : ''}
           <span class="grow"></span>
           <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">✦ Find the word</button>
-          <button data-cmd="heat" class="heat-btn" id="heat-btn" title="Switch between your Story &amp; banter model and your Steamy model (Ctrl+Shift+H). The beats, voice and story so far stay the same.">Banter</button>
+          <button data-cmd="heat" class="heat-btn" id="heat-btn" title="Click to switch Banter, Slow burn, Steamy (Ctrl+Shift+B slow burn, Ctrl+Shift+H steamy). Only the AI model changes; the beats, voice and story so far stay the same.">Banter</button>
           <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">✦ Continue</button>
           <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">✦ Rewrite</button>
           <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">✦ Do [notes]</button>
@@ -169,25 +169,31 @@ function openScene(id) {
   $$('.t-scene').forEach(a => a.classList.toggle('on', a.dataset.scene === id));
 }
 
-// Banter <-> Steamy, from the toolbar, the AI tab or Ctrl+Shift+H. Only the model changes:
-// the scene's beats, POV voice, Codex and story so far all go to the AI exactly as before.
+// Banter / Slow burn / Steamy, from the toolbar, the AI tab or the shortcuts
+// (Ctrl+Shift+B slow burn, Ctrl+Shift+H steamy). Only the model changes: the scene's beats,
+// POV voice, Codex and story so far all go to the AI exactly as before.
+const MOODS = { draft: 'Banter', slow: 'Slow burn', spicy: '🔥 Steamy' };
+const moodOf = scene => scene?.spicy ? 'spicy' : scene?.slow ? 'slow' : 'draft';
 function heatButton() {
   const b = $('#heat-btn');
   if (!b || !W) return;
-  const hot = !!cur().scene.spicy;
-  b.classList.toggle('on', hot);
-  b.innerHTML = hot ? '🔥 Steamy' : 'Banter';
+  const m = moodOf(cur().scene);
+  b.classList.toggle('on', m === 'spicy');
+  b.classList.toggle('slow', m === 'slow');
+  b.innerHTML = MOODS[m];
 }
-function setHeat(on, { quiet = false } = {}) {
+function setMood(mood, { quiet = false } = {}) {
   const { scene } = cur();
-  scene.spicy = !!on;
+  scene.spicy = mood === 'spicy';
+  scene.slow = mood === 'slow';
   touch(W.p);
   heatButton();
   renderPanel();
   if (quiet) return;
-  const pick = pickModel(state.settings, on ? 'spicy' : 'draft');
-  toast(`${on ? '🔥 Steamy' : 'Story & banter'} on${pick ? ` (${pick.model})` : ''}. Your beats and the story so far carry on as they were.`);
+  const pick = pickModel(state.settings, mood);
+  toast(`${MOODS[mood]} on${pick ? ` (${pick.model})` : ''}. Your beats and the story so far carry on as they were.`);
 }
+const nextMood = () => ({ draft: 'slow', slow: 'spicy', spicy: 'draft' })[moodOf(cur().scene)];
 
 function updateFoot() {
   const { scene, chapter } = cur();
@@ -369,13 +375,13 @@ function modelLine(task) {
 }
 
 // Story vs Steamy: each scene writes with the Story model, or the Steamy model when marked steamy.
-function sceneTask() { return cur()?.scene?.spicy ? 'spicy' : 'draft'; }
+function sceneTask() { return moodOf(cur()?.scene); }
 
 function modelChoices(task) {
   const s = state.settings;
   const chosen = s.tasks[task] || {};
   const label = pk => pk ? `${esc(pk.model)}` : 'none';
-  const auto = task === 'spicy' && !(chosen.provider && chosen.model) ? pickModel(s, 'spicy') : null;
+  const auto = task !== 'draft' && !(chosen.provider && chosen.model) ? pickModel(s, task) : null;
   let html = `<option value="">Automatic${auto ? ` (${label(auto)})` : ''}</option>`;
   PROVIDERS.filter(p => isConnected(p, s)).forEach(p => {
     const models = modelsFor(p, s);
@@ -393,15 +399,17 @@ function modeSwitch() {
   const task = sceneTask();
   const pick = pickModel(state.settings, task);
   if (!pick) return modelLine('draft');
-  const hot = task === 'spicy';
+  const label = { draft: 'Story model', slow: 'Slow burn model', spicy: 'Steamy model' }[task];
+  const note = { draft: 'Flip to Slow burn for the longing and tension, or Steamy when it heats up.', slow: 'Slow burn is on for this scene: lingering looks, tension, almost-touches.', spicy: 'Steamy is on for this scene.' }[task];
   return `<div class="mode-switch">
       <div class="seg sm" role="group" aria-label="Writing mode">
-        <button class="${hot ? '' : 'on'}" data-mode-set="draft" title="Use your Story model for banter, plot and everyday scenes">Story &amp; banter</button>
-        <button class="${hot ? 'on' : ''}" data-mode-set="spicy" title="Use your Steamy model for this scene">🔥 Steamy</button>
+        <button class="${task === 'draft' ? 'on' : ''}" data-mode-set="draft" title="Use your Story model for banter, plot and everyday scenes">Story &amp; banter</button>
+        <button class="${task === 'slow' ? 'on' : ''}" data-mode-set="slow" title="Use your Slow burn model for tension and longing (Ctrl+Shift+B)">Slow burn</button>
+        <button class="${task === 'spicy' ? 'on' : ''}" data-mode-set="spicy" title="Use your Steamy model for this scene (Ctrl+Shift+H)">🔥 Steamy</button>
       </div>
-      <label class="lbl">${hot ? 'Steamy model' : 'Story model'}</label>
+      <label class="lbl">${label}</label>
       <select class="field sm" data-mode-model="${task}">${modelChoices(task)}</select>
-      <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${hot ? 'Steamy is on for this scene.' : 'Flip to Steamy when it heats up.'} Switch any time, even halfway through a scene, with the button in the toolbar or Ctrl+Shift+H: only the model changes, your beats and the story so far carry on.</p>
+      <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${note} Switch any time, even halfway through a scene: the toolbar button, Ctrl+Shift+B for Slow burn or Ctrl+Shift+H for Steamy. Only the model changes, your beats and the story so far carry on.</p>
     </div>`;
 }
 
@@ -833,7 +841,8 @@ function bindWrite(main) {
     document.execCommand(t.includes('\n') ? 'insertHTML' : 'insertText', false, t.includes('\n') ? html : t);
   });
   main.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); setHeat(!cur().scene.spicy); }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); setMood(cur().scene.spicy ? 'draft' : 'spicy'); }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); setMood(cur().scene.slow ? 'draft' : 'slow'); }
   });
   ed.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && ed.innerHTML && !ed.innerHTML.includes('<p') && !ed.innerHTML.includes('<div')) {
@@ -871,7 +880,7 @@ function bindWrite(main) {
       else if (cmd === 'break') { ed.focus(); document.execCommand('insertHTML', false, '<p class="scene-break">⁂</p><p><br></p>'); onEditorInput(); }
       else if (cmd === 'highlight') { state.ui.noHighlight = !state.ui.noHighlight; t.classList.toggle('on', !state.ui.noHighlight); refreshMarks(); }
       else if (cmd === 'focus') { document.body.classList.toggle('focus-mode'); }
-      else if (cmd === 'heat') { setHeat(!cur().scene.spicy); }
+      else if (cmd === 'heat') { setMood(nextMood()); }
       else if (cmd === 'read-aloud') { startReading(p, cur().scene, ed); }
       else if (cmd === 'autopilot') { openAutopilot(p, W.sceneId, writeHost); }
       else if (cmd === 'ai-continue') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'continue' } }); }
@@ -907,7 +916,7 @@ function bindWrite(main) {
       return;
     }
     const ms = t.closest('[data-mode-set]');
-    if (ms) { setHeat(ms.dataset.modeSet === 'spicy', { quiet: true }); return; }
+    if (ms) { setMood(ms.dataset.modeSet, { quiet: true }); return; }
     const status = t.closest('[data-status]');
     if (status) { cur().scene.status = status.dataset.status; touch(p); renderPanel(); renderTree(); return; }
     if (t.closest('[data-scene-move]')) {
@@ -1001,7 +1010,7 @@ function bindWrite(main) {
   });
   main.addEventListener('change', e => {
     if (e.target.dataset.sceneField === 'pov') renderPanel();
-    if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; touch(W.p); heatButton(); }
+    if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; if (e.target.checked) cur().scene.slow = false; touch(W.p); heatButton(); }
     if (e.target.matches('[data-mode-model]')) {
       const [provider, ...rest] = e.target.value.split('::');
       state.settings.tasks[e.target.dataset.modeModel] = { provider: provider || '', model: rest.join('::') || '' };

@@ -32,7 +32,7 @@ export const PROVIDERS = [
       { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (few refusals)', tags: ['spicy'], checked: false },
       { id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra', tags: ['best'], checked: true },
       { id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2 (premium price)', tags: ['deep'], checked: true },
-      { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro', tags: ['value'], checked: true },
+      { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (slow burn, tension and longing)', tags: ['value'], checked: true },
       { id: 'qwen/qwen4-max', label: 'Qwen4 Max', tags: ['value'], checked: true },
       { id: 'qwen/qwen4-35b-a3b', label: 'Qwen4 35B A3B', tags: ['fast', 'value'], checked: true },
     ],
@@ -185,6 +185,13 @@ export function baseUrlFor(provider, settings) {
 
 // The model the app would pick for a task when the writer has not chosen one.
 export function suggestedModel(settings, task) {
+  if (task === 'slow') {
+    // Slow burn starts on Kimi K3.1 Pro through OpenRouter; otherwise the drafting model.
+    const or = PROVIDERS.find(p => p.id === 'openrouter');
+    if (or && isConnected(or, settings)) return { provider: 'openrouter', model: 'moonshotai/kimi-k3.1-pro' };
+    const d = settings.tasks?.draft;
+    return d && d.provider && d.model ? d : suggestedModel(settings, 'draft');
+  }
   if (task === 'spicy') {
     // Prefer a model marked 18+ friendly; otherwise steamy scenes use the drafting model.
     for (const p of PROVIDERS) {

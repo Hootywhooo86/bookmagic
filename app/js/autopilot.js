@@ -113,7 +113,7 @@ async function writeCurrent(note = '') {
   a.abort = new AbortController();
   let last = 0;
   try {
-    for await (const t of streamText({ settings: state.settings, task: scene.spicy ? 'spicy' : 'draft', action: 'autopilot', ...prompt, signal: a.abort.signal })) {
+    for await (const t of streamText({ settings: state.settings, task: scene.spicy ? 'spicy' : scene.slow ? 'slow' : 'draft', action: 'autopilot', ...prompt, signal: a.abort.signal })) {
       a.out += t;
       if (Date.now() - last > 250) {
         last = Date.now();
