@@ -156,7 +156,7 @@ export function renderPlan(main, p) {
       const lines = p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes.filter(s => s.summary.trim()).map(s => `- ${c.title} / ${s.title}: ${s.summary}`))).join('\n');
       if (!lines) { toast('Add scene summaries first (or press Summarise scenes).'); return; }
       b.disabled = true; b.textContent = '✦ Writing the recap…';
-      try { p.recap = (await completeText({ settings: state.settings, task: 'chat', maxTokens: 1200, ...recapPrompt(p, lines) })).trim(); touch(p); }
+      try { p.recap = (await completeText({ settings: state.settings, task: 'memory', maxTokens: 1200, ...recapPrompt(p, lines) })).trim(); touch(p); }
       catch (err) { toast(err.message, 'error'); }
       const y = scrollY; renderPlan(main, p); scrollTo(0, y);
     } else if (op === 'summarise-all') {
@@ -166,7 +166,7 @@ export function renderPlan(main, p) {
       b.disabled = true;
       for (const [i, s] of todo.entries()) {
         b.textContent = `✦ Summarising ${i + 1} of ${todo.length}…`;
-        try { s.summary = (await completeText({ settings: state.settings, task: 'chat', ...summaryPrompt(p, s.id) })).trim(); touch(p); }
+        try { s.summary = (await completeText({ settings: state.settings, task: 'memory', ...summaryPrompt(p, s.id) })).trim(); touch(p); }
         catch (err) { toast(err.message, 'error'); break; }
       }
       renderPlan(main, p);

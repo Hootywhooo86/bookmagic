@@ -7,7 +7,7 @@ import { openAutopilot, stopAutopilot } from './autopilot.js';
 import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
-import { sceneCast, isGroupScene, GROUP_SIZE, continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt, handoffBlock } from './prompts.js';
+import { sceneCast, isGroupScene, GROUP_SIZE, continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, polishScenePrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt, handoffBlock } from './prompts.js';
 import { uid } from './store.js';
 import { quickCheck, deepCheckPrompt, compare } from './voice.js';
 import { providerById, PROVIDERS, modelsFor, isConnected, TAG_LABELS, badgesFor, badgeText, bestFor } from './providers.js';
@@ -61,7 +61,7 @@ export function renderWrite(main, p, sceneId) {
           ${featureOn('readAloud') && canSpeak() ? '<button data-cmd="read-aloud" title="Read this scene out loud, a voice per character">🔊 Read aloud</button>' : ''}
           <span class="grow"></span>
           <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">✦ Find the word</button>
-          <button data-cmd="heat" class="heat-btn" id="heat-btn" title="Click to switch Banter, Slow burn, Steamy, Action, Dark (Ctrl+Shift+B slow burn, Ctrl+Shift+H steamy, Ctrl+Shift+F action, Ctrl+Shift+K dark). Only the AI model changes; the beats, voice and story so far stay the same.">Banter</button>
+          <button data-cmd="heat" class="heat-btn" id="heat-btn" title="Click to switch Banter, Slow burn, Romance, Steamy, Action, Dark (Ctrl+Shift+B slow burn, Ctrl+Shift+L romance, Ctrl+Shift+H steamy, Ctrl+Shift+F action, Ctrl+Shift+K dark). Only the AI model changes; the beats, voice and story so far stay the same.">Banter</button>
           <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">✦ Continue</button>
           <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">✦ Rewrite</button>
           <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">✦ Do [notes]</button>
@@ -174,8 +174,8 @@ function openScene(id) {
 // Banter / Slow burn / Steamy, from the toolbar, the AI tab or the shortcuts
 // (Ctrl+Shift+B slow burn, Ctrl+Shift+H steamy). Only the model changes: the scene's beats,
 // POV voice, Codex and story so far all go to the AI exactly as before.
-const MOODS = { draft: 'Banter', slow: 'Slow burn', spicy: '🔥 Steamy', action: '⚔ Action', dark: '🖤 Dark' };
-const moodOf = scene => scene?.spicy ? 'spicy' : scene?.slow ? 'slow' : scene?.action ? 'action' : scene?.dark ? 'dark' : 'draft';
+const MOODS = { draft: 'Banter', slow: 'Slow burn', romance: '💕 Romance', spicy: '🔥 Steamy', action: '⚔ Action', dark: '🖤 Dark' };
+const moodOf = scene => scene?.spicy ? 'spicy' : scene?.slow ? 'slow' : scene?.romance ? 'romance' : scene?.action ? 'action' : scene?.dark ? 'dark' : 'draft';
 function heatButton() {
   const b = $('#heat-btn');
   if (!b || !W) return;
@@ -184,6 +184,7 @@ function heatButton() {
   b.classList.toggle('slow', m === 'slow');
   b.classList.toggle('action', m === 'action');
   b.classList.toggle('dark', m === 'dark');
+  b.classList.toggle('romance', m === 'romance');
   b.innerHTML = m === 'spicy' && isGroupScene(W.p, cur().scene) ? '🔥 Steamy · group' : MOODS[m];
 }
 function setMood(mood, { quiet = false, manual = true } = {}) {
@@ -193,6 +194,7 @@ function setMood(mood, { quiet = false, manual = true } = {}) {
   scene.slow = mood === 'slow';
   scene.action = mood === 'action';
   scene.dark = mood === 'dark';
+  scene.romance = mood === 'romance';
   touch(W.p);
   heatButton();
   hideMoodTip();
@@ -202,7 +204,7 @@ function setMood(mood, { quiet = false, manual = true } = {}) {
   const pick = pickModel(state.settings, task);
   toast(`${task === 'group' ? '🔥 Steamy (group of 4+)' : MOODS[mood]} on${pick ? ` (${pick.model})` : ''}. Your beats and the story so far carry on as they were.`);
 }
-const nextMood = () => ({ draft: 'slow', slow: 'spicy', spicy: 'action', action: 'dark', dark: 'draft' })[moodOf(cur().scene)];
+const nextMood = () => ({ draft: 'slow', slow: 'romance', romance: 'spicy', spicy: 'action', action: 'dark', dark: 'draft' })[moodOf(cur().scene)];
 
 // Setting the mood (AI settings > Which AI does what): reads the beats, your direction and the last
 // paragraphs, and switches the AI (Full auto), offers a one-tap switch, or stays quiet (Off).
@@ -225,7 +227,7 @@ function moodCheck({ direction = '' } = {}) {
   const tip = $('#mood-tip');
   if (!tip) return;
   tip.dataset.mood = r.mood;
-  tip.innerHTML = `<span>${r.mood === 'spicy' ? 'This is heating up.' : r.mood === 'slow' ? 'This reads like slow burn.' : r.mood === 'action' ? 'A fight is starting.' : r.mood === 'dark' ? 'This is turning dark.' : 'This part reads like banter.'} Switch the AI to <b>${MOOD_NAMES[r.mood]}</b>?</span>
+  tip.innerHTML = `<span>${r.mood === 'spicy' ? 'This is heating up.' : r.mood === 'slow' ? 'This reads like slow burn.' : r.mood === 'action' ? 'A fight is starting.' : r.mood === 'dark' ? 'This is turning dark.' : r.mood === 'romance' ? 'This is an emotional moment.' : 'This part reads like banter.'} Switch the AI to <b>${MOOD_NAMES[r.mood]}</b>?</span>
     <button class="btn btn-gold sm" data-mood-tip="yes">Switch to ${MOOD_NAMES[r.mood]}</button><button class="btn-ghost label" data-mood-tip="no">Not now</button>`;
   tip.hidden = false;
 }
@@ -487,12 +489,13 @@ function modeSwitch() {
   const task = sceneTask();
   const pick = pickModel(state.settings, task);
   if (!pick) return modelLine('draft');
-  const label = { draft: 'Story model', slow: 'Slow burn model', spicy: 'Steamy model', group: 'Group steamy model (4+ people)', action: 'Action model', dark: 'Dark & psychological model' }[task];
-  const note = { draft: 'Flip to Slow burn for the longing and tension, or Steamy when it heats up.', slow: 'Slow burn is on for this scene: lingering looks, tension, almost-touches.', spicy: `Steamy is on for this scene. With ${GROUP_SIZE} or more people in it, the Group model takes over.`, group: 'Steamy is on, and with 4 or more people the Group model writes it, keeping track of who is where.', action: 'Action is on for this scene: blow by blow, with every position, weapon and injury tracked.', dark: 'Dark is on for this scene: dread, power and what it does to the mind, with the aftermath carried forward.' }[task];
+  const label = { draft: 'Story model', slow: 'Slow burn model', romance: 'Romance & emotion model', spicy: 'Steamy model', group: 'Group steamy model (4+ people)', action: 'Action model', dark: 'Dark & psychological model' }[task];
+  const note = { draft: 'Flip to Slow burn for the longing and tension, or Steamy when it heats up.', slow: 'Slow burn is on for this scene: lingering looks, tension, almost-touches.', romance: 'Romance is on for this scene: confessions, jealousy, aftercare and the moments that make a reader fall for him, written all the way through.', spicy: `Steamy is on for this scene. With ${GROUP_SIZE} or more people in it, the Group model takes over.`, group: 'Steamy is on, and with 4 or more people the Group model writes it, keeping track of who is where.', action: 'Action is on for this scene: blow by blow, with every position, weapon and injury tracked.', dark: 'Dark is on for this scene: dread, power and what it does to the mind, with the aftermath carried forward.' }[task];
   return `<div class="mode-switch">
       <div class="seg sm" role="group" aria-label="Writing mode">
         <button class="${task === 'draft' ? 'on' : ''}" data-mode-set="draft" title="Use your Story model for banter, plot and everyday scenes">Story &amp; banter</button>
         <button class="${task === 'slow' ? 'on' : ''}" data-mode-set="slow" title="Use your Slow burn model for tension and longing (Ctrl+Shift+B)">Slow burn</button>
+        <button class="${task === 'romance' ? 'on' : ''}" data-mode-set="romance" title="Use your Romance model for confessions, jealousy, aftercare and book-boyfriend moments (Ctrl+Shift+L)">💕 Romance</button>
         <button class="${task === 'action' ? 'on' : ''}" data-mode-set="action" title="Use your Action model for fights, chases and danger (Ctrl+Shift+F)">⚔ Action</button>
         <button class="${task === 'dark' ? 'on' : ''}" data-mode-set="dark" title="Use your Dark model for torture, captivity and psychological drama (Ctrl+Shift+K)">🖤 Dark</button>
         <button class="${task === 'spicy' || task === 'group' ? 'on' : ''}" data-mode-set="spicy" title="Use your Steamy model for this scene (Ctrl+Shift+H)">🔥 Steamy</button>
@@ -500,7 +503,7 @@ function modeSwitch() {
       <label class="lbl">${label}</label>
       <select class="field sm" data-mode-model="${task}">${modelChoices(task)}</select>
       ${task === 'spicy' || task === 'group' || task === 'action' || task === 'dark' ? stagingBox() : ''}
-      <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${note} Switch any time, even halfway through a scene: the toolbar button, Ctrl+Shift+B for Slow burn, Ctrl+Shift+H for Steamy, Ctrl+Shift+F for Action or Ctrl+Shift+K for Dark. Only the model changes, your beats and the story so far carry on.</p>
+      <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${note} Switch any time, even halfway through a scene: the toolbar button, Ctrl+Shift+B for Slow burn, Ctrl+Shift+L for Romance, Ctrl+Shift+H for Steamy, Ctrl+Shift+F for Action or Ctrl+Shift+K for Dark. Only the model changes, your beats and the story so far carry on.</p>
     </div>`;
 }
 
@@ -526,12 +529,16 @@ function aiPanel() {
       <label class="lbl">[Bracket] notes</label>
       <p class="muted small">Type notes like <code>[make him angrier]</code> right after any line in the scene. Then press one button and every note is carried out at once, keeping the whole scene consistent.</p>
       <button class="btn btn-outline sm" data-ai="brackets">✦ Do all [notes] in this scene</button>
+      <label class="lbl">✏ Final polish</label>
+      <p class="muted small">When a scene is finished: a light line edit for word choice, rhythm and repeated words, using your Final polish model. What happens and how it sounds stay the same. To polish one passage, select it and press ✏ Final polish above.</p>
+      <button class="btn btn-outline sm" data-ai="polish-scene">✏ Polish this scene</button>
     </div>
     ${fixPanel()}
     <div class="pblock ai-out ${W.output || W.busy ? '' : 'hidden'}" id="ai-out">
-      <div class="label small gold">${{ rewrite: 'Rewrite', whole: 'Whole scene with your notes done', continue: 'Draft', say: 'Your moment, written' }[W.outputMode] || 'Draft'} ${W.busy ? '<span class="pulse">writing…</span>' : ''}</div>
+      <div class="label small gold">${W.outputMode === 'whole' && W.lastPrompt?.task === 'polish' ? 'Polished scene' : { rewrite: 'Rewrite', whole: 'Whole scene with your notes done', continue: 'Draft', say: 'Your moment, written' }[W.outputMode] || 'Draft'} ${W.busy ? '<span class="pulse">writing…</span>' : ''}</div>
       ${W.outputMode === 'rewrite' && W.original ? `<details class="before"><summary class="small muted">Show the original</summary><p class="small muted">${esc(W.original)}</p></details>` : ''}
       ${W.retried ? '<p class="small gold">The first try barely changed anything, so Bookmagic asked again.</p>' : ''}
+      ${W.outputMode === 'whole' && W.lastPrompt?.task === 'polish' && W.original && W.output && !W.busy ? `<p class="small gold">✏ Polish changed about ${Math.max(1, Math.round((1 - sameness(W.original, W.output)) * 100))}% of the wording. The events and voice stay the same.</p>` : ''}
       <div class="ai-text" id="ai-text">${paras(W.output)}</div>
       ${!W.busy ? driftGuard() + flowGuard() : ''}
       <div class="row-actions">
@@ -739,7 +746,7 @@ async function runStream(mode, prompt, task = sceneTask(), opts = {}) {
     toast(e.message, 'error');
   }
   W.busy = null;
-  if (W && mode === 'rewrite' && !opts.retried && W.output && W.original && sameness(W.original, W.output) > 0.85 && W.retryPrompt) {
+  if (W && mode === 'rewrite' && !opts.retried && W.output && W.original && sameness(W.original, W.output) > (task === 'polish' ? 0.98 : 0.85) && W.retryPrompt) {
     return runStream(mode, W.retryPrompt, task, { retried: true });
   }
   if (W && state.ui.rightTab === 'ai') renderPanel();
@@ -772,7 +779,13 @@ async function aiAction(el) {
     if (el.dataset.mode === 'custom' && !custom) { toast('Type what you want done first.'); return; }
     const mode = custom ? 'rephrase' : el.dataset.mode;
     W.retryPrompt = rewritePrompt(p, W.sceneId, text, mode, custom, { retry: true });
-    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, mode, custom), mode === 'intensify' ? (isGroupScene(p, cur().scene) ? 'group' : 'spicy') : sceneTask());
+    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, mode, custom), mode === 'intensify' ? (isGroupScene(p, cur().scene) ? 'group' : 'spicy') : mode === 'polish' ? 'polish' : sceneTask());
+  }
+  if (kind === 'polish-scene') {
+    const text = $('#editor').innerText.trim();
+    if (countWords(text) < 30) { toast('Write some of the scene first.'); return; }
+    W.original = text;
+    return runStream('whole', polishScenePrompt(p, W.sceneId, text), 'polish');
   }
   if (kind === 'brackets') {
     const text = $('#editor').innerText;
@@ -808,7 +821,7 @@ async function aiAction(el) {
     if (!htmlToText(scene.html)) { toast('Write some of the scene first.'); return; }
     el.textContent = '✦ Summarising…';
     try {
-      scene.summary = (await completeText({ settings: state.settings, task: 'chat', ...summaryPrompt(p, W.sceneId) })).trim();
+      scene.summary = (await completeText({ settings: state.settings, task: 'memory', ...summaryPrompt(p, W.sceneId) })).trim();
       touch(p);
       renderPanel();
     } catch (e) { toast(e.message, 'error'); el.textContent = '✦ Summarise'; }
@@ -968,6 +981,7 @@ function bindWrite(main) {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); setMood(cur().scene.slow ? 'draft' : 'slow'); }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setMood(cur().scene.action ? 'draft' : 'action'); }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setMood(cur().scene.dark ? 'draft' : 'dark'); }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') { e.preventDefault(); setMood(cur().scene.romance ? 'draft' : 'romance'); }
   });
   ed.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && ed.innerHTML && !ed.innerHTML.includes('<p') && !ed.innerHTML.includes('<div')) {
@@ -1143,7 +1157,7 @@ function bindWrite(main) {
   });
   main.addEventListener('change', e => {
     if (e.target.dataset.sceneField === 'pov') renderPanel();
-    if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; if (e.target.checked) { cur().scene.slow = false; cur().scene.action = false; cur().scene.dark = false; } touch(W.p); heatButton(); }
+    if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; if (e.target.checked) { cur().scene.slow = false; cur().scene.action = false; cur().scene.dark = false; cur().scene.romance = false; } touch(W.p); heatButton(); }
     if (e.target.matches('[data-mode-model]')) {
       const [provider, ...rest] = e.target.value.split('::');
       state.settings.tasks[e.target.dataset.modeModel] = { provider: provider || '', model: rest.join('::') || '' };
