@@ -26,21 +26,29 @@ const SLOW = [
   /\bbrush(es|ed)? (of )?(his|her) (fingers|hand|arm)\b/, /\bhis hand on (her|my) (back|waist|arm)\b/, /\bclose enough to\b/, /\btoo close\b/,
   /\bjealous/, /\bflirt/, /\bchemistry\b/, /\battract/, /\bcrush\b/, /\bfalling for\b/, /\bfeelings for\b/, /\bdate\b/, /\bdance(s|d)? with\b/, /\bromantic\b/, /\bintimate\b/, /\bunresolved\b/,
 ];
-const COOL = [/\bfight\b/, /\bbattle\b/, /\bchase\b/, /\bmeeting\b/, /\binvestigat/, /\bplan(s|ning)?\b/, /\bfamily dinner\b/, /\bbanter\b/, /\bjoke/, /\bfunny\b/, /\bfriends?\b/, /\bwork\b/, /\bclue\b/];
+const FIGHT = [
+  /\bfight(s|ing)?\b/, /\bbattle\b/, /\bbrawl/, /\bambush/, /\battack(s|ed|ing)?\b/, /\bpunch/, /\bkick(s|ed)?\b/, /\bstab/, /\bslash/, /\bswing(s)? (at|the)\b/,
+  /\bsword/, /\bblade\b/, /\bknife\b/, /\bdagger/, /\bgun\b/, /\bpistol/, /\brifle/, /\bshot\b/, /\bshoot/, /\bfired?\b/, /\bbullet/,
+  /\bblood\b/, /\bbleed/, /\bwound/, /\bbruise/, /\bbroken (rib|nose|arm)/, /\bdodge/, /\bduck(s|ed)?\b/, /\bparr(y|ied)/, /\bgrapple/, /\bchoke/,
+  /\bchase\b/, /\bescape\b/, /\bkill(s|ed)?\b/, /\bthug/, /\bgang\b/, /\bfistfight/, /\bshootout/, /\bwar\b/, /\bcombat/, /\bviolen/,
+];
+const COOL = [/\bmeeting\b/, /\binvestigat/, /\bplan(s|ning)?\b/, /\bfamily dinner\b/, /\bbanter\b/, /\bjoke/, /\bfunny\b/, /\bfriends?\b/, /\bwork\b/, /\bclue\b/];
 
 const count = (list, t) => list.reduce((n, re) => n + ((t.match(new RegExp(re.source, 'g')) || []).length), 0);
 
-// mood: 'draft' (Banter), 'slow', 'spicy'
+// mood: 'draft' (Banter), 'slow', 'spicy', 'action'
 export function readMood({ beats = '', direction = '', recent = '' }) {
   const ahead = `${direction} ${beats}`.toLowerCase();
   const back = recent.slice(-1500).toLowerCase();
   const hot = count(STEAMY, ahead) * 2 + count(STEAMY, back);
   const warm = count(SLOW, ahead) * 2 + count(SLOW, back);
   const cool = count(COOL, ahead);
-  if (hot >= 4) return { mood: 'spicy', score: hot };
+  const fight = count(FIGHT, ahead) * 2 + count(FIGHT, back);
+  if (hot >= 4 && hot >= fight) return { mood: 'spicy', score: hot };
+  if (fight >= 5 && fight > warm) return { mood: 'action', score: fight };
   if (warm >= 4 && warm > hot) return { mood: 'slow', score: warm };
-  if (hot + warm <= 1 && (cool > 0 || ahead.trim())) return { mood: 'draft', score: cool };
+  if (hot + warm + fight <= 1 && (cool > 0 || ahead.trim())) return { mood: 'draft', score: cool };
   return null; // not sure: leave it as it is
 }
 
-export const MOOD_NAMES = { draft: 'Banter', slow: 'Slow burn', spicy: '🔥 Steamy' };
+export const MOOD_NAMES = { draft: 'Banter', slow: 'Slow burn', spicy: '🔥 Steamy', action: '⚔ Action' };

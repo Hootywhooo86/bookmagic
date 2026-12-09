@@ -61,7 +61,7 @@ export function renderWrite(main, p, sceneId) {
           ${featureOn('readAloud') && canSpeak() ? '<button data-cmd="read-aloud" title="Read this scene out loud, a voice per character">🔊 Read aloud</button>' : ''}
           <span class="grow"></span>
           <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">✦ Find the word</button>
-          <button data-cmd="heat" class="heat-btn" id="heat-btn" title="Click to switch Banter, Slow burn, Steamy (Ctrl+Shift+B slow burn, Ctrl+Shift+H steamy). Only the AI model changes; the beats, voice and story so far stay the same.">Banter</button>
+          <button data-cmd="heat" class="heat-btn" id="heat-btn" title="Click to switch Banter, Slow burn, Steamy, Action (Ctrl+Shift+B slow burn, Ctrl+Shift+H steamy, Ctrl+Shift+F action). Only the AI model changes; the beats, voice and story so far stay the same.">Banter</button>
           <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">✦ Continue</button>
           <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">✦ Rewrite</button>
           <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">✦ Do [notes]</button>
@@ -174,20 +174,22 @@ function openScene(id) {
 // Banter / Slow burn / Steamy, from the toolbar, the AI tab or the shortcuts
 // (Ctrl+Shift+B slow burn, Ctrl+Shift+H steamy). Only the model changes: the scene's beats,
 // POV voice, Codex and story so far all go to the AI exactly as before.
-const MOODS = { draft: 'Banter', slow: 'Slow burn', spicy: '🔥 Steamy' };
-const moodOf = scene => scene?.spicy ? 'spicy' : scene?.slow ? 'slow' : 'draft';
+const MOODS = { draft: 'Banter', slow: 'Slow burn', spicy: '🔥 Steamy', action: '⚔ Action' };
+const moodOf = scene => scene?.spicy ? 'spicy' : scene?.slow ? 'slow' : scene?.action ? 'action' : 'draft';
 function heatButton() {
   const b = $('#heat-btn');
   if (!b || !W) return;
   const m = moodOf(cur().scene);
   b.classList.toggle('on', m === 'spicy');
   b.classList.toggle('slow', m === 'slow');
+  b.classList.toggle('action', m === 'action');
   b.innerHTML = m === 'spicy' && isGroupScene(W.p, cur().scene) ? '🔥 Steamy · group' : MOODS[m];
 }
 function setMood(mood, { quiet = false } = {}) {
   const { scene } = cur();
   scene.spicy = mood === 'spicy';
   scene.slow = mood === 'slow';
+  scene.action = mood === 'action';
   touch(W.p);
   heatButton();
   hideMoodTip();
@@ -197,7 +199,7 @@ function setMood(mood, { quiet = false } = {}) {
   const pick = pickModel(state.settings, task);
   toast(`${task === 'group' ? '🔥 Steamy (group of 4+)' : MOODS[mood]} on${pick ? ` (${pick.model})` : ''}. Your beats and the story so far carry on as they were.`);
 }
-const nextMood = () => ({ draft: 'slow', slow: 'spicy', spicy: 'draft' })[moodOf(cur().scene)];
+const nextMood = () => ({ draft: 'slow', slow: 'spicy', spicy: 'action', action: 'draft' })[moodOf(cur().scene)];
 
 // Setting the mood (AI settings > Which AI does what): reads the beats, your direction and the last
 // paragraphs, and switches the AI (Full auto), offers a one-tap switch, or stays quiet (Off).
@@ -219,7 +221,7 @@ function moodCheck({ direction = '' } = {}) {
   const tip = $('#mood-tip');
   if (!tip) return;
   tip.dataset.mood = r.mood;
-  tip.innerHTML = `<span>${r.mood === 'spicy' ? 'This is heating up.' : r.mood === 'slow' ? 'This reads like slow burn.' : 'This part reads like banter.'} Switch the AI to <b>${MOOD_NAMES[r.mood]}</b>?</span>
+  tip.innerHTML = `<span>${r.mood === 'spicy' ? 'This is heating up.' : r.mood === 'slow' ? 'This reads like slow burn.' : r.mood === 'action' ? 'A fight is starting.' : 'This part reads like banter.'} Switch the AI to <b>${MOOD_NAMES[r.mood]}</b>?</span>
     <button class="btn btn-gold sm" data-mood-tip="yes">Switch to ${MOOD_NAMES[r.mood]}</button><button class="btn-ghost label" data-mood-tip="no">Not now</button>`;
   tip.hidden = false;
 }
@@ -437,6 +439,11 @@ function stagingBox() {
   const st = scene.staging || [];
   const val = n => esc(st.find(x => x.name.toLowerCase() === n.toLowerCase())?.where || '');
   const group = cast.length >= GROUP_SIZE;
+  if (sceneTask() === 'action') return `<div class="staging" id="staging">
+      <label class="lbl">Who's where in the fight <span class="muted">(optional: position, weapon, injuries, how tired)</span></label>
+      ${cast.map(n => `<div class="stage-row"><span>${esc(n)}</span><input class="field sm" data-stage="${esc(n)}" value="${val(n)}" placeholder="e.g. on the stairs, knife in left hand, cut over the eye"></div>`).join('')}
+      <div class="stage-row"><input class="field sm" data-stage-new placeholder="Someone else (an attacker, a guard)? Type a name, press Enter"></div>
+    </div>`;
   return `<div class="staging ${W.stagingAsk === scene.id ? 'ask' : ''}" id="staging">
       <label class="lbl">Who's where ${group ? `<span class="muted">(${cast.length} people: group scene)</span>` : `<span class="muted">(${cast.length} in this scene; ${GROUP_SIZE}+ switches to the Group model)</span>`}</label>
       ${W.stagingAsk === scene.id ? '<p class="small"><b>Before writing:</b> tell the AI where everyone is and how they\'re positioned, so nobody gets lost. Leave any blank and press Write again to go anyway.</p>' : ''}
@@ -469,18 +476,19 @@ function modeSwitch() {
   const task = sceneTask();
   const pick = pickModel(state.settings, task);
   if (!pick) return modelLine('draft');
-  const label = { draft: 'Story model', slow: 'Slow burn model', spicy: 'Steamy model', group: 'Group steamy model (4+ people)' }[task];
-  const note = { draft: 'Flip to Slow burn for the longing and tension, or Steamy when it heats up.', slow: 'Slow burn is on for this scene: lingering looks, tension, almost-touches.', spicy: `Steamy is on for this scene. With ${GROUP_SIZE} or more people in it, the Group model takes over.`, group: 'Steamy is on, and with 4 or more people the Group model writes it, keeping track of who is where.' }[task];
+  const label = { draft: 'Story model', slow: 'Slow burn model', spicy: 'Steamy model', group: 'Group steamy model (4+ people)', action: 'Action model' }[task];
+  const note = { draft: 'Flip to Slow burn for the longing and tension, or Steamy when it heats up.', slow: 'Slow burn is on for this scene: lingering looks, tension, almost-touches.', spicy: `Steamy is on for this scene. With ${GROUP_SIZE} or more people in it, the Group model takes over.`, group: 'Steamy is on, and with 4 or more people the Group model writes it, keeping track of who is where.', action: 'Action is on for this scene: blow by blow, with every position, weapon and injury tracked.' }[task];
   return `<div class="mode-switch">
       <div class="seg sm" role="group" aria-label="Writing mode">
         <button class="${task === 'draft' ? 'on' : ''}" data-mode-set="draft" title="Use your Story model for banter, plot and everyday scenes">Story &amp; banter</button>
         <button class="${task === 'slow' ? 'on' : ''}" data-mode-set="slow" title="Use your Slow burn model for tension and longing (Ctrl+Shift+B)">Slow burn</button>
+        <button class="${task === 'action' ? 'on' : ''}" data-mode-set="action" title="Use your Action model for fights, chases and danger (Ctrl+Shift+F)">⚔ Action</button>
         <button class="${task === 'spicy' || task === 'group' ? 'on' : ''}" data-mode-set="spicy" title="Use your Steamy model for this scene (Ctrl+Shift+H)">🔥 Steamy</button>
       </div>
       <label class="lbl">${label}</label>
       <select class="field sm" data-mode-model="${task}">${modelChoices(task)}</select>
-      ${task === 'spicy' || task === 'group' ? stagingBox() : ''}
-      <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${note} Switch any time, even halfway through a scene: the toolbar button, Ctrl+Shift+B for Slow burn or Ctrl+Shift+H for Steamy. Only the model changes, your beats and the story so far carry on.</p>
+      ${task === 'spicy' || task === 'group' || task === 'action' ? stagingBox() : ''}
+      <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${note} Switch any time, even halfway through a scene: the toolbar button, Ctrl+Shift+B for Slow burn, Ctrl+Shift+H for Steamy or Ctrl+Shift+F for Action. Only the model changes, your beats and the story so far carry on.</p>
     </div>`;
 }
 
@@ -921,6 +929,7 @@ function bindWrite(main) {
     }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); setMood(cur().scene.spicy ? 'draft' : 'spicy'); }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); setMood(cur().scene.slow ? 'draft' : 'slow'); }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setMood(cur().scene.action ? 'draft' : 'action'); }
   });
   ed.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && ed.innerHTML && !ed.innerHTML.includes('<p') && !ed.innerHTML.includes('<div')) {
@@ -1096,7 +1105,7 @@ function bindWrite(main) {
   });
   main.addEventListener('change', e => {
     if (e.target.dataset.sceneField === 'pov') renderPanel();
-    if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; if (e.target.checked) cur().scene.slow = false; touch(W.p); heatButton(); }
+    if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; if (e.target.checked) { cur().scene.slow = false; cur().scene.action = false; } touch(W.p); heatButton(); }
     if (e.target.matches('[data-mode-model]')) {
       const [provider, ...rest] = e.target.value.split('::');
       state.settings.tasks[e.target.dataset.modeModel] = { provider: provider || '', model: rest.join('::') || '' };

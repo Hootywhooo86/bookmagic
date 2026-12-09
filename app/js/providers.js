@@ -185,6 +185,10 @@ export function baseUrlFor(provider, settings) {
 
 // The model the app would pick for a task when the writer has not chosen one.
 export function suggestedModel(settings, task) {
+  if (task === 'action') {
+    const d = settings.tasks?.draft;
+    return d && d.provider && d.model ? d : suggestedModel(settings, 'draft');
+  }
   if (task === 'group') {
     const sp = settings.tasks?.spicy;
     return sp && sp.provider && sp.model ? sp : suggestedModel(settings, 'spicy');

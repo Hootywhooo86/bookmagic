@@ -11,6 +11,7 @@ const TASKS = [
   { id: 'slow', label: 'Slow burn', hint: 'Used for scenes marked Slow burn: tension, longing, lingering looks, the almost-kiss. Starts on Kimi K3.1 Pro through OpenRouter. Flip a scene to Slow burn in the editor while you write.' },
   { id: 'spicy', label: 'Steamy scenes', hint: 'Switches in by itself for scenes marked Steamy and for "More intense". Pick an 18+ friendly model. You can flip between Story, Slow burn and Steamy in the editor while you write.' },
   { id: 'group', label: 'Steamy scenes (4+ characters / group)', hint: 'Takes over from the Steamy model when 4 or more people are in the scene. Asks you who\'s where first (body positions, places in the room) and keeps track of everyone. Automatic uses your Steamy model.' },
+  { id: 'action', label: 'Action & fights', hint: 'Used for scenes marked Action: fights, chases, danger, violence. Some models soften or cut violence, so pick one that doesn\'t (Grok, DeepSeek and GLM write it fully). Tracks who\'s where, weapons and injuries. Automatic uses your Story model.' },
   { id: 'voice', label: 'Deep voice check', hint: 'Line-by-line notes on POV drift. A careful, strong model gives the best notes.' },
 ];
 
@@ -108,7 +109,7 @@ export function renderSettings(main) {
             <select class="field" data-task="${t.id}" ${connected.length ? '' : 'disabled'}>${modelOptions(t.id)}</select>
           </div>`).join('')}
         <div class="task">
-          <div><span class="label">Setting the mood</span><p class="muted small">Reads the beats, your direction and the last few paragraphs (on this device, free), and moves between Banter, Slow burn and Steamy. ${esc(AUTO_MODES.find(m => m.id === autoMode()).hint)}</p></div>
+          <div><span class="label">Setting the mood</span><p class="muted small">Reads the beats, your direction and the last few paragraphs (on this device, free), and moves between Banter, Slow burn, Steamy and Action. ${esc(AUTO_MODES.find(m => m.id === autoMode()).hint)}</p></div>
           <div class="seg sm auto-mood" role="group" aria-label="Setting the mood">${AUTO_MODES.map(m => `<button class="${autoMode() === m.id ? 'on' : ''}" data-auto-mood="${m.id}">${m.label}</button>`).join('')}</div>
         </div>
         <div class="task">
