@@ -6,7 +6,7 @@ import { state, esc, paras, touch, toast } from './app.js';
 import { allScenes, htmlToText, countWords } from './store.js';
 import { streamText, pickModel } from './ai.js';
 import { readMood, autoMode } from './mood.js';
-import { beatsPrompt } from './prompts.js';
+import { beatsPrompt, isGroupScene } from './prompts.js';
 
 let AP = null;
 
@@ -119,7 +119,7 @@ async function writeCurrent(note = '') {
   a.abort = new AbortController();
   let last = 0;
   try {
-    for await (const t of streamText({ settings: state.settings, task: scene.spicy ? 'spicy' : scene.slow ? 'slow' : 'draft', action: 'autopilot', ...prompt, signal: a.abort.signal })) {
+    for await (const t of streamText({ settings: state.settings, task: scene.spicy ? (isGroupScene(a.p, scene) ? 'group' : 'spicy') : scene.slow ? 'slow' : 'draft', action: 'autopilot', ...prompt, signal: a.abort.signal })) {
       a.out += t;
       if (Date.now() - last > 250) {
         last = Date.now();

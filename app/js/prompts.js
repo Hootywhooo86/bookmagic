@@ -28,6 +28,27 @@ export function codexFor(p, text) {
   const linked = mentionsIn(p.codex.filter(e => !found.includes(e)), found.map(e => e.description || '').join('\n'));
   return { found, linked };
 }
+// Who is in a scene: the POV, everyone named in the beats or the scene so far, and anyone given a
+// place in "Who's where". Four or more in a steamy scene = a group scene with its own model.
+export function sceneCast(p, scene) {
+  const text = (scene.summary || '') + '\n' + htmlToText(scene.html || '').slice(-4000);
+  const chars = mentionsIn(p.codex.filter(e => e.type === 'character'), text);
+  const pov = p.codex.find(e => e.id === scene.pov);
+  if (pov && !chars.includes(pov)) chars.unshift(pov);
+  const names = chars.map(e => e.name);
+  for (const s of scene.staging || []) if (s.name && s.where && !names.some(n => n.toLowerCase() === s.name.toLowerCase())) names.push(s.name);
+  return names;
+}
+export const GROUP_SIZE = 4;
+export const isGroupScene = (p, scene) => !!scene.spicy && sceneCast(p, scene).length >= GROUP_SIZE;
+function stagingBlock(p, scene) {
+  if (!isGroupScene(p, scene)) return '';
+  const cast = sceneCast(p, scene);
+  const where = new Map((scene.staging || []).filter(s => s.where).map(s => [s.name.toLowerCase(), s.where]));
+  const lines = cast.map(n => `- ${n}: ${where.get(n.toLowerCase()) || '(not given: place them clearly the first time they act)'}`);
+  return `GROUP SCENE: ${cast.length} people (${cast.join(', ')}). Keep track of every one of them in every beat: where each body is, what each person's hands and mouth are doing, who is watching whom. Nobody vanishes or teleports. When someone moves, show the move on the page. Keep anatomy and positions physically possible and consistent.\nWHO'S WHERE (the author's staging; follow it):\n${lines.join('\n')}`;
+}
+
 function codexBlock(entries, linked = []) {
   if (!entries.length && !linked.length) return '';
   return 'CODEX (people, places and lore in play; their notes are canon):\n' + entries.map(e => codexLine(e)).join('\n') +
@@ -96,6 +117,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
     correctionsBlock(p, scene.pov),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
     scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',
+    stagingBlock(p, scene),
   ].filter(Boolean);
   return { context: parts.join('\n\n'), text, pov, scene };
 }
