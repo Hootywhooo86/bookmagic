@@ -6,7 +6,7 @@ import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
 import { continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt } from './prompts.js';
 import { uid } from './store.js';
 import { quickCheck, deepCheckPrompt } from './voice.js';
-import { providerById } from './providers.js';
+import { providerById, PROVIDERS, modelsFor, isConnected, TAG_LABELS } from './providers.js';
 import { howBox, handleHowClick } from './help.js';
 import { persistSettings } from './app.js';
 import { sceneVersions } from './drafts.js';
@@ -278,7 +278,7 @@ function scenePanel() {
       <label class="lbl">Summary and beats <button class="link-btn" data-ai="summary" title="Write the summary from the scene text">✦ Summarise</button></label>
       <p class="muted small help">A few lines on what happens. It shows on your Plan, and the AI follows it when it helps you write.</p>
       <textarea class="field" rows="6" data-scene-field="summary" placeholder="e.g. Mara meets the clerk at the dock and decides she doesn't like him.">${esc(scene.summary)}</textarea>
-      <label class="check small"><input type="checkbox" data-scene-spicy ${scene.spicy ? 'checked' : ''}> Steamy scene <span class="muted">(the Spice check compares these for repeated moves)</span></label>
+      <label class="check small"><input type="checkbox" data-scene-spicy ${scene.spicy ? 'checked' : ''}> Steamy scene <span class="muted">(writes with your Steamy model, and the Spice check compares these for repeated moves)</span></label>
     </div>
     <div class="pblock row-actions">
       <button class="btn btn-outline sm" data-scene-move="-1" ${idx === 0 ? 'disabled' : ''}>Move up</button>
@@ -328,6 +328,43 @@ function modelLine(task) {
   return `<p class="muted small model-line">Using <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)} · <a href="#/settings">change</a></p>`;
 }
 
+// Story vs Steamy: each scene writes with the Story model, or the Steamy model when marked steamy.
+function sceneTask() { return cur()?.scene?.spicy ? 'spicy' : 'draft'; }
+
+function modelChoices(task) {
+  const s = state.settings;
+  const chosen = s.tasks[task] || {};
+  const label = pk => pk ? `${esc(pk.model)}` : 'none';
+  const auto = task === 'spicy' && !(chosen.provider && chosen.model) ? pickModel(s, 'spicy') : null;
+  let html = `<option value="">Automatic${auto ? ` (${label(auto)})` : ''}</option>`;
+  PROVIDERS.filter(p => isConnected(p, s)).forEach(p => {
+    const models = modelsFor(p, s);
+    if (!models.length) return;
+    html += `<optgroup label="${esc(p.name)}">` + models.map(m => {
+      const v = `${p.id}::${m.id}`;
+      const hot = m.tags?.includes('spicy') ? '🔥 ' : '';
+      return `<option value="${esc(v)}" ${chosen.provider === p.id && chosen.model === m.id ? 'selected' : ''}>${hot}${esc(m.label)}</option>`;
+    }).join('') + '</optgroup>';
+  });
+  return html;
+}
+
+function modeSwitch() {
+  const task = sceneTask();
+  const pick = pickModel(state.settings, task);
+  if (!pick) return modelLine('draft');
+  const hot = task === 'spicy';
+  return `<div class="mode-switch">
+      <div class="seg sm" role="group" aria-label="Writing mode">
+        <button class="${hot ? '' : 'on'}" data-mode-set="draft" title="Use your Story model for banter, plot and everyday scenes">Story &amp; banter</button>
+        <button class="${hot ? 'on' : ''}" data-mode-set="spicy" title="Use your Steamy model for this scene">🔥 Steamy</button>
+      </div>
+      <label class="lbl">${hot ? 'Steamy model' : 'Story model'}</label>
+      <select class="field sm" data-mode-model="${task}">${modelChoices(task)}</select>
+      <p class="muted small model-line">Writing with <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)}. ${hot ? 'This scene is marked steamy, so every AI action here uses the Steamy model.' : 'Flip to Steamy when the scene heats up. "More intense" always uses the Steamy model.'}</p>
+    </div>`;
+}
+
 function aiPanel() {
   const { scene } = cur();
   const empty = !htmlToText(scene.html);
@@ -335,7 +372,7 @@ function aiPanel() {
     ${sayPanel()}
     ${wordPanel()}
     <div class="pblock">
-      ${modelLine('draft')}
+      ${modeSwitch()}
       <label class="lbl">Continue the scene</label>
       <div class="ai-row">
         <select class="field sm" id="ai-words"><option value="120">~120 words</option><option value="250" selected>~250 words</option><option value="500">~500 words</option></select>
@@ -517,7 +554,7 @@ const sameness = (a, b) => {
   return n / Math.max(1, Math.max(A.size, B.size));
 };
 
-async function runStream(mode, prompt, task = 'draft', opts = {}) {
+async function runStream(mode, prompt, task = sceneTask(), opts = {}) {
   W.abort?.abort();
   W.retried = !!opts.retried;
   W.abort = new AbortController();
@@ -569,7 +606,7 @@ async function aiAction(el) {
     if (el.dataset.mode === 'custom' && !custom) { toast('Type what you want done first.'); return; }
     const mode = custom ? 'rephrase' : el.dataset.mode;
     W.retryPrompt = rewritePrompt(p, W.sceneId, text, mode, custom, { retry: true });
-    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, mode, custom));
+    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, mode, custom), mode === 'intensify' ? 'spicy' : sceneTask());
   }
   if (kind === 'brackets') {
     const text = $('#editor').innerText;
@@ -822,6 +859,8 @@ function bindWrite(main) {
       toast('Suggestion applied.');
       return;
     }
+    const ms = t.closest('[data-mode-set]');
+    if (ms) { const { scene } = cur(); scene.spicy = ms.dataset.modeSet === 'spicy'; touch(p); renderPanel(); return; }
     const status = t.closest('[data-status]');
     if (status) { cur().scene.status = status.dataset.status; touch(p); renderPanel(); renderTree(); return; }
     if (t.closest('[data-scene-move]')) {
@@ -916,6 +955,12 @@ function bindWrite(main) {
   main.addEventListener('change', e => {
     if (e.target.dataset.sceneField === 'pov') renderPanel();
     if (e.target.matches('[data-scene-spicy]')) { cur().scene.spicy = e.target.checked; touch(W.p); }
+    if (e.target.matches('[data-mode-model]')) {
+      const [provider, ...rest] = e.target.value.split('::');
+      state.settings.tasks[e.target.dataset.modeModel] = { provider: provider || '', model: rest.join('::') || '' };
+      persistSettings();
+      renderPanel();
+    }
   });
 }
 

@@ -13,6 +13,7 @@ export const TAG_LABELS = {
   free: 'Free tier',
   local: 'Runs offline',
   deep: 'Deep thinker',
+  spicy: '18+ friendly',
 };
 
 export const PROVIDERS = [
@@ -25,6 +26,10 @@ export const PROVIDERS = [
     starter: true,
     models: [
       { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', tags: ['best'], checked: true },
+      { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash (most used for adult roleplay, very cheap)', tags: ['spicy', 'value', 'fast'], checked: true },
+      { id: 'z-ai/glm-5.3', label: 'GLM 5.3 (good banter, cheap)', tags: ['spicy', 'value'], checked: true },
+      { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro (richer prose)', tags: ['spicy'], checked: false },
+      { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (few refusals)', tags: ['spicy'], checked: false },
       { id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra', tags: ['best'], checked: true },
       { id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2 (premium price)', tags: ['deep'], checked: true },
       { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro', tags: ['value'], checked: true },
@@ -180,6 +185,16 @@ export function baseUrlFor(provider, settings) {
 
 // The model the app would pick for a task when the writer has not chosen one.
 export function suggestedModel(settings, task) {
+  if (task === 'spicy') {
+    // Prefer a model marked 18+ friendly; otherwise steamy scenes use the drafting model.
+    for (const p of PROVIDERS) {
+      if (!isConnected(p, settings)) continue;
+      const m = modelsFor(p, settings).find(m => m.tags.includes('spicy') && !m.missing);
+      if (m) return { provider: p.id, model: m.id };
+    }
+    const d = settings.tasks?.draft;
+    return d && d.provider && d.model ? d : suggestedModel(settings, 'draft');
+  }
   const order = task === 'chat' ? ['value', 'fast', 'best'] : task === 'voice' ? ['best', 'deep', 'value'] : ['best', 'value'];
   for (const tag of order) {
     for (const p of PROVIDERS) {

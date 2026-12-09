@@ -628,3 +628,8 @@ body[data-view="backup"] .ai-pill{margin-left:0;}
 .backup-page section.card{margin:18px 0; padding:22px 24px;}
 .backup-page section p{margin:8px 0;}
 .backup-hint{margin-top:14px;}
+
+/* Story / Steamy writing mode */
+.mode-switch{display:grid; gap:6px; margin-bottom:12px;}
+.mode-switch .seg button{padding:7px 0;}
+.mode-switch .seg button[data-mode-set="spicy"].on{background:rgba(227,169,155,.16); color:var(--rose);}
