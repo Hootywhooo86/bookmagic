@@ -2,6 +2,7 @@
 import { state, $, $$, esc, persistSettings, toast } from './app.js';
 import { PROVIDERS, TAG_LABELS, providerById, modelsFor, isConnected, suggestedModel, baseUrlFor } from './providers.js';
 import { listModels, completeText } from './ai.js';
+import { signedIn, keysOn } from './sync.js';
 
 const TASKS = [
   { id: 'draft', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
@@ -89,7 +90,10 @@ export function renderSettings(main) {
     <div class="page-head">
       <div class="eyebrow label"><span class="diamond"></span>AI settings</div>
       <h1 class="display">Bring your own AI</h1>
-      <p class="lede">Connect any provider with your own key. Bookmagic sends your words straight from this browser to the provider you choose. Keys stay in this browser and are never sent to us.</p>
+      <p class="lede">Connect any provider with your own key. Bookmagic sends your words straight from this browser to the provider you choose. Keys are never sent to us.</p>
+      ${!signedIn() ? '<div class="hint velvet small"><span class="diamond"></span><div><b>Save these settings to your account:</b> <a href="#/account">sign in</a> and every provider, model choice and setting here follows you to your other computers.</div></div>'
+        : keysOn() ? '<p class="muted small"><span class="good">☁ Synced to your account</span>, keys included (locked with your passphrase).</p>'
+        : '<div class="hint velvet small"><span class="diamond"></span><div><b>☁ Your providers and model choices sync to your account.</b> The keys themselves only sync once you turn on key sync with a passphrase. <a href="#/account">Turn on key sync</a></div></div>'}
     </div>
 
     <section class="velvet card corners glow">

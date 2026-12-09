@@ -4,6 +4,7 @@
 import { state, $, esc, hooks, toast, addProject } from './app.js';
 import { idb, projectWords, today } from './store.js';
 import { saveSeries } from './series.js';
+import { driveCard, driveClick } from './gdrive.js';
 
 export const SB_URL = 'https://egyyyirkunmbrqmxhcoc.supabase.co';
 const SB_KEY = 'sb_publishable_NZqB3ApvM811yECUUIOcRA_6mOgsV0d';
@@ -214,6 +215,7 @@ async function doSync({ quiet = true } = {}) {
     }
     // 2. Series (shared universes) travel as one bundle.
     await syncSeries();
+    await syncPrefs();
     await syncKeys();
     // 3. Push what changed here.
     for (const id of [...meta.deletes]) {
@@ -278,7 +280,7 @@ export function noteDeleted(id) {
 // ---------- when to sync ----------
 let pushTimer = null;
 export function startSync() {
-  hooks.onSettings = () => { if (!signedIn() || !vault) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 3000); };
+  hooks.onSettings = () => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 3000); };
   loadVault();
   hooks.touch.push(() => { if (!signedIn()) return; clearTimeout(pushTimer); pushTimer = setTimeout(() => syncNow(), 15000); });
   setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 120000);
@@ -339,19 +341,53 @@ async function open(key, box) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct));
   return JSON.parse(dec.decode(pt));
 }
-const keyPayload = () => ({ providers: state.settings.providers, tasks: state.settings.tasks, creativity: state.settings.creativity, gdriveClientId: state.settings.gdriveClientId || '' });
+const keyPayload = () => structuredClone(state.settings);
+// Everything in AI settings except the keys themselves: synced for every signed-in user.
+const prefsPayload = () => {
+  const s = structuredClone(state.settings);
+  for (const c of Object.values(s.providers || {})) if (c) delete c.apiKey;
+  return s;
+};
+function applyPrefs(remote, { merge }) {
+  const s = state.settings;
+  const prov = {};
+  const ids = new Set([...Object.keys(remote.providers || {}), ...Object.keys(s.providers || {})]);
+  for (const id of ids) {
+    const mine = s.providers?.[id], theirs = remote.providers?.[id];
+    if (merge && mine) prov[id] = mine;                       // this device changed too: keep its entry
+    else prov[id] = { ...(theirs || {}), ...(mine?.apiKey ? { apiKey: mine.apiKey } : {}) };
+  }
+  for (const [k, v] of Object.entries(remote)) if (k !== 'providers' && !(merge && k in s)) s[k] = v;
+  if (!merge && remote.tasks) s.tasks = { ...s.tasks, ...remote.tasks };
+  s.providers = prov;
+  saveSettingsQuiet();
+}
+async function syncPrefs() {
+  const rows = await rest('user_kv?key=eq.prefs&select=data,updated_at');
+  const remote = rows?.[0];
+  const localDirty = JSON.stringify(prefsPayload()) !== meta.prefsJson;
+  if (remote?.data && remote.updated_at !== meta.prefsRemoteAt) {
+    applyPrefs(remote.data, { merge: localDirty && !!meta.prefsJson });
+    meta.prefsRemoteAt = remote.updated_at;
+    meta.prefsJson = JSON.stringify(prefsPayload());
+    hooks.afterKeys?.();
+  }
+  if (JSON.stringify(prefsPayload()) !== meta.prefsJson || !remote) {
+    const out = await rest('user_kv?on_conflict=user_id,key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation', body: { key: 'prefs', data: prefsPayload() } });
+    meta.prefsRemoteAt = (Array.isArray(out) ? out[0] : out)?.updated_at;
+    meta.prefsJson = JSON.stringify(prefsPayload());
+  }
+}
 function applyKeys(remote, { merge }) {
   const s = state.settings;
   if (merge) {
-    // Both sides changed: keep this device's entry for any provider that has a key here.
-    const prov = { ...(remote.providers || {}) };
-    for (const [id, c] of Object.entries(s.providers || {})) if (c?.apiKey || c?.enabled) prov[id] = c;
+    // Both sides changed: take the synced entry where it has a key, otherwise keep this device's.
+    const prov = { ...(s.providers || {}) };
+    for (const [id, c] of Object.entries(remote.providers || {})) if (c?.apiKey || !prov[id]) prov[id] = c;
     s.providers = prov;
   } else {
-    s.providers = remote.providers || {};
-    if (remote.tasks) s.tasks = { ...s.tasks, ...remote.tasks };
-    if (remote.creativity != null) s.creativity = remote.creativity;
-    if (remote.gdriveClientId) s.gdriveClientId = remote.gdriveClientId;
+    for (const [k, v] of Object.entries(remote)) s[k] = v;
+    s.tasks = { ...s.tasks, ...(remote.tasks || {}) };
   }
   saveSettingsQuiet();
 }
@@ -461,6 +497,7 @@ export function renderAccount(main) {
         <div class="row-actions"><button class="btn btn-gold sm" data-acc="sync">Sync now</button></div>
       </section>
       <section class="velvet card" id="keys-card"><h2 class="display sm">AI keys on every device</h2><p class="muted small">Checking…</p></section>
+      ${driveCard()}
       <section class="velvet card" id="cloud-card">
         <h2 class="display sm">Cloud backups</h2>
         <p>Besides the live copy, your account keeps <b>one copy of each book per day for the last ${KEEP_DAYS} days</b>. If something goes wrong, restore any of them as a separate copy, so your current book is never overwritten.</p>
@@ -470,7 +507,7 @@ export function renderAccount(main) {
         <h2 class="display sm">Good to know</h2>
         <ul class="plain-list">
           <li>Only you can see your books. Each account can only ever read its own.</li>
-          <li>Your AI keys only sync if you turn that on above, and they are locked with your passphrase first. Without it they stay on each computer.</li>
+          <li>Your AI settings (providers, model choices, creativity) always sync. The keys themselves only sync if you turn that on above, locked with your passphrase first.</li>
           <li>If the same book is changed on two devices before they sync, this device's version is kept and the other is saved as a draft version under Plan &gt; Drafts, so nothing is lost.</li>
           <li>Your automatic backup files still run as a second safety net.</li>
         </ul>
@@ -500,6 +537,8 @@ export function renderAccount(main) {
   if (signedIn() && !state.ui.recovery) fillKeysCard();
 
   main.onclick = async e => {
+    const g = e.target.closest('[data-gd]');
+    if (g) { g.disabled = true; return driveClick(g.dataset.gd, () => renderAccount(main)); }
     const m = e.target.closest('[data-acc-mode]');
     if (m) { e.preventDefault(); state.ui.accountMode = m.dataset.accMode; state.ui.accMsg = ''; state.ui.accEmail = $('#acc-email')?.value || state.ui.accEmail; renderAccount(main); return; }
     const b = e.target.closest('[data-acc]');
