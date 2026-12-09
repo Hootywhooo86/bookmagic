@@ -10,7 +10,7 @@ import { fullBackup, updatePill } from './backup.js';
 
 // The Google Cloud "OAuth client ID" for this site. It is public (not a secret). It can also be
 // pasted on the Backups page, which saves it in settings.
-const BUILT_IN_CLIENT_ID = '';
+const BUILT_IN_CLIENT_ID = '419814835823-ms4sdlbttl6as9sprq2cr8ibjhnb79jv.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
@@ -196,7 +196,7 @@ export function driveCard() {
       <h2 class="display sm">Google Drive</h2>
       <p>Connect once and Bookmagic saves to a <b>Bookmagic</b> folder in your Google Drive 10 seconds after you stop typing: each book as a Word file you can open in Google Docs, plus a backup file that can be restored here.</p>
       <p class="muted small">Bookmagic only gets access to the files it creates. It can't see anything else in your Drive.</p>
-      <div class="row-actions"><button class="btn btn-gold sm" data-gd="connect">Connect Google Drive</button><button class="btn-ghost label" data-gd="change-id">Change client ID</button></div>
+      <div class="row-actions"><button class="btn btn-gold sm" data-gd="connect">Connect Google Drive</button>${state.settings?.gdriveClientId ? '<button class="btn-ghost label" data-gd="change-id">Use the built-in client ID</button>' : ''}</div>
     </section>`;
   const st = driveStatus();
   return `
