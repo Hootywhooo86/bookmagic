@@ -43,6 +43,35 @@ const ROMANCE = [
   /\bapolog/, /\bi'm sorry\b/, /\bforgive/, /\bheartbr/, /\bmissed (you|her|him)\b/, /\bmiss you\b/, /\bpromise/, /\bcherish/, /\bsafe with\b/, /\bprotect(s|ed|ive)?\b/,
   /\bbook boyfriend\b/, /\bsweet\b/, /\bforehead kiss/, /\bcuddl/, /\bwakes? up (next to|beside)\b/, /\bmeans? everything\b/, /\bemotional\b/, /\bfeelings\b/, /\breconcil/, /\bmake up\b/,
 ];
+// More triggers for romance and erotica, including group scenes and the run-up to sex.
+STEAMY.push(/\bkiss(es|ed|ing)? (down|along) (her|his|my) (neck|throat|body|stomach)\b/, /\bpins? (her|him|me) (to|against)\b/, /\bpinned (her|him|me)\b/, /\bslid (his|her) hand (up|under|down)\b/, /\bunder (her|his|my) (skirt|shirt|dress)\b/,
+  /\bshirt off\b/, /\bpulls? (her|his|my) (shirt|dress|top) (off|over)\b/, /\bon (her|his|my) knees\b/, /\bspread (her|my) (legs|thighs)\b/, /\bfuck/, /\bdick\b/, /\bpussy\b/, /\bcondom/, /\blube\b/,
+  /\bbetween them\b/, /\bboth of them\b/, /\ball (three|four|five) of them\b/, /\bshared? her\b/, /\btake turns\b/, /\bspit[- ]?roast/, /\bwatch(es|ed|ing)? (him|them) (touch|kiss|take)\b/,
+  /\bshower together\b/, /\bbath together\b/, /\bgood girl\b/, /\bbeg for\b/, /\baroused?\b/, /\bneed you\b/, /\bplease,? (don't stop|more)\b/, /\bhookup\b/, /\bhook up\b/, /\bfirst night together\b/);
+SLOW.push(/\bbanter(ed|ing)? with heat\b/, /\bhe (smirk|grin)s?\b/, /\bhis jaw (tightened|clenched)\b/, /\bdon't look at (him|her|me) like that\b/, /\bforbidden\b/, /\bshouldn't want\b/,
+  /\bpretend(ed|ing)? (not to|it doesn't)\b/, /\btoo aware\b/, /\bachingly\b/, /\bslow dance\b/, /\bfake dat/, /\bone bed\b/, /\bonly one bed\b/, /\bforced proximity\b/, /\bstuck together\b/, /\bclose call\b/);
+ROMANCE.push(/\bchoose (you|me|us|them)\b/, /\bpick (one|me)\b/, /\bour girl\b/, /\bclaim(ed|s)? (her|him|me)\b/, /\bbelong (with|to)\b/, /\bdon't leave\b/, /\bcome home\b/,
+  /\bgroveling\b/, /\bgrovel/, /\bkissed (her|my) forehead\b/, /\bwiped (her|my) tears\b/, /\bmorning after\b/, /\bbreakfast in bed\b/, /\bdate night\b/, /\bproposal\b/, /\bpropos(e|ed)\b/, /\bmarry\b/);
+FIGHT.push(/\bsucker punch/, /\bswung\b/, /\btackl/, /\bheadbutt/, /\belbow(ed)? (him|her)\b/, /\bbroke (his|her) (nose|jaw|arm)\b/, /\bcrash(ed|es)? into\b/, /\brival (pack|gang|crew)\b/, /\bfangs?\b/, /\bambushed\b/, /\bbar fight\b/, /\bcar chase\b/);
+DARK.push(/\bstalker\b/, /\bobsessive\b/, /\bcage\b/, /\bcollar(ed)?\b/, /\blocked (in|up)\b/, /\bdrugged\b/, /\bblackmail/, /\bthreat(en)?/, /\bhunt(ed|ing)? (her|him|me)\b/, /\bpunishment\b/, /\bvillain/, /\bmafia\b/, /\bcartel\b/, /\bbratva\b/, /\bdon't scream\b/, /\bno one will hear\b/);
+
+// Your own trigger words (AI settings > Setting the mood): comma or new-line separated words or phrases.
+const ownCache = { key: '', lists: {} };
+function ownLists() {
+  const w = state.settings.moodWords || {};
+  const key = JSON.stringify(w);
+  if (ownCache.key !== key) {
+    ownCache.key = key; ownCache.lists = {};
+    for (const [m, text] of Object.entries(w)) {
+      ownCache.lists[m] = String(text || '').split(/[,\n]/).map(x => x.trim().toLowerCase()).filter(Boolean)
+        .map(x => new RegExp('\\b' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+') + '\\b'));
+    }
+  }
+  return ownCache.lists;
+}
+const withOwn = (mood, list) => { const own = ownLists()[mood]; return own?.length ? list.concat(own) : list; };
+export const MOOD_WORD_MODES = [['slow', '🕯 Slow burn'], ['romance', '💕 Romance'], ['spicy', '🔥 Steamy'], ['action', '⚔ Action'], ['dark', '🖤 Dark'], ['draft', 'Banter']];
+
 const COOL = [/\bmeeting\b/, /\binvestigat/, /\bplan(s|ning)?\b/, /\bfamily dinner\b/, /\bbanter\b/, /\bjoke/, /\bfunny\b/, /\bfriends?\b/, /\bwork\b/, /\bclue\b/];
 
 const count = (list, t) => list.reduce((n, re) => n + ((t.match(new RegExp(re.source, 'g')) || []).length), 0);
@@ -52,16 +81,17 @@ const count = (list, t) => list.reduce((n, re) => n + ((t.match(new RegExp(re.so
 // now), then the beats (the whole scene's plan, which matters most before much is written).
 export function readMood({ beats = '', direction = '', recent = '' }) {
   const dir = direction.toLowerCase(), plan = beats.toLowerCase();
+  const STEAMY_ = withOwn('spicy', STEAMY), FIGHT_ = withOwn('action', FIGHT), SLOW_ = withOwn('slow', SLOW), DARK_ = withOwn('dark', DARK), ROMANCE_ = withOwn('romance', ROMANCE), COOL_ = withOwn('draft', COOL);
   const near = recent.slice(-700).toLowerCase(), earlier = recent.slice(-1800, -700).toLowerCase();
   const planW = recent.trim().length < 300 ? 2 : 1;
   const score = list => count(list, dir) * 3 + count(list, near) * 2 + count(list, plan) * planW + count(list, earlier);
   // Your direction says what comes next, so when it clearly points somewhere, follow it.
-  const d = { spicy: count(STEAMY, dir), action: count(FIGHT, dir), slow: count(SLOW, dir), dark: count(DARK, dir), romance: count(ROMANCE, dir) };
+  const d = { spicy: count(STEAMY_, dir), action: count(FIGHT_, dir), slow: count(SLOW_, dir), dark: count(DARK_, dir), romance: count(ROMANCE_, dir) };
   const dTop = Object.entries(d).sort((x, y) => y[1] - x[1]);
   if (dTop[0][1] >= 2 && dTop[0][1] > dTop[1][1]) return { mood: dTop[0][0], score: dTop[0][1] * 3 };
-  if (dir.trim() && dTop[0][1] === 0 && count(COOL, dir) > 0) return { mood: 'draft', score: count(COOL, dir) };
-  const s = { spicy: score(STEAMY), action: score(FIGHT), slow: score(SLOW), dark: score(DARK), romance: score(ROMANCE) };
-  const cool = count(COOL, dir) * 3 + count(COOL, plan) + count(COOL, near);
+  if (dir.trim() && dTop[0][1] === 0 && count(COOL_, dir) > 0) return { mood: 'draft', score: count(COOL_, dir) };
+  const s = { spicy: score(STEAMY_), action: score(FIGHT_), slow: score(SLOW_), dark: score(DARK_), romance: score(ROMANCE_) };
+  const cool = count(COOL_, dir) * 3 + count(COOL_, plan) + count(COOL_, near);
   const need = { spicy: 4, action: 5, slow: 4, dark: 5, romance: 4 };
   const ranked = Object.entries(s).sort((x, y) => y[1] - x[1]);
   const [top, val] = ranked[0], second = ranked[1][1];

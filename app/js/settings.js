@@ -3,7 +3,7 @@ import { state, $, $$, esc, persistSettings, toast, touch } from './app.js';
 import { PROVIDERS, TAG_LABELS, BADGES, badgesFor, badgeText, bestFor, providerById, modelsFor, isConnected, suggestedModel, baseUrlFor } from './providers.js';
 import { listModels, completeText } from './ai.js';
 import { signedIn } from './sync.js';
-import { AUTO_MODES, autoMode } from './mood.js';
+import { AUTO_MODES, autoMode, MOOD_WORD_MODES } from './mood.js';
 import { DEFAULT_INSTRUCTIONS, instructionsFor } from './instructions.js';
 import { presets, activePreset, savePreset, applyPreset, deletePreset, presetChanged } from './presets.js';
 
@@ -159,7 +159,11 @@ export function renderSettings(main) {
             <select class="field" data-task="${t.id}" ${connected.length ? '' : 'disabled'}>${modelOptions(t.id)}</select>
           </div>`).join('')}
         <div class="task">
-          <div><span class="label">Setting the mood</span> ${infoTip('Reads the beats, your direction and the last few paragraphs (on this device, free), and moves between Banter, Slow burn, Romance, Steamy, Action and Dark. Full auto switches the AI by itself and tells you. One-tap suggestion shows a suggestion you can tap. Off: only you switch, with the toolbar button.')}<p class="muted small">${esc(AUTO_MODES.find(m => m.id === autoMode()).hint)}</p></div>
+          <div><span class="label">Setting the mood</span> ${infoTip('Reads the beats, your direction and the last few paragraphs (on this device, free), and moves between Banter, Slow burn, Romance, Steamy, Action and Dark. Full auto switches the AI by itself and tells you. One-tap suggestion shows a suggestion you can tap. Off: only you switch, with the toolbar button.')}<p class="muted small">${esc(AUTO_MODES.find(m => m.id === autoMode()).hint)}</p>
+            <details class="instr"><summary class="link-btn">✎ Your trigger words</summary>
+              <p class="muted small">Words or phrases that should push a scene into a mode, on top of the built-in ones. Separate them with commas. Names, pet names, places or phrases only your books use work well, e.g. "the den, Alpha, knot" for Steamy.</p>
+              ${MOOD_WORD_MODES.map(([m, label]) => `<label class="small">${label}<textarea class="field" rows="2" data-mood-words="${m}" placeholder="e.g. ${{ slow: 'almost, his hoodie, nearly', romance: 'our girl, choose us, home', spicy: 'the den, knot, breeding', action: 'the pack, rogue, shift', dark: 'the cellar, the Order, leash', draft: 'school run, coffee shop, gossip' }[m]}">${esc(s.moodWords?.[m] || '')}</textarea></label>`).join('')}
+            </details></div>
           <div class="seg sm auto-mood" role="group" aria-label="Setting the mood">${AUTO_MODES.map(m => `<button class="${autoMode() === m.id ? 'on' : ''}" data-auto-mood="${m.id}">${m.label}</button>`).join('')}</div>
         </div>
         <div class="task">
@@ -241,7 +245,7 @@ export function renderSettings(main) {
     }
   };
   main.onchange = async e => {
-    if (e.target.dataset.instr) { clearTimeout(instrTimer); await persistSettings(); return; }
+    if (e.target.dataset.instr || e.target.dataset.moodWords) { clearTimeout(instrTimer); await persistSettings(); return; }
     if (e.target.matches('[data-preset-pick]')) { if (e.target.value) applyPreset(e.target.value); renderSettings(main); return; }
     if (e.target.matches('[data-preset-book]')) {
       const b = state.projects.find(p => p.id === e.target.value), a = activePreset();
@@ -256,6 +260,11 @@ export function renderSettings(main) {
     }
   };
   main.oninput = async e => {
+    if (e.target.dataset.moodWords) {
+      (s.moodWords ||= {})[e.target.dataset.moodWords] = e.target.value;
+      clearTimeout(instrTimer); instrTimer = setTimeout(() => persistSettings(), 600);
+      return;
+    }
     if (e.target.dataset.instr) {
       (s.taskInstructions ||= {})[e.target.dataset.instr] = e.target.value;
       clearTimeout(instrTimer); instrTimer = setTimeout(() => persistSettings(), 600);

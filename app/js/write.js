@@ -503,6 +503,7 @@ function modeSwitch() {
         <button class="${task === 'dark' ? 'on' : ''}" data-mode-set="dark" title="Use your Dark model for torture, captivity and psychological drama (Ctrl+Shift+K)">🖤 Dark</button>
         <button class="${task === 'spicy' || task === 'group' ? 'on' : ''}" data-mode-set="spicy" title="Use your Steamy model for this scene (Ctrl+Shift+H)">🔥 Steamy</button>
       </div>
+      ${autoMode() !== 'off' && W.manualMood?.[cur().scene.id] ? `<p class="small muted">You picked this mode yourself, so Setting the mood leaves this scene alone. <button class="link-btn" data-mood-free>↺ Let it pick again</button></p>` : ''}
       <label class="lbl">${label}</label>
       <select class="field sm" data-mode-model="${task}">${modelChoices(task)}</select>
       ${task === 'spicy' || task === 'group' || task === 'action' || task === 'dark' ? stagingBox() : ''}
@@ -1064,6 +1065,7 @@ function bindWrite(main) {
       else { (W.moodNo ||= {})[W.sceneId + ':' + m] = true; }
       hideMoodTip(); return;
     }
+    if (t.closest('[data-mood-free]')) { delete W.manualMood?.[cur().scene.id]; moodCheck(); renderPanel(); toast('Setting the mood will pick for this scene again.'); return; }
     const ms = t.closest('[data-mode-set]');
     if (ms) { setMood(ms.dataset.modeSet, { quiet: true }); return; }
     const status = t.closest('[data-status]');
