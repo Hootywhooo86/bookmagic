@@ -37,6 +37,17 @@ export function pullSeries(p) {
     else p.codex.push({ ...structuredClone(se), shared: true });
   }
   if (s.style && p.useSeriesStyle !== false) p.style = structuredClone(s.style);
+  // Layers between shared characters (their kind, arc and dynamic) carry to every book.
+  if (s.pairs?.length) {
+    p.layers ||= { concept: '', chat: [], pairs: [] }; p.layers.pairs ||= [];
+    const has = new Set(p.codex.map(e => e.id));
+    for (const sp of s.pairs) {
+      if (!sp.who.every(id => has.has(id))) continue;
+      const mine = p.layers.pairs.find(x => x.who.length === sp.who.length && x.who.every(id => sp.who.includes(id)));
+      if (mine) Object.assign(mine, { kind: sp.kind, arc: sp.arc, dynamics: structuredClone(sp.dynamics || []) });
+      else p.layers.pairs.push({ ...structuredClone(sp), id: sp.id });
+    }
+  }
   const mine = p.facts || [];
   const ids = new Set(mine.map(f => f.id));
   p.facts = [...mine.map(f => ({ ...f, text: s.facts.find(x => x.id === f.id)?.text ?? f.text })), ...s.facts.filter(f => !ids.has(f.id)).map(f => ({ ...f }))];
@@ -53,6 +64,19 @@ function pushSeries(p) {
     else if (i >= 0) s.codex.splice(i, 1);
   }
   if (p.useSeriesStyle !== false && p.style) s.style = structuredClone(p.style);
+  const shared = new Set(p.codex.filter(e => e.shared).map(e => e.id));
+  const pairs = (p.layers?.pairs || []).filter(x => x.who.every(id => shared.has(id)));
+  if (pairs.length || s.pairs) {
+    s.pairs ||= [];
+    for (const x of pairs) {
+      const v = { id: x.id, who: [...x.who], kind: x.kind, arc: x.arc || '', dynamics: [...(x.dynamics || [])] };
+      const i = s.pairs.findIndex(y => y.who.length === x.who.length && y.who.every(id => x.who.includes(id)));
+      if (i >= 0) s.pairs[i] = { ...v, id: s.pairs[i].id }; else s.pairs.push(v);
+    }
+    // A layer deleted in this book (all its people are here and shared) leaves the series too.
+    const here = new Set(p.codex.map(e => e.id));
+    s.pairs = s.pairs.filter(y => !y.who.every(id => here.has(id) && shared.has(id)) || pairs.some(x => x.who.length === y.who.length && x.who.every(id => y.who.includes(id))));
+  }
   // Story facts are universe facts in a series.
   s.facts = (p.facts || []).map(f => ({ id: f.id, text: f.text }));
   saveSeries();
