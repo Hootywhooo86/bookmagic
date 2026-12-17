@@ -264,6 +264,14 @@ export function suggestedModel(settings, task) {
     const d = settings.tasks?.draft;
     return d && d.provider && d.model ? d : suggestedModel(settings, 'draft');
   }
+  if (task === 'chat') {
+    // Brainstorming covers sex scenes and dark plots, so prefer a model that won't refuse to talk about them.
+    for (const p of PROVIDERS) {
+      if (!isConnected(p, settings) || p.adult === 'no') continue;
+      const m = modelsFor(p, settings).find(m => m.tags.includes('spicy') && m.tags.includes('value') && !m.missing);
+      if (m) return { provider: p.id, model: m.id };
+    }
+  }
   const order = task === 'chat' ? ['value', 'fast', 'best'] : task === 'voice' ? ['best', 'deep', 'value'] : ['best', 'value'];
   for (const tag of order) {
     for (const p of PROVIDERS) {
