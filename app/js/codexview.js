@@ -5,6 +5,11 @@ import { CODEX_TYPES, newCodexEntry, allScenes, htmlToText, countWords } from '.
 import { countMentions } from './codex.js';
 import { howBox } from './help.js';
 import { mountDevelop } from './develop.js';
+import { rolesFor, ROLES, roleLabel } from './roles.js';
+import { extrasBox, extrasClick } from './coach.js';
+import { narrationById } from './setup.js';
+
+const povStyle = p => narrationById(p.narration?.style)?.pov || 'multi';
 
 export function renderCodex(main, p, entryId) {
   const q = (state.ui.codexFilter || '').toLowerCase();
@@ -16,12 +21,17 @@ export function renderCodex(main, p, entryId) {
       <input class="field" id="cx-search" placeholder="Search the Codex" value="${esc(state.ui.codexFilter || '')}">
       <div class="cx-add">${CODEX_TYPES.map(t => `<button class="chip-btn" data-new="${t.id}">+ ${t.label}</button>`).join('')}</div>
       ${CODEX_TYPES.map(t => {
-        const items = list.filter(e => e.type === t.id);
+        let items = list.filter(e => e.type === t.id);
         if (!items.length) return '';
-        return `<div class="cx-group"><div class="label small muted">${t.plural}</div>${items.map(e => `
+        const item = e => `
           <a class="cx-item t-${e.type} ${entry === e ? 'on' : ''}" href="#/b/${p.id}/codex/${e.id}">
-            <span>${esc(e.name)}</span>${e.type === 'character' && e.voiceSample ? '<span class="chip gold" title="Has a voice sample">voice</span>' : ''}
-          </a>`).join('')}</div>`;
+            <span>${esc(e.name)}</span>${e.type === 'character' && e.role && e.role !== 'bg' ? `<span class="chip role-chip">${esc(roleLabel(e.role, povStyle(p)))}</span>` : ''}${e.type === 'character' && e.voiceSample ? '<span class="chip gold" title="Has a voice sample">voice</span>' : ''}
+          </a>`;
+        if (t.id !== 'character') return `<div class="cx-group"><div class="label small muted">${t.plural}</div>${items.map(item).join('')}</div>`;
+        const order = id => { const i = ROLES.findIndex(r => r.id === id); return i < 0 ? 4.5 : i; };
+        items = [...items].sort((a, b) => order(a.role) - order(b.role));
+        const bg = items.filter(e => e.role === 'bg'), rest = items.filter(e => e.role !== 'bg');
+        return `${rest.length ? `<div class="cx-group"><div class="label small muted">${t.plural}</div>${rest.map(item).join('')}</div>` : ''}${bg.length ? `<div class="cx-group"><div class="label small muted">Background characters</div>${bg.map(item).join('')}</div>` : ''}`;
       }).join('')}
       ${p.codex.length ? '' : '<p class="muted small">Your Codex is empty. Add the people, places and things in your story, and Bookmagic will spot them as you write.</p>'}
     </aside>
@@ -60,6 +70,18 @@ export function renderCodex(main, p, entryId) {
   main.onclick = e => {
     const iv = e.target.closest('[data-iv]');
     if (iv && entry) { e.preventDefault(); return ivClick(iv, p, entry, () => renderCodex(main, p, entry.id)); }
+    const sr = e.target.closest('[data-set-role]');
+    if (sr && entry) {
+      const pv = povStyle(p);
+      if (sr.dataset.setRole === 'pov' && pv === 'single') p.codex.forEach(x => { if (x !== entry && x.role === 'pov') x.role = 'main'; });
+      entry.role = sr.dataset.setRole;
+      if (['bg', 'second'].includes(entry.role) && p.seriesId) entry.shared = true;
+      touch(p); return renderCodex(main, p, entry.id);
+    }
+    const rd = e.target.closest('[data-redeem]');
+    if (rd && entry) { entry.redemption = rd.dataset.redeem; touch(p); return renderCodex(main, p, entry.id); }
+    const ex = e.target.closest('[data-extras]');
+    if (ex) { e.preventDefault(); return extrasClick(ex, p, () => renderCodex(main, p, entryId)); }
     const n = e.target.closest('[data-new]');
     if (n) {
       const t = CODEX_TYPES.find(t => t.id === n.dataset.new);
@@ -97,18 +119,34 @@ function overview(p) {
       '<b>To add one</b>, press a <b>+</b> button on the left, like <b>+ Character</b>. Type a name and a few notes. It saves as you type.',
       '<b>Bookmagic spots their names in your writing</b> and underlines them. Click an underlined name in the editor to see its notes.',
       '<b>The AI reads these notes</b> whenever that character or place is in a scene, so it gets details right.',
-      'Only have rough ideas? Open any entry and use <b>Develop with AI</b> on the right to talk it through: the look, the aesthetic, the vibe. Save the answers you like into the notes.',
+      'Only have rough ideas? Open any place or thing and use <b>Develop with AI</b> on the right to talk it through: the look, the aesthetic, the vibe. Save the answers you like into the notes.',
       'For characters who tell the story, add a <b>voice sample</b>: a few lines that sound like them. The Voice check uses it.',
+      'Each character has a <b>part in the story</b>: Main / POV, Secondary main (gets their own book later), Villain (with or without a redemption arc), Side, or Background (teammates, classmates). The AI treats each one differently.',
+      'On a character\'s page, the <b>Character coach</b> on the right helps you make them stronger. Tell it who you picture them as, from a book you love, and upload that book: it studies that character for you.',
     ], { always: true })}
     <div class="cx-stats">
       ${CODEX_TYPES.map(t => `<div class="velvet stat"><span class="display gold-text">${p.codex.filter(e => e.type === t.id).length}</span><span class="label small">${t.plural}</span></div>`).join('')}
     </div>
+    ${chars.length ? extrasBox(p) : ''}
     ${chars.length ? `<h2 class="display sm">Voices</h2><div class="voice-grid">${chars.map(c => `
       <a class="velvet voice-card" href="#/b/${p.id}/codex/${c.id}">
         <span class="label">${esc(c.name)}</span>
         <span class="small ${c.voiceSample ? 'gold' : 'muted'}">${c.voiceSample ? `Voice sample: ${countWords(c.voiceSample)} words` : 'No voice sample yet'}</span>
         <span class="small muted">${appearances(p, c).length} scene${appearances(p, c).length === 1 ? '' : 's'}</span>
       </a>`).join('')}</div>` : ''}`;
+}
+
+function rolePicker(p, e) {
+  const roles = rolesFor(povStyle(p));
+  if (e.role && !roles.some(r => r.id === e.role) && ROLES.some(r => r.id === e.role)) roles.splice(1, 0, ROLES.find(r => r.id === e.role));
+  const cur = ROLES.find(r => r.id === e.role);
+  return `
+      <label class="lbl">Their part in the story</label>
+      <div class="chips-row roles-row">${roles.map(r => `<button class="chip-btn ${e.role === r.id ? 'on' : ''}" data-set-role="${r.id}" title="${esc(r.help)}">${esc(r.label)}</button>`).join('')}</div>
+      <p class="muted small">${cur ? esc(cur.help) : 'Pick one. The AI treats each kind of character differently: secondary mains get more page time, villains a real motive, background characters stay brief.'}</p>
+      ${e.role === 'villain' ? `
+      <label class="lbl">Redemption arc?</label>
+      <div class="seg sm">${[['yes', 'Yes'], ['no', 'No, stays a villain'], ['', 'Not sure yet']].map(([v, l]) => `<button class="${(e.redemption || '') === v ? 'on' : ''}" data-redeem="${v}">${l}</button>`).join('')}</div>` : ''}`;
 }
 
 function entryEditor(p, e) {
@@ -124,6 +162,7 @@ function entryEditor(p, e) {
       <span class="edit-cue">✎ Everything on this page can be edited. Changes save as you type.</span>
       <label class="lbl">Other names <span class="muted">(comma separated: nicknames, surnames, titles)</span></label>
       <input class="field" data-f="aliases" value="${esc(e.aliases.join(', '))}" placeholder="e.g. Mara, the pilot">
+      ${isChar ? rolePicker(p, e) : ''}
       <label class="check small"><input type="checkbox" data-f="track" ${e.track !== false ? 'checked' : ''}> Spot this name in my manuscript</label>
       ${p.seriesId ? `<label class="check small"><input type="checkbox" data-f="shared" ${e.shared ? 'checked' : ''}> Share with every book in the series <span class="muted">(changes here show up in the other books)</span></label>` : ''}
       <label class="lbl">Notes</label>

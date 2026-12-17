@@ -13,6 +13,7 @@ import { extractTimeline, timelineForPlanning, rankedTimeline, syncKnows } from 
 import { laddersForPlanning } from './ladder.js';
 import { setupsForPlanning, lovers, stageAt, chaptersOf } from './relations.js';
 import { layersForPlanning } from './layers.js';
+import { roleWords, rolesForPlanning } from './roles.js';
 
 const COLORS = ['#d7b58c', '#e3a99b', '#a9c3a0', '#9fb4d6', '#c9a3d4', '#e0c872', '#8fd0c4', '#d99a6c', '#b8b0a6', '#f0a0b8', '#a8c8e8', '#c8d890'];
 const S = () => (state.ui.story ||= {});
@@ -28,7 +29,9 @@ const charName = (p, id) => p.codex.find(e => e.id === id)?.name || '';
 const isEmptyScene = s => !htmlToText(s.html).trim() && !s.summary.trim();
 
 function castList(p) {
-  return p.codex.filter(e => e.type === 'character').map(e => `- ${e.name}${e.role ? ` (${{ pov: 'POV narrator', main: 'main', side: 'side' }[e.role] || e.role})` : ''}: ${(e.description || 'no notes').slice(0, 300)}`).join('\n');
+  const list = p.codex.filter(e => e.type === 'character').map(e => `- ${e.name}${roleWords(e) ? ` (${roleWords(e)})` : ''}: ${(e.description || 'no notes').slice(0, e.role === 'bg' ? 120 : 300)}`).join('\n');
+  const roles = rolesForPlanning(p);
+  return list && roles ? `${list}\n\n${roles}` : list;
 }
 
 function findChar(p, name, create) {

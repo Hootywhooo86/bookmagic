@@ -1,7 +1,8 @@
 // New-book setup, one small step at a time: name, how it's told, who's in it,
 // who each person is, where it happens. Then show where each answer can be edited later.
+import { rolesFor, ROLES } from './roles.js';
 import { state, $, esc, addProject, go } from './app.js';
-import { newProject, newCodexEntry } from './store.js';
+import { newProject, newCodexEntry, uid } from './store.js';
 import { seriesById, joinSeries, booksIn } from './series.js';
 import { idb } from './store.js';
 import { dynChips, toggleDyn } from './dynamics.js';
@@ -175,11 +176,13 @@ function body() {
   if (W.step === 3) {
     const p = pov();
     const roleHelp = p === 'single' ? 'Mark the one character whose eyes we see through as the <b>narrator</b>.'
-      : p === 'multi' ? 'Mark everyone who tells part of the story as a <b>POV character</b>. Bookmagic will keep each of their voices distinct.'
+      : p === 'multi' ? 'Mark your main characters who tell part of the story as <b>Main / POV</b>. Bookmagic will keep each of their voices distinct.'
         : 'Add your main people. With an all-seeing narrator nobody needs to be marked as POV.';
     return `
     <h1 class="display">Who's in your story?</h1>
     <p class="lede">Add the main people, one at a time. Just names for now: you'll describe them next. ${roleHelp}</p>
+    <div class="role-key small">${rolesFor(p).map(r => `<span><b>${esc(r.label)}</b>: ${esc(r.help)}</span>`).join('')}</div>
+    <p class="muted small">Not sure? Pick your best guess. You can change it any time on the character's Codex page.</p>
     <div class="add-row">
       <input class="field big" id="w-char" placeholder="A character's name, e.g. Mara Quill" maxlength="80">
       <button class="btn btn-gold" data-w="add-char">Add</button>
@@ -188,9 +191,7 @@ function body() {
       <div class="person velvet">
         <span class="label">${esc(c.name)}</span>
         <span class="roles">
-          ${p !== 'none' ? `<button class="chip-btn ${c.role === 'pov' ? 'on' : ''}" data-role="pov" data-i="${i}">${p === 'single' ? 'Narrator' : 'POV character'}</button>` : ''}
-          <button class="chip-btn ${c.role === 'main' ? 'on' : ''}" data-role="main" data-i="${i}">Main</button>
-          <button class="chip-btn ${c.role === 'side' ? 'on' : ''}" data-role="side" data-i="${i}">Side</button>
+          ${rolesFor(p).map(r => `<button class="chip-btn ${c.role === r.id ? 'on' : ''}" data-role="${r.id}" data-i="${i}" title="${esc(r.help)}">${esc(r.label)}</button>`).join('')}
         </span>
         <button class="x" data-w="del-char" data-i="${i}" title="Remove">✕</button>
       </div>`).join('') : '<p class="empty">No one yet. Type a name and press Add.</p>'}</div>`;
@@ -212,6 +213,13 @@ function body() {
     <label class="lbl">What's the dynamic between them? <span class="muted">(tap any that fit; you can change it later)</span></label>
     ${dynChips('data-dyn', c.dynamics)}
     <div class="add-row"><input class="field" id="w-dyn" placeholder="Your own, e.g. Coach and athlete" maxlength="60"><button class="btn btn-outline sm" data-w="add-dyn">Add</button></div>` : ''}`}
+    ${c.role === 'villain' ? `
+    <label class="lbl">Does ${esc(c.name)} get a redemption arc?</label>
+    <div class="seg">${[['yes', 'Yes'], ['no', 'No, stays a villain'], ['', 'Not sure yet']].map(([v, l]) => `<button class="${(c.redemption || '') === v ? 'on' : ''}" data-redeem-w="${v}">${l}</button>`).join('')}</div>` : ''}
+    ${c.role !== 'bg' ? `
+    <label class="lbl">Who do you picture ${esc(c.name)} as? <span class="muted">(optional: a character from a book or show you love)</span></label>
+    <input class="field" id="w-inspo" value="${esc(c.inspo || '')}" placeholder="e.g. Xaden from Fourth Wing">
+    <p class="muted small">Later, on ${esc(c.name)}'s Codex page, you can upload that book and the <b>Character coach</b> studies that character for you.</p>` : ''}
     ${isPov ? `
     <label class="lbl">How does ${esc(c.name)} sound? <span class="muted">(optional, you can add it later)</span></label>
     <p class="muted small">Write or paste a few lines in ${esc(c.name)}'s voice. Bookmagic uses this to check that their scenes keep sounding like them.</p>
@@ -245,7 +253,7 @@ function body() {
     <div class="summary">
       <div class="velvet sum"><span class="label small gold">Genre</span><p>${esc([...W.genre.genres, ...W.genre.flavours].join(', ') || 'Not chosen')}${W.genre.heat ? ` · ${esc(HEAT.find(h => h.id === W.genre.heat).title)}` : ''}${W.genre.audience ? ` · ${esc(W.genre.audience)}` : ''}</p><p class="edit-where">✎ Edit in <b>Plan</b>, under "Genre"</p></div>
       <div class="velvet sum"><span class="label small gold">How it's told</span><p>${n ? esc(n.title) : 'Not chosen yet'}, ${W.tense} tense</p><p class="edit-where">✎ Edit in <b>Plan</b>, under "How it's told"</p></div>
-      <div class="velvet sum"><span class="label small gold">Characters</span><p>${W.chars.length ? W.chars.map(c => esc(c.name) + (c.role === 'pov' ? ' (POV)' : '')).join(', ') : 'None yet'}</p><p class="edit-where">✎ Edit, add or describe them in the <b>Codex</b></p></div>
+      <div class="velvet sum"><span class="label small gold">Characters</span><p>${W.chars.length ? W.chars.map(c => esc(c.name) + (c.role && ROLES.some(r => r.id === c.role) ? ` (${esc(rolesFor(pov()).find(r => r.id === c.role)?.label || ROLES.find(r => r.id === c.role).label)})` : '')).join(', ') : 'None yet'}</p><p class="edit-where">✎ Edit, add or describe them in the <b>Codex</b></p></div>
       <div class="velvet sum"><span class="label small gold">Places</span><p>${W.places.length ? W.places.map(x => esc(x.name)).join(', ') : 'None yet'}</p><p class="edit-where">✎ Add more in the <b>Codex</b></p></div>
       <div class="velvet sum"><span class="label small gold">Voices</span><p>${povChars().length ? `${povChars().filter(c => c.voiceSample.trim()).length} of ${povChars().length} POV characters have a voice sample` : 'No POV characters'}</p><p class="edit-where">✎ Add voice samples in each character's <b>Codex</b> page</p></div>
       <div class="velvet sum"><span class="label small gold">Story</span><p>${W.premise ? esc(W.premise.slice(0, 140)) + (W.premise.length > 140 ? '…' : '') : 'Not written yet'}</p><p class="edit-where">✎ Edit in <b>Plan</b>, under "Story map"</p></div>
@@ -274,7 +282,7 @@ function draw(main) {
   focus?.focus();
 
   main.onclick = e => {
-    const t = e.target.closest('[data-w],[data-style],[data-tense],[data-role],[data-genre],[data-flavour],[data-heat],[data-audience],[data-love-w],[data-dyn]');
+    const t = e.target.closest('[data-w],[data-style],[data-tense],[data-role],[data-genre],[data-flavour],[data-heat],[data-audience],[data-love-w],[data-dyn],[data-redeem-w]');
     if (!t) return;
     save();
     if (genreClick(t, W.genre)) return draw(main);
@@ -286,6 +294,7 @@ function draw(main) {
       c.role = t.dataset.role;
       return draw(main);
     }
+    if (t.dataset.redeemW !== undefined) { W.chars[W.about].redemption = t.dataset.redeemW; keep(); return draw(main); }
     if (t.dataset.loveW) { W.chars[W.about].love = t.dataset.loveW === '1'; keep(); return draw(main); }
     if (t.dataset.dyn) { const c = W.chars[W.about]; c.dynamics = toggleDyn(c.dynamics, t.dataset.dyn); keep(); return draw(main); }
     const w = t.dataset.w;
@@ -319,6 +328,7 @@ function save() {
   if ($('#w-about') && W.chars[W.about]) {
     W.chars[W.about].description = $('#w-about').value.trim();
     if ($('#w-voice')) W.chars[W.about].voiceSample = $('#w-voice').value.trim();
+    if ($('#w-inspo')) W.chars[W.about].inspo = $('#w-inspo').value.trim();
   }
 }
 
@@ -362,6 +372,12 @@ async function finish() {
     e.description = c.description;
     e.voiceSample = c.voiceSample;
     e.role = c.role;
+    if (c.role === 'villain') e.redemption = c.redemption || '';
+    if (c.inspo) {
+      const [as, book] = c.inspo.split(/\s+(?:from|in)\s+/i);
+      e.refs = [{ id: uid(), as: as.trim(), book: (book || '').trim(), text: '', hits: 0, study: '' }];
+    }
+    if (['bg', 'second'].includes(c.role) && state.ui.newSeries) e.shared = true;
     if (c.love) { e.love = true; e.dynamics = c.dynamics || []; }
     const parts = c.name.split(/\s+/);
     if (parts.length > 1) e.aliases = [parts[0]];
