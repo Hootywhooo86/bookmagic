@@ -6,8 +6,9 @@
 import { allScenes, findScene, htmlToText } from './store.js';
 import { mentionsIn } from './codex.js';
 import { narrationText, genreText } from './setup.js';
-import { styleBlock } from './style.js';
+import { styleBlock, blendBlock } from './style.js';
 import { relationsBlock } from './relations.js';
+import { layersBlock, layersForPlanning } from './layers.js';
 import { earlierBooks } from './series.js';
 import { timelineBlock } from './timeline.js';
 import { makeFocus, relevant, involvesCast } from './focus.js';
@@ -139,6 +140,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
     codexBlock(mentioned, linkedOnly),
     threadsBlock(p, scene),
     relationsBlock(p, loc.chapter.id, focus),
+    layersBlock(p, loc.chapter.id, focus),
     timelineBlock(p, loc.chapter.id, focus),
     correctionsBlock(p, scene.pov),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
@@ -150,7 +152,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
 
 const WRITER = `You are the co-writer of this novel, writing inside the author's own manuscript. Follow the house rules, style sheet and story facts below in every line: they are the author's voice and they never change between chapters. Stay in the scene's point of view. Write vivid, specific prose. Output only prose: no headings, notes, brackets or commentary.`;
 
-export const writerSystem = (p, focus = null) => bookSystem(p, WRITER, focus);
+export const writerSystem = (p, focus = null) => [bookSystem(p, WRITER, focus), blendBlock(p)].filter(Boolean).join('\n\n');
 
 // Every continuation must read as one writer: no seams where one AI hands over to another.
 const FLOW = `Pick up mid-flow, as if the same writer never stopped: same tense, same point of view, same narrator voice, sentence rhythm, paragraph length and vocabulary as the last paragraphs above. No recap, no summary of what just happened, no new scene-setting, no "meanwhile". If the mood is shifting, let it shift through what happens next, not through a change of voice.`;
@@ -192,6 +194,7 @@ export const REWRITE_MODES = {
   voice: { label: 'In POV voice', ask: 'Rewrite the passage so every line sounds unmistakably like the point-of-view character, using their voice sample and voice notes: their vocabulary, rhythm, attitude and what they would notice. Remove anything that sounds like another narrator.' },
   connect: { label: 'Deepen the connection', ask: 'Deepen the emotional connection between the characters in this passage. Add the small things that make a reader fall for the love interest: what he notices about her that no one else does, a tender or protective gesture, a moment of unguarded vulnerability, banter with heat under it, and the POV character\'s inner reaction in her body and thoughts. Keep the events, keep the voice, and do not make it cheesy.' },
   polish: { label: '✏ Final polish', ask: 'A final line edit, like a good copy editor: sharpen word choice, smooth the rhythm, cut repeated words and phrases, filler and filter words (saw, felt, noticed, seemed), and fix clumsy or unclear sentences. Do NOT change what happens, the order, the dialogue\'s meaning, the POV voice, the heat level or the length by more than 10 percent. Leave good sentences alone.' },
+  blend: { label: 'Blend it', ask: 'This passage is written in blocks: action in one place, inner thoughts in another, feelings in another. Rewrite it so they are woven together the way a high-end novel reads: each gesture carries the thought behind it, each line of dialogue gets the body\'s reaction and the meaning the POV character reads into it, and inner thought is short, close and threaded between the beats (free indirect, not "she thought"). Keep every event, every line of dialogue\'s meaning, the order, the POV voice and the heat level. Length within 20 percent of the original.' },
   senses: { label: 'Add senses', ask: 'Weave in concrete sensory detail (smell, sound, touch, taste, temperature) tied to the setting and the POV character\'s state. Keep length within 30 percent of the original.' },
 };
 
@@ -246,6 +249,8 @@ export function chatSystem(p, { includeCodex, includeOutline, sceneId, talk = ''
     const outline = p.acts.map(a => `${a.title}\n` + a.chapters.map(c => `  ${c.title}\n` + c.scenes.map(s =>
       `    - ${s.title}${s.pov ? ` (POV ${p.codex.find(e => e.id === s.pov)?.name || '?'})` : ''}: ${s.summary || 'no summary'}`).join('\n')).join('\n')).join('\n');
     parts.push('OUTLINE OF THE BOOK:\n' + outline);
+    const layers = layersForPlanning(p);
+    if (layers) parts.push(layers);
   }
   if (includeCodex && p.codex.length) parts.push(codexBlock(p.codex));
   else if (talk) {

@@ -8,6 +8,26 @@ import { genreText, narrationText } from './setup.js';
 import { howBox, handleHowClick } from './help.js';
 import { fileToText, ACCEPT } from './extract.js';
 import { relevant } from './focus.js';
+import { htmlToText } from './store.js';
+import { chaptersOf } from './relations.js';
+import { parseJsonLoose } from './ai.js';
+
+// How a high-end novel reads: action, thought and feeling in the same breath, never in blocks.
+export const BLEND = `BLENDED PROSE (this is how a high-end novel reads; it matters in every paragraph):
+- Never write in blocks: not a paragraph of action, then a paragraph of inner thought, then a paragraph of feeling. Weave them together in the same breath.
+- A gesture carries the thought behind it. A line of dialogue is followed by the body's reaction and the meaning the POV character reads into it. A sensation pulls up a memory, a want or a fear, in the same sentence or the next.
+- Inner thought is short and close, in the narrator's own voice (free indirect thought, not "she thought" or "she wondered"), threaded between beats of action and dialogue.
+- Almost every paragraph holds at least two of: what happens, what the POV character feels in the body, what they think or want. Vary the mix so it never becomes a pattern.
+- Dialogue is never a bare script: tag it with action, reaction or subtext, not with adverbs.`;
+
+export const MUST_SUGGESTIONS = `The plot moves forward: something has changed by the end of the chapter.
+At least one relationship layer moves: connection, tension or conflict.
+A small, specific moment of connection between her and a love interest (a look, a tease, a protective act, an almost-touch).
+Her inner thoughts and feelings are woven into the action, never in separate blocks.
+At least one strong sensory anchor in every scene.
+It ends on a hook, a question or heat.`;
+
+export function blendBlock(p) { return ensureStyle(p).blend === false ? '' : BLEND; }
 
 export function ensureStyle(p) {
   p.style ||= { houseRules: '', formula: '', writing: '', sources: [], sheet: '', sheetDate: 0 };
@@ -23,6 +43,7 @@ export function styleBlock(p, { withSample = true, focus = null } = {}) {
   if (s.sheet.trim()) parts.push(`STYLE SHEET for this book (follow it in every line):\n${s.sheet.trim()}`);
   else if (s.writing.trim()) parts.push(`WRITING STYLE:\n${s.writing.trim()}`);
   if (s.formula.trim()) parts.push(`CHAPTER FORMULA:\n${s.formula.trim()}`);
+  if (s.musts?.trim()) parts.push(`EVERY CHAPTER MUST HAVE (the chapter as a whole hits every one of these; a single scene does its share and never crams them all in):\n${s.musts.trim().split('\n').filter(x => x.trim()).map(x => `- ${x.replace(/^[-•*]\s*/, '').trim()}`).join('\n')}`);
   if (withSample && s.sources.length) {
     const src = s.sources.find(x => x.useAsSample) || s.sources[0];
     parts.push(`STYLE EXAMPLE (from "${src.name}"; match its feel, never copy its content):\n"""\n${src.text.slice(0, 1800)}\n"""`);
@@ -83,6 +104,20 @@ export function renderStyle(main, p) {
         <p class="muted small">How a chapter is built, if you have a pattern.</p>
         <textarea class="field" rows="7" data-s="formula" placeholder="e.g.&#10;2,500 to 3,500 words.&#10;Open in the middle of action.&#10;POV alternates between Rosa and Callum.&#10;End every chapter on a hook or a heated moment.">${esc(s.formula)}</textarea>
       </section>
+      <section class="velvet card wide corners">
+        <h2 class="display sm">Every chapter must…</h2>
+        <p class="muted small">What every chapter needs, one per line. The AI works toward all of them whenever it writes, and you can check any chapter against them.</p>
+        <textarea class="field" rows="6" data-s="musts" placeholder="e.g.&#10;The plot moves forward.&#10;At least one relationship layer moves.&#10;A small moment of connection with a love interest.&#10;Ends on a hook or heat.">${esc(s.musts || '')}</textarea>
+        ${(s.musts || '').trim() ? '' : '<button class="btn-ghost label" data-sa="musts-suggest">+ Start with suggestions</button>'}
+        <label class="check blend-check"><input type="checkbox" data-blend ${s.blend === false ? '' : 'checked'}> <span><b>Blend action, thoughts and feelings</b> (recommended). Stops the AI writing "a block of action, then a block of thinking". It weaves them together the way a published novel does.</span></label>
+        <details class="small"><summary>See the exact rule the AI gets</summary><pre class="rule-text">${esc(BLEND)}</pre></details>
+        <div class="row-actions must-check">
+          <select class="field sm" id="must-ch">${chaptersOf(p).map((c, i) => `<option value="${c.id}" ${state.ui.mustCheck?.chId === c.id ? 'selected' : ''}>${i + 1}. ${esc(c.title)}</option>`).join('')}</select>
+          <button class="btn btn-gold sm" data-sa="must-check">✦ Check this chapter</button>
+          <span class="muted small">Ticks off each must-have and finds passages written in blocks.</span>
+        </div>
+        ${mustCheckView(p)}
+      </section>
       <section class="velvet card wide">
         <h2 class="display sm">Your style, in your words</h2>
         <p class="muted small">Describe how you want it to read. Paste your old Novelcrafter style guide here if you have one.</p>
@@ -128,6 +163,7 @@ export function renderStyle(main, p) {
     if (k) { s[k] = e.target.value; touch(p); }
   };
   main.onchange = async e => {
+    if ('blend' in e.target.dataset) { s.blend = e.target.checked; touch(p); return; }
     if (e.target.dataset.sample) { s.sources.forEach(x => { x.useAsSample = x.id === e.target.dataset.sample; }); touch(p); return; }
     if (e.target.id !== 'style-files') return;
     for (const f of e.target.files) {
@@ -153,6 +189,21 @@ export function renderStyle(main, p) {
       s.sources.push({ id: uid(), name: $('#paste-name').value.trim() || 'Pasted example', text });
       touch(p); renderStyle(main, p);
     }
+    if (a === 'musts-suggest') { s.musts = MUST_SUGGESTIONS; touch(p); renderStyle(main, p); }
+    if (a === 'must-check') {
+      const ch = chaptersOf(p).find(c => c.id === $('#must-ch').value);
+      if (!ch) return toast('Add a chapter first.');
+      if (!(s.musts || '').trim() && s.blend === false) return toast('Add what every chapter must have first.');
+      if (!ch.scenes.some(x => htmlToText(x.html).trim())) return toast('That chapter has no writing yet.');
+      if (!pickModel(state.settings, 'voice')) return toast('Connect an AI first, in AI settings.', 'error');
+      b.disabled = true; b.textContent = '✦ Reading the chapter…';
+      try {
+        const j = parseJsonLoose(await completeText({ settings: state.settings, task: 'voice', action: 'chapter-check', maxTokens: 3000, ...mustCheckPrompt(p, ch) }));
+        if (!j) throw new Error('The AI did not send back a check. Try again.');
+        state.ui.mustCheck = { chId: ch.id, ...j };
+      } catch (err) { toast(err.message, 'error'); }
+      renderStyle(main, p);
+    }
     if (a === 'del-source') { s.sources = s.sources.filter(x => x.id !== b.dataset.id); touch(p); renderStyle(main, p); }
     if (a === 'add-fact') {
       const v = $('#fact-in').value.trim();
@@ -173,4 +224,26 @@ export function renderStyle(main, p) {
     }
   };
   main.onkeydown = e => { if (e.target.id === 'fact-in' && e.key === 'Enter') main.querySelector('[data-sa="add-fact"]').click(); };
+}
+
+// ---------- check a chapter against "Every chapter must" and the blend rule ----------
+function mustCheckPrompt(p, ch) {
+  const s = ensureStyle(p);
+  const text = ch.scenes.map(x => `## ${x.title}\n${htmlToText(x.html)}`).join('\n\n').slice(0, 16000);
+  const musts = (s.musts || '').split('\n').map(x => x.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+  return {
+    system: 'You are a sharp, kind developmental and line editor of commercial romance. You check a chapter against the author\'s own checklist and point to exact passages. Reply with JSON only.',
+    messages: [{ role: 'user', content: `THE CHAPTER: ${ch.title}\n"""\n${text}\n"""\n\n${musts.length ? `THE AUTHOR'S CHECKLIST (every chapter must):\n${musts.map((m, i) => `${i + 1}. ${m}`).join('\n')}\n\nFor each item: is it there (yes, partly, no), where (quote a few words), and if not fully, one concrete way to add it in this chapter.\n\n` : ''}${s.blend === false ? '' : `BLEND CHECK: find up to 5 places where the writing goes in blocks (a run of pure action, then a separate block of inner thought or feeling, or dialogue with no reaction). Quote the first few words of each and say how to weave it.\n\n`}Return JSON exactly like: {"summary":"one line","musts":[{"item":"...","ok":"yes|partly|no","where":"...","fix":"..."}],"blocks":[{"quote":"...","fix":"..."}]}` }],
+  };
+}
+
+function mustCheckView(p) {
+  const c = state.ui.mustCheck;
+  if (!c || !chaptersOf(p).some(x => x.id === c.chId)) return '';
+  const mark = { yes: '✓', partly: '◐', no: '✕' };
+  return `<div class="conn-check">
+    <p class="small"><b>${esc(c.summary || '')}</b></p>
+    ${(c.musts || []).map(m => `<div class="conn-layer ${m.ok === 'yes' ? 'strong' : m.ok === 'partly' ? 'thin' : 'missing'}"><div><span class="conn-st">${mark[m.ok] || '·'}</span> <b>${esc(m.item)}</b></div>${m.where ? `<div class="small muted">${esc(m.where)}</div>` : ''}${m.fix && m.ok !== 'yes' ? `<div class="small">${esc(m.fix)}</div>` : ''}</div>`).join('')}
+    ${(c.blocks || []).length ? `<p class="small blocks-head"><b>Written in blocks</b> (select the passage in Write and use <b>Blend it</b> to weave it):</p>${c.blocks.map(x => `<div class="conn-layer thin"><div class="small"><b>"${esc(x.quote)}…"</b></div><div class="small">${esc(x.fix || '')}</div></div>`).join('')}` : ''}
+  </div>`;
 }
