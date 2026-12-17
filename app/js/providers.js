@@ -223,6 +223,13 @@ export function suggestedModel(settings, task) {
     const fb = settings.tasks?.[task === 'memory' ? 'chat' : 'draft'];
     return fb && fb.provider && fb.model ? fb : suggestedModel(settings, task === 'memory' ? 'chat' : 'draft');
   }
+  if (task === 'taste') {
+    // Style coach: Kimi K3.1 Pro (emotional depth) through OpenRouter, else the chat model.
+    const or = PROVIDERS.find(p => p.id === 'openrouter');
+    if (or && isConnected(or, settings)) return { provider: 'openrouter', model: 'moonshotai/kimi-k3.1-pro' };
+    const c = settings.tasks?.chat;
+    return c && c.provider && c.model ? c : suggestedModel(settings, 'chat');
+  }
   if (task === 'dark' || task === 'action') {
     // Starts on Kimi K3.1 Pro (dark) or GLM 5.3 (action) through OpenRouter.
     const or = PROVIDERS.find(p => p.id === 'openrouter');

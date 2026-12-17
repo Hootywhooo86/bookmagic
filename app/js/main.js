@@ -178,7 +178,7 @@ async function route() {
   else if (r.name === 'write') renderWrite(main, p, r.params.item);
   else if (r.name === 'plan') renderPlan(main, p);
   else if (r.name === 'codex') renderCodex(main, p, r.params.item);
-  else if (r.name === 'style') renderStyle(main, p);
+  else if (r.name === 'style') renderStyle(main, p, r.params.item);
   else if (r.name === 'love') renderRelations(main, p);
   else if (r.name === 'layers') renderLayers(main, p);
   else if (r.name === 'memory') renderMemory(main, p);

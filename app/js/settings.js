@@ -18,6 +18,7 @@ const TASKS = [
   { id: 'dark', short: 'Captivity, cruelty, mind games.', label: 'Dark & psychological', hint: 'Used for scenes marked Dark: torture, captivity, cruelty, manipulation, dread. Slow and inside the head, with the cost carried forward. Many models refuse or soften this, so pick one that doesn\'t. Starts on Kimi K3.1 Pro through OpenRouter (GLM is a good backup).' },
   { id: 'polish', short: 'A last line edit on finished scenes.', label: 'Final polish', hint: 'A line edit for finished scenes: word choice, rhythm and repeated words, without changing what happens. Starts on GLM 5.4 through OpenRouter.' },
   { id: 'memory', short: 'Summaries the other AIs remember by.', label: 'Memory & summaries', hint: 'Writes the scene summaries and series recaps the other AIs remember the story by. A cheap, accurate model is best. Starts on DeepSeek V4.1 Flash through OpenRouter.' },
+  { id: 'taste', short: 'Reads books you love, names what they do.', label: 'Style coach', hint: 'Used on the Style page: when you mark a passage you love in an uploaded book, it explains what the author is doing and turns it into a how-to; it also maps tension ladders. Pick a model that handles adult books without refusing. Starts on Kimi K3.1 Pro through OpenRouter, otherwise your Chat model.' },
   { id: 'voice', short: 'Notes on where a POV voice drifts.', label: 'Deep voice check', hint: 'Line-by-line notes on POV drift. A careful, strong model gives the best notes.' },
 ];
 

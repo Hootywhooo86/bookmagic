@@ -115,6 +115,7 @@ const DEFAULT_SETTINGS = {
     romance: { provider: '', model: '' }, // confessions, jealousy, aftercare; empty = Hermes 4 405B on OpenRouter
     polish: { provider: '', model: '' },  // final line edit; empty = GLM 5.4 on OpenRouter
     memory: { provider: '', model: '' },  // scene summaries and recaps; empty = DeepSeek V4.1 Flash on OpenRouter
+    taste: { provider: '', model: '' },   // style coach: reads books you love; empty = Kimi K3.1 Pro on OpenRouter, else chat
     dark: { provider: '', model: '' },    // torture, captivity, psychological drama; empty = the Action model  // fights and danger; empty = the drafting model   // steamy scenes with 4+ people; empty = the Steamy model    // slow burn scenes; empty = Kimi on OpenRouter, else drafting
   },
   creativity: 0.8,
