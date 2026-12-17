@@ -6,6 +6,7 @@ export const FEATURES = [
   { id: 'readAloud', label: 'Read aloud', what: 'A 🔊 Read aloud button that reads your scene out, with a different voice for each character and the narrator.' },
   { id: 'autopilot', label: 'Autopilot drafting', what: 'Writes scene after scene from your beats, with your whole plan, Codex and story so far in mind, pausing after each one so you can steer.' },
   { id: 'interview', label: 'Codex interview', what: 'The AI asks you questions about a Codex entry, finds new angles to explore, and lets you add photos and documents to it.' },
+  { id: 'calendar', label: 'Story calendar', what: 'Puts a book on a real calendar (semesters, holidays, sport seasons) and warns when something happens at the wrong time of year. Each book still switches it on for itself, in its Plan.' },
   { id: 'epub', label: 'ePub export', what: 'Export your book as an ePub, ready for Kindle (Send to Kindle or Amazon KDP), Apple Books and Kobo.' },
 ];
 

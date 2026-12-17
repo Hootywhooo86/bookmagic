@@ -15,6 +15,7 @@ import { howBox, handleHowClick } from './help.js';
 import { persistSettings } from './app.js';
 import { sceneVersions } from './drafts.js';
 import { autoMemo } from './memory.js';
+import { chapterDateLabel } from './calendar.js';
 
 let W = null; // the current write session
 
@@ -161,7 +162,7 @@ function openScene(id) {
   W.sceneId = id;
   const { act, chapter, scene } = cur();
   $('#editor-head').innerHTML = `
-    <div class="crumbs label">${esc(act.title)} <span class="diamond"></span> ${esc(chapter.title)}</div>
+    <div class="crumbs label">${esc(act.title)} <span class="diamond"></span> ${esc(chapter.title)}${chapterDateLabel(W.p, chapter.id) ? ` <span class="diamond"></span> 📅 ${esc(chapterDateLabel(W.p, chapter.id))}` : ''}</div>
     <input class="scene-title display" id="scene-title" value="${esc(scene.title)}" aria-label="Scene title" title="Click to rename this scene">
     <span class="edit-cue">✎ Click the title to rename this scene</span>`;
   const ed = $('#editor');
@@ -1175,5 +1176,5 @@ function bindWrite(main) {
 function openSceneHeadOnly() {
   const { act, chapter } = cur();
   const c = $('.crumbs');
-  if (c) c.innerHTML = `${esc(act.title)} <span class="diamond"></span> ${esc(chapter.title)}`;
+  if (c) c.innerHTML = `${esc(act.title)} <span class="diamond"></span> ${esc(chapter.title)}${chapterDateLabel(W.p, chapter.id) ? ` <span class="diamond"></span> 📅 ${esc(chapterDateLabel(W.p, chapter.id))}` : ''}`;
 }
