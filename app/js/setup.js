@@ -4,6 +4,7 @@ import { state, $, esc, addProject, go } from './app.js';
 import { newProject, newCodexEntry } from './store.js';
 import { seriesById, joinSeries, booksIn } from './series.js';
 import { idb } from './store.js';
+import { dynChips, toggleDyn } from './dynamics.js';
 import { putKv, getKv, signedIn } from './sync.js';
 
 export const NARRATION = [
@@ -204,6 +205,13 @@ function body() {
     <h1 class="display">Who is ${esc(c.name)}?</h1>
     <p class="lede">A few sentences is plenty. Think about: how old they are, what they want, what they're afraid of, and one thing that makes them different.</p>
     <textarea class="field" id="w-about" rows="5" placeholder="e.g. A harbour pilot in her thirties. Blunt and superstitious. Wants to save her town without owing anyone.">${esc(c.description)}</textarea>
+    ${isPov && pov() === 'single' ? '' : `
+    <label class="lbl">Is ${esc(c.name)} a love interest?</label>
+    <div class="seg"><button class="${c.love ? 'on' : ''}" data-love-w="1">Yes</button><button class="${c.love ? '' : 'on'}" data-love-w="0">No</button></div>
+    ${c.love ? `
+    <label class="lbl">What's the dynamic between them? <span class="muted">(tap any that fit; you can change it later)</span></label>
+    ${dynChips('data-dyn', c.dynamics)}
+    <div class="add-row"><input class="field" id="w-dyn" placeholder="Your own, e.g. Coach and athlete" maxlength="60"><button class="btn btn-outline sm" data-w="add-dyn">Add</button></div>` : ''}`}
     ${isPov ? `
     <label class="lbl">How does ${esc(c.name)} sound? <span class="muted">(optional, you can add it later)</span></label>
     <p class="muted small">Write or paste a few lines in ${esc(c.name)}'s voice. Bookmagic uses this to check that their scenes keep sounding like them.</p>
@@ -266,7 +274,7 @@ function draw(main) {
   focus?.focus();
 
   main.onclick = e => {
-    const t = e.target.closest('[data-w],[data-style],[data-tense],[data-role],[data-genre],[data-flavour],[data-heat],[data-audience]');
+    const t = e.target.closest('[data-w],[data-style],[data-tense],[data-role],[data-genre],[data-flavour],[data-heat],[data-audience],[data-love-w],[data-dyn]');
     if (!t) return;
     save();
     if (genreClick(t, W.genre)) return draw(main);
@@ -278,7 +286,10 @@ function draw(main) {
       c.role = t.dataset.role;
       return draw(main);
     }
+    if (t.dataset.loveW) { W.chars[W.about].love = t.dataset.loveW === '1'; keep(); return draw(main); }
+    if (t.dataset.dyn) { const c = W.chars[W.about]; c.dynamics = toggleDyn(c.dynamics, t.dataset.dyn); keep(); return draw(main); }
     const w = t.dataset.w;
+    if (w === 'add-dyn') { const v = $('#w-dyn').value.trim(); if (v) { const c = W.chars[W.about]; c.dynamics = toggleDyn(c.dynamics, v); keep(); } return draw(main); }
     if (w === 'add-char') return addChar(main);
     if (w === 'del-char') { W.chars.splice(Number(t.dataset.i), 1); return draw(main); }
     if (w === 'add-place') return addPlace(main);
@@ -296,6 +307,7 @@ function draw(main) {
     if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA') return;
     e.preventDefault();
     if (e.target.id === 'w-char') addChar(main);
+    else if (e.target.id === 'w-dyn') main.querySelector('[data-w="add-dyn"]').click();
     else if (e.target.id === 'w-place' || e.target.id === 'w-place-note') addPlace(main);
     else { save(); next(main); }
   };
@@ -350,6 +362,7 @@ async function finish() {
     e.description = c.description;
     e.voiceSample = c.voiceSample;
     e.role = c.role;
+    if (c.love) { e.love = true; e.dynamics = c.dynamics || []; }
     const parts = c.name.split(/\s+/);
     if (parts.length > 1) e.aliases = [parts[0]];
     p.codex.push(e);

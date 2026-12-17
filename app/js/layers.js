@@ -14,6 +14,8 @@ import { STAGES, lovers, leadOf, chaptersOf, stageAt, setupsForPlanning } from '
 import { timelineForPlanning } from './timeline.js';
 import { relevant } from './focus.js';
 import { howBox, handleHowClick } from './help.js';
+import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
+import { dueSteps } from './ladder.js';
 
 export const KINDS = ['Romance', 'Hooking up', 'Falling for each other', 'Rivalry / jealousy', 'Friendship', 'Exes / history', 'Family', 'Group (3 or more)', 'Unspoken tension'];
 
@@ -33,8 +35,8 @@ const first = n => String(n || '').split(/\s+/)[0];
 export function layerRows(p) {
   ensureLayers(p);
   const lead = leadOf(p);
-  const main = lovers(p).map(e => ({ key: e.id, who: [lead?.id, e.id].filter(Boolean), kind: 'Romance', arc: e.loveNote || '', main: true }));
-  const rest = p.layers.pairs.map(x => ({ key: x.id, who: x.who, kind: x.kind, arc: x.arc || '', pair: x }));
+  const main = lovers(p).map(e => ({ key: e.id, who: [lead?.id, e.id].filter(Boolean), kind: 'Romance', arc: e.loveNote || '', main: true, dyn: dynList(e.dynamics), owner: e }));
+  const rest = p.layers.pairs.map(x => ({ key: x.id, who: x.who, kind: x.kind, arc: x.arc || '', pair: x, dyn: dynList(x.dynamics), owner: x }));
   return [...main, ...rest].map(r => ({ ...r, label: r.who.map(id => first(nameOf(p, id))).join(' & ') }));
 }
 
@@ -56,7 +58,7 @@ export function layersBlock(p, chapterId, focus = null) {
     if (!r.main && !note && !st && !r.arc) continue;
     const names = r.who.map(id => nameOf(p, id)).join(' & ');
     const offPage = castIds && !r.who.every(id => castIds.includes(id)) ? ' [not all of them are in this scene: let it show in looks, thoughts, how they talk about each other]' : '';
-    lines.push(`- ${names}${r.main ? '' : ` (${r.kind.toLowerCase()})`}${st && !r.main ? `: ${st}` : ''}${r.arc && !r.main ? `. Arc: ${r.arc}` : ''}${note ? `. IN THIS CHAPTER: ${note}` : ''}${offPage}`);
+    lines.push(`- ${names}${r.main ? '' : ` (${r.kind.toLowerCase()}${r.dyn.length ? `; dynamic: ${dynText(r.dyn)}` : ''})`}${st && !r.main ? `: ${st}` : ''}${r.arc && !r.main ? `. Arc: ${r.arc}` : ''}${note ? `. IN THIS CHAPTER: ${note}` : ''}${offPage}`);
   }
   if (!lines.length) return '';
   return `THE RELATIONSHIP LAYERS IN THIS CHAPTER (the author's plan: who is with whom and what is happening between them; keep every layer alive and consistent, and never let one layer forget another):\n${lines.join('\n')}`;
@@ -72,7 +74,7 @@ export function layersForPlanning(p) {
       const st = c.rel?.[r.key], note = noteAt(c, r.key);
       return st || note ? `C${i + 1}${st ? ` [${st}]` : ''}${note ? ` ${note}` : ''}` : '';
     }).filter(Boolean);
-    return `- ${r.who.map(id => nameOf(p, id)).join(' & ')} (${r.kind}${r.main ? ', the heroine and a love interest' : ''})${r.arc ? `: ${r.arc}` : ''}\n${moves.length ? moves.map(m => `    ${m}`).join('\n') : '    (nothing mapped yet)'}`;
+    return `- ${r.who.map(id => nameOf(p, id)).join(' & ')} (${r.kind}${r.main ? ', the heroine and a love interest' : ''}${r.dyn.length ? `; dynamic: ${dynText(r.dyn, { hints: false })}` : ''})${r.arc ? `: ${r.arc}` : ''}\n${moves.length ? moves.map(m => `    ${m}`).join('\n') : '    (nothing mapped yet)'}`;
   }).join('\n');
 }
 
@@ -81,6 +83,7 @@ const ROLE = `You are a story architect and brainstorming partner for romance wi
 
 How you work:
 - Ask sharp questions, two or three at a time, never a wall of them. Questions that unlock the next layer: why these two, what changes between them and when, what the others feel about it, what it costs.
+- Every relationship has its own dynamic (enemies to lovers, friends to lovers, student / teacher, father figure not related by blood…). A dynamic decides what flirting, tension and care look like in that pair, so make each one play out differently, and keep a pair's dynamic even when the others are different.
 - Track every pairing separately AND the group: the heroine with each partner, each partner with each other partner, and the group as a whole.
 - Check that the layers interlock: a move in one layer should ripple into the others (jealousy, compersion, rivalry turning into attraction, alliances, secrets).
 - Flag problems plainly: a layer with no arc, a pairing that jumps stages, two partners who feel interchangeable, a partner who goes quiet too long, a move with no fallout, a chapter where too much or nothing happens between people, timeline contradictions.
@@ -102,7 +105,7 @@ function context(p) {
   const lead = leadOf(p);
   const outline = chaptersOf(p).map((c, i) => `C${i + 1} ${c.title}: ` + c.scenes.map(s => s.summary || s.title).filter(Boolean).join(' / ')).join('\n');
   return [
-    `CAST:\n${chars(p).map(e => `- ${e.name}${e.id === lead?.id ? ' (the heroine / lead)' : e.love ? ' (love interest)' : ''}: ${(e.description || 'no notes').slice(0, 250)}`).join('\n') || '(no characters yet)'}`,
+    `CAST:\n${chars(p).map(e => `- ${e.name}${e.id === lead?.id ? ' (the heroine / lead)' : e.love ? ` (love interest${dynList(e.dynamics).length ? `; dynamic with her: ${dynList(e.dynamics).join(', ')}` : ''})` : ''}: ${(e.description || 'no notes').slice(0, 250)}`).join('\n') || '(no characters yet)'}`,
     l.concept.trim() ? `THE AUTHOR'S WHOLE CONCEPT (their own words, may be loose):\n"""\n${l.concept.trim().slice(0, 8000)}\n"""` : '',
     layersForPlanning(p),
     outline.trim() ? `THE PLAN SO FAR:\n${outline}` : '',
@@ -157,12 +160,12 @@ function mapPrompt(p) {
     system: bookSystem(p, ROLE + '\n\nRight now you are turning the brainstorm into a map. Reply with JSON only.'),
     messages: [{ role: 'user', content: `${context(p)}\n\n${talk ? `THE BRAINSTORM SO FAR:\n"""\n${talk.slice(-12000)}\n"""\n\n` : ''}Turn everything the author has said into a map of the relationship layers.
 
-1. List every layer: each pairing (heroine with each love interest, love interest with love interest, anyone with history) and any group of 3 or more that acts as one. Use the characters' names exactly. Kind is one of: ${KINDS.join(', ')}. Give each a one-line arc from where it starts to where it ends.
+1. List every layer: each pairing (heroine with each love interest, love interest with love interest, anyone with history) and any group of 3 or more that acts as one. Use the characters' names exactly. Kind is one of: ${KINDS.join(', ')}. Give each a one-line arc from where it starts to where it ends, and its dynamic (e.g. Enemies to lovers, Friends to lovers, Student / teacher, Father figure (not related), Rivals to lovers; keep the ones already set).
 2. For each layer, the chapters where something happens in it: the stage it reaches there (one of: ${STAGES.join(', ')}; leave it empty if it does not change) and one or two sentences on what happens between them in that chapter, including how it ripples to the others. ${SPARK}
 ${chs.length ? `Use the chapter tags C1 to C${chs.length} from the plan. You may go past C${chs.length} only if the concept clearly needs more chapters.` : 'The book has no chapters yet: lay it out over 10 to 16 chapters, C1, C2…'}
 3. Questions: up to 4 things you still need the author to decide, where the layers are unclear or might not work.
 
-Return JSON exactly like: {"layers":[{"who":["Rosa","Jax"],"kind":"Romance","arc":"...","chapters":[{"chapter":"C2","stage":"Flirting","note":"..."}]}],"questions":["..."]}` }],
+Return JSON exactly like: {"layers":[{"who":["Rosa","Jax"],"kind":"Romance","dynamic":"Enemies to lovers","arc":"...","chapters":[{"chapter":"C2","stage":"Flirting","note":"..."}]}],"questions":["..."]}` }],
   };
 }
 
@@ -208,11 +211,12 @@ export function applyMap(p, j) {
       const other = p.codex.find(e => e.id === ids.find(id => id !== lead.id));
       if (!other.love) { other.love = true; out.layers++; }
       if (x.arc && !other.loveNote) other.loveNote = x.arc;
+      if (x.dynamic && !dynList(other.dynamics).length) other.dynamics = dynList(x.dynamic);
       key = other.id;
     } else {
       const same = l.pairs.find(pr => pr.who.length === ids.length && pr.who.every(id => ids.includes(id)));
-      if (same) { if (!same.arc && x.arc) same.arc = x.arc; key = same.id; }
-      else { const pr = { id: uid(), who: ids, kind, arc: x.arc || '' }; l.pairs.push(pr); key = pr.id; out.layers++; }
+      if (same) { if (!same.arc && x.arc) same.arc = x.arc; if (x.dynamic && !dynList(same.dynamics).length) same.dynamics = dynList(x.dynamic); key = same.id; }
+      else { const pr = { id: uid(), who: ids, kind, arc: x.arc || '', dynamics: dynList(x.dynamic) }; l.pairs.push(pr); key = pr.id; out.layers++; }
     }
     for (const c of x.chapters || []) {
       const ch = chapterFor(c.chapter);
@@ -350,7 +354,7 @@ export function renderLayers(main, p) {
       ${rows.length && chs.length ? `<div class="board-wrap"><table class="board layers">
         <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th class="${c === lens ? 'lens' : ''}"><button class="ch-pick" data-lay="lens" data-ch="${c.id}"><span class="ch-n">${i + 1}</span><span class="ch-t">${esc(short(c.title))}</span></button></th>`).join('')}</tr></thead>
         <tbody>${rows.map(row => `<tr>
-          <th class="lane-h"><span class="lane-name">${esc(row.label)}</span><span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'Her & him' : row.kind)}</span></th>
+          <th class="lane-h"><span class="lane-name">${esc(row.label)}</span><span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'Her & him' : row.kind)}</span>${row.dyn.length ? `<span class="dyn-tag">${esc(row.dyn.join(' · '))}</span>` : ''}</th>
           ${chs.map(c => { const note = noteAt(c, row.key), st = c.rel?.[row.key];
             return `<td class="${note || st ? 'in' : ''} ${st ? 'moved' : ''} ${c === lens ? 'lens' : ''}" data-lay="lens" data-ch="${c.id}" title="${esc(note || 'Nothing planned yet')}">
               ${st ? `<div class="cell-st">${esc(st)}</div>` : ''}${note ? `<div class="cell-note">${esc(note.slice(0, 70))}${note.length > 70 ? '…' : ''}</div>` : '<div class="cell-n">–</div>'}</td>`; }).join('')}
@@ -361,6 +365,7 @@ export function renderLayers(main, p) {
         <div class="chips-pick">${people.map(c => `<button class="pick ${r.newWho?.includes(c.id) ? 'on' : ''}" data-lay="who" data-id="${c.id}">${esc(c.name)}</button>`).join('') || '<span class="muted small">Add characters in the Codex first.</span>'}</div>
         <div class="setup-add">
           <select class="field sm" id="lay-kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select>
+          <input class="field sm" id="lay-dyn" list="dyn-list" placeholder="Dynamic, e.g. Enemies to lovers">
           <input class="field" id="lay-arc" placeholder="Their arc in one line, e.g. best friends, then rivals over Rosa, then lovers">
           <button class="btn btn-outline sm" data-lay="add">Add</button>
         </div>
@@ -378,11 +383,13 @@ export function renderLayers(main, p) {
       </div>
       ${checkView(p, lens)}
       ${lens.scenes.some(s => s.summary) ? `<p class="small lens-scenes"><b>Scenes:</b> ${lens.scenes.map(s => esc(s.title)).join(' · ')}</p>` : ''}
-      <div class="lens-rows">${rows.map(row => { const set = lens.rel?.[row.key] || '', cur = stageAt(p, row.key, lens.id);
+      ${dynDatalist()}<div class="lens-rows">${rows.map(row => { const set = lens.rel?.[row.key] || '', cur = stageAt(p, row.key, lens.id);
         return `<div class="lens-row">
           <div class="lens-who"><b>${esc(row.who.map(id => nameOf(p, id)).join(' & '))}</b>
             <span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'Her & him' : row.kind)}</span>
+            ${dynInput(`data-lay="dyn" data-key="${row.key}"`, row.dyn)}
             ${row.arc ? `<span class="muted small">${esc(row.arc)}</span>` : ''}
+            ${dueSteps(p, lens.id).filter(d => d.loveId === row.key).map(d => `<span class="dyn-tag">Tension step due: "${esc(d.step.title)}" (${d.n} of ${d.of})</span>`).join('')}
             ${row.pair ? `<button class="x" data-lay="del" data-id="${row.pair.id}" title="Remove this layer">✕</button>` : ''}</div>
           <select class="stage-sel" data-lay="stage" data-key="${row.key}" title="Stage reached in this chapter">
             <option value="">${set ? '(clear)' : cur ? '· still ' + esc(cur) : '· not started'}</option>
@@ -421,7 +428,8 @@ export function renderLayers(main, p) {
       if (ids.length === 2 && lead && ids.includes(lead.id)) {
         const other = p.codex.find(x => x.id === ids.find(id => id !== lead.id)); other.love = true;
         if ($('#lay-arc').value.trim()) other.loveNote ||= $('#lay-arc').value.trim();
-      } else l.pairs.push({ id: uid(), who: ids, kind: $('#lay-kind').value, arc: $('#lay-arc').value.trim() });
+        if ($('#lay-dyn').value.trim()) other.dynamics = dynList($('#lay-dyn').value);
+      } else l.pairs.push({ id: uid(), who: ids, kind: $('#lay-kind').value, arc: $('#lay-arc').value.trim(), dynamics: dynList($('#lay-dyn').value) });
       r.newWho = []; touch(p); rerender();
     } else if (op === 'del') {
       if (!confirm('Remove this layer and its chapter notes?')) return;
@@ -433,6 +441,7 @@ export function renderLayers(main, p) {
   main.onchange = e => {
     const t = e.target, op = t.dataset.lay;
     if (op === 'lens-sel') { r.lens = t.value; rerender(); }
+    else if (op === 'dyn') { const row = layerRows(p).find(x => x.key === t.dataset.key); if (row) { row.owner.dynamics = dynList(t.value); touch(p); rerender(); } }
     else if (op === 'stage') { lens.rel ||= {}; if (t.value) lens.rel[t.dataset.key] = t.value; else delete lens.rel[t.dataset.key]; touch(p); rerender(); }
   };
   main.oninput = e => {
