@@ -12,6 +12,7 @@ import { relevant } from './focus.js';
 import { completeText, parseJsonLoose, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { howBox, handleHowClick } from './help.js';
+import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 
 export const STAGES = ['Strangers', 'Noticing', 'Flirting', 'First kiss', 'Hooked up', 'Jealousy or conflict', 'Falling', 'Committed'];
 export const PACES = [
@@ -56,11 +57,11 @@ export function relationsBlock(p, chapterId, focus = null) {
   const lines = [];
   if (ls.length) {
     const lead = leadOf(p);
-    lines.push(`RELATIONSHIPS AT THIS POINT IN THE BOOK${lead ? ` (with ${lead.name})` : ''}. Nobody acts more intimate than their stage allows; a stage only moves forward on the page:`);
+    lines.push(`RELATIONSHIPS AT THIS POINT IN THE BOOK${lead ? ` (with ${lead.name})` : ''}. Nobody acts more intimate than their stage allows; a stage only moves forward on the page. Each relationship keeps its own dynamic, so no two love interests flirt, fight or touch the same way:`);
     for (const e of ls) {
       const st = stageAt(p, e.id, chapterId) || 'Strangers';
       const pace = PACES.find(x => x.id === e.pace);
-      lines.push(`- ${e.name}: ${st}${pace ? `; his pace is ${pace.label.toLowerCase()}` : ''}${e.loveNote ? `; ${e.loveNote}` : ''}`);
+      lines.push(`- ${e.name}: ${st}${dynList(e.dynamics).length ? `; their dynamic: ${dynText(e.dynamics)}` : ''}${pace ? `; his pace is ${pace.label.toLowerCase()}` : ''}${e.loveNote ? `; ${e.loveNote}` : ''}`);
     }
   }
   const chs = chaptersOf(p);
@@ -205,12 +206,13 @@ export function renderRelations(main, p) {
           return `<tr>
             <th class="lane-h">
               <a href="#/b/${p.id}/codex/${e.id}" class="lane-name">${esc(e.name)}</a>
+              ${dynInput(`data-rel="dyn" data-id="${e.id}"`, e.dynamics)}
               <select class="field xs" data-rel="pace" data-id="${e.id}"><option value="">Pace…</option>${PACES.map(x => `<option value="${x.id}" ${e.pace === x.id ? 'selected' : ''}>${x.label}</option>`).join('')}</select>
               <span class="bal" title="Scenes he appears in"><span style="width:${Math.round(t.scenes / maxScenes * 100)}%"></span></span>
               ${maxQuiet >= 3 ? `<span class="tgap" title="Missing for ${maxQuiet} chapters in a row">quiet ${maxQuiet} ch</span>` : ''}
             </th>${cells}</tr>`;
         }).join('')}</tbody>
-      </table></div>
+      </table></div>${dynDatalist()}
       <p class="muted small">Filled squares: he's in that chapter. Gold edge: the relationship moves to a new stage there. The bar by each name shows how much of the book he gets.</p>
     </section>
 
@@ -292,6 +294,7 @@ export function renderRelations(main, p) {
   main.onchange = e => {
     const t = e.target; const op = t.dataset.rel;
     if (op === 'lead') { p.lead = t.value; p.codex.find(c => c.id === t.value).love = false; touch(p); rerender(); }
+    else if (op === 'dyn') { p.codex.find(c => c.id === t.dataset.id).dynamics = dynList(t.value); touch(p); }
     else if (op === 'pace') { p.codex.find(c => c.id === t.dataset.id).pace = t.value; touch(p); }
     else if (op === 'stage') { const ch = chs.find(c => c.id === t.dataset.ch); ch.rel ||= {}; if (t.value) ch.rel[t.dataset.love] = t.value; else delete ch.rel[t.dataset.love]; touch(p); rerender(); }
     else if (op === 'knows') { const x = p.secrets.find(z => z.id === t.dataset.s); x.knows ||= {}; if (t.value) x.knows[t.dataset.c] = t.value; else delete x.knows[t.dataset.c]; touch(p); }
