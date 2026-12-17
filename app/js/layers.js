@@ -15,6 +15,7 @@ import { timelineForPlanning } from './timeline.js';
 import { relevant } from './focus.js';
 import { howBox, handleHowClick } from './help.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
+import { dueSteps } from './ladder.js';
 
 export const KINDS = ['Romance', 'Hooking up', 'Falling for each other', 'Rivalry / jealousy', 'Friendship', 'Exes / history', 'Family', 'Group (3 or more)', 'Unspoken tension'];
 
@@ -388,6 +389,7 @@ export function renderLayers(main, p) {
             <span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'Her & him' : row.kind)}</span>
             ${dynInput(`data-lay="dyn" data-key="${row.key}"`, row.dyn)}
             ${row.arc ? `<span class="muted small">${esc(row.arc)}</span>` : ''}
+            ${dueSteps(p, lens.id).filter(d => d.loveId === row.key).map(d => `<span class="dyn-tag">Tension step due: "${esc(d.step.title)}" (${d.n} of ${d.of})</span>`).join('')}
             ${row.pair ? `<button class="x" data-lay="del" data-id="${row.pair.id}" title="Remove this layer">✕</button>` : ''}</div>
           <select class="stage-sel" data-lay="stage" data-key="${row.key}" title="Stage reached in this chapter">
             <option value="">${set ? '(clear)' : cur ? '· still ' + esc(cur) : '· not started'}</option>
