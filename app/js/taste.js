@@ -48,17 +48,18 @@ const pageOfQuote = (pages, quote) => {
 };
 
 // ---------- what the AI writes with ----------
-// Only technique recipes go into writing requests, never the source's sentences.
+// Technique recipes plus the marked passages themselves (Dan, Dec 17: seeing the author's sentences helps).
 export function tasteBlock(p) {
   const marks = ensureMarks(p);
   const love = marks.filter(m => !m.dislike && (m.ai || m.note)).slice(-15);
   const not = marks.filter(m => m.dislike && (m.ai || m.note)).slice(-8);
   if (!love.length && !not.length) return '';
-  const line = m => m.ai
+  const quote = m => `\n  Example they marked: "${m.text.length > 350 ? m.text.slice(0, 350) + '…' : m.text}"`;
+  const line = m => (m.ai
     ? `- ${m.ai.name}${m.ai.term ? ` (${m.ai.term})` : ''}: ${m.ai.what} How: ${(m.ai.how || []).join('; ')}.${m.note ? ` The author says: "${m.note}"` : ''}`
-    : `- ${m.kinds.map(kindLabel).map(x => x.replace(/^\S+\s/, '')).join(', ')}: the author says "${m.note}"`;
+    : `- ${m.kinds.map(kindLabel).map(x => x.replace(/^\S+\s/, '')).join(', ')}: the author says "${m.note}"`) + quote(m);
   const parts = [];
-  if (love.length) parts.push(`WHAT THE AUTHOR LOVES (techniques from passages they marked in books they admire; use the technique often, in this book's own words, with these characters; never reuse anyone else's wording):\n${love.map(line).join('\n')}`);
+  if (love.length) parts.push(`WHAT THE AUTHOR LOVES (techniques from passages they marked in books they admire, each with the passage itself so you can see it done; use the technique often, in this book's own words, with these characters; study the examples, never copy their sentences):\n${love.map(line).join('\n')}`);
   if (not.length) parts.push(`NOT THIS AUTHOR'S STYLE (they marked these as things they don't want):\n${not.map(line).join('\n')}`);
   return parts.join('\n\n');
 }
