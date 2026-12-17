@@ -11,6 +11,7 @@ import { relationsBlock } from './relations.js';
 import { layersBlock, layersForPlanning } from './layers.js';
 import { earlierBooks } from './series.js';
 import { timelineBlock } from './timeline.js';
+import { tensionBlock } from './ladder.js';
 import { makeFocus, relevant, involvesCast } from './focus.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
@@ -142,6 +143,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
     relationsBlock(p, loc.chapter.id, focus),
     layersBlock(p, loc.chapter.id, focus),
     timelineBlock(p, loc.chapter.id, focus),
+    tensionBlock(p, loc.chapter.id, focus),
     correctionsBlock(p, scene.pov),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
     scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',

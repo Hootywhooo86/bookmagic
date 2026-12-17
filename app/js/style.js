@@ -28,6 +28,8 @@ At least one strong sensory anchor in every scene.
 It ends on a hook, a question or heat.`;
 
 export function blendBlock(p) { return ensureStyle(p).blend === false ? '' : BLEND; }
+import { tasteBlock, marksForSheet, markCard, handleMarkClick, ensureMarks, renderReader } from './taste.js';
+import { laddersCard, handleLadderClick, handleLadderChange } from './ladder.js';
 
 export function ensureStyle(p) {
   p.style ||= { houseRules: '', formula: '', writing: '', sources: [], sheet: '', sheetDate: 0 };
@@ -42,6 +44,8 @@ export function styleBlock(p, { withSample = true, focus = null } = {}) {
   if (s.houseRules.trim()) parts.push(`HOUSE RULES (always follow, they override everything else):\n${s.houseRules.trim()}`);
   if (s.sheet.trim()) parts.push(`STYLE SHEET for this book (follow it in every line):\n${s.sheet.trim()}`);
   else if (s.writing.trim()) parts.push(`WRITING STYLE:\n${s.writing.trim()}`);
+  const taste = tasteBlock(p);
+  if (taste) parts.push(taste);
   if (s.formula.trim()) parts.push(`CHAPTER FORMULA:\n${s.formula.trim()}`);
   if (s.musts?.trim()) parts.push(`EVERY CHAPTER MUST HAVE (the chapter as a whole hits every one of these; a single scene does its share and never crams them all in):\n${s.musts.trim().split('\n').filter(x => x.trim()).map(x => `- ${x.replace(/^[-•*]\s*/, '').trim()}`).join('\n')}`);
   if (withSample && s.sources.length) {
@@ -73,15 +77,20 @@ ${s.formula || '(none)'}
 
 Examples of the style they want (study these closely):
 ${sources || '(no examples uploaded)'}
-
+${marksForSheet(p) ? `
+Passages the author marked in those books, with what they said about them (this is the clearest signal of what they want; turn each into concrete, reusable techniques and never copy the wording):
+${marksForSheet(p)}
+` : ''}
 Write the style sheet as short, concrete bullet points under these headings:
-POV and tense · Voice and tone · Sentence rhythm · Dialogue · Description and the senses · Interiority · Intimate and sex scenes (match the writer's heat level and explicitness exactly) · Pacing and scene structure · Chapter openings and endings · Words and habits to avoid · Three example sentences in this style (original, not copied).
+POV and tense · Signature techniques the author loves (from their marked passages: body reactions, inner thoughts, micro-gestures, each as a how-to) · Voice and tone · Sentence rhythm · Dialogue · Description and the senses · Interiority · Intimate and sex scenes (match the writer's heat level and explicitness exactly) · Pacing and scene structure · Chapter openings and endings · Words and habits to avoid · Three example sentences in this style (original, not copied).
 Be specific (e.g. "sentences average 9 to 14 words; one-line paragraphs for impact"), never vague ("engaging prose").` }],
   };
 }
 
-export function renderStyle(main, p) {
+export function renderStyle(main, p, item = null) {
+  if (item) return renderReader(main, p, item);
   const s = ensureStyle(p);
+  const marks = ensureMarks(p);
   main.innerHTML = `
   <div class="stylepage wrap-wide">
     <div class="eyebrow label"><span class="diamond"></span>Style guide</div>
@@ -90,6 +99,8 @@ export function renderStyle(main, p) {
       'It is the rulebook the AI follows <b>every single time</b> it writes, in every chapter. That is what stops the style drifting.',
       '<b>House rules</b> are things that are always true, like "explicit scenes are welcome, write them fully" or "never use the word orbs".',
       '<b>Upload examples</b> of writing you love: your own chapters, or books whose POV and feel you want. PDF, Word, text.',
+      '<b>Read &amp; mark</b> a book you love: select the moments that grab you (a body reaction, a thought, a small gesture) and the AI tells you what the author is doing, gives you the word for it, and learns to do it in <i>your</i> book. It never copies their sentences.',
+      '<b>Tension ladders</b> map how a book builds tension step by step, so you can place each step in your own chapters.',
       'Press <b>Build my style sheet</b>. The AI studies everything and writes a precise style sheet. You can edit it.',
       '<b>Story facts</b> are things that are true in your story. Fixes you make with "Fix everywhere" are saved here too.',
     ])}
@@ -139,10 +150,17 @@ export function renderStyle(main, p) {
           <div class="source">
             <span class="diamond"></span>
             <div class="grow"><b>${esc(x.name)}</b> <span class="muted small">${countWords(x.text).toLocaleString()} words</span><p class="muted small">${esc(x.text.slice(0, 160))}…</p></div>
+            <a class="btn btn-gold sm" href="#/b/${p.id}/style/${x.id}">📖 Read &amp; mark${marks.filter(m => m.sourceId === x.id).length ? ` (${marks.filter(m => m.sourceId === x.id).length})` : ''}</a>
             <label class="small check"><input type="radio" name="sample" data-sample="${x.id}" ${x.useAsSample || (!s.sources.some(y => y.useAsSample) && x === s.sources[0]) ? 'checked' : ''}> Show the AI as the example</label>
             <button class="x" data-sa="del-source" data-id="${x.id}" title="Remove">✕</button>
           </div>`).join('') : '<p class="empty">No examples yet.</p>'}</div>
       </section>
+      <section class="velvet card wide" id="loves">
+        <h2 class="display sm">What you love, and why</h2>
+        <p class="muted small">Moments you marked while reading. The AI names each one and turns it into a how-to it follows in every chapter, in your book's own words. Open a book with <b>📖 Read &amp; mark</b> to add more.</p>
+        <div class="tmarks">${marks.length ? marks.slice().reverse().map(m => markCard(m)).join('') : '<p class="empty">Nothing marked yet.</p>'}</div>
+      </section>
+      ${laddersCard(p)}
       <section class="velvet card wide corners glow">
         <div class="row-between"><h2 class="display sm">Style sheet</h2>
           <button class="btn btn-gold sm" data-sa="build">${s.sheet ? '✦ Rebuild from everything above' : '✦ Build my style sheet'}</button></div>
@@ -164,6 +182,7 @@ export function renderStyle(main, p) {
   };
   main.onchange = async e => {
     if ('blend' in e.target.dataset) { s.blend = e.target.checked; touch(p); return; }
+    if (handleLadderChange(e, p)) return;
     if (e.target.dataset.sample) { s.sources.forEach(x => { x.useAsSample = x.id === e.target.dataset.sample; }); touch(p); return; }
     if (e.target.id !== 'style-files') return;
     for (const f of e.target.files) {
@@ -179,6 +198,8 @@ export function renderStyle(main, p) {
   };
   main.onclick = async e => {
     if (await handleHowClick(e, () => renderStyle(main, p))) return;
+    if (await handleMarkClick(e, p, () => renderStyle(main, p))) return;
+    if (await handleLadderClick(e, p, main, () => renderStyle(main, p))) return;
     const b = e.target.closest('[data-sa]');
     if (!b) return;
     const a = b.dataset.sa;
