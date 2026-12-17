@@ -7,6 +7,7 @@ import { genreText, narrationText } from './setup.js';
 import { CODEX_TYPES } from './store.js';
 import { providerById } from './providers.js';
 import { styleBlock } from './style.js';
+import { coachSystem, coachStarters, refsBox, refClick, refChange } from './coach.js';
 
 const STARTERS = {
   location: [
@@ -50,13 +51,15 @@ let abort = null;
 export function mountDevelop(box, p, e, onSaved) {
   e.devChat ||= [];
   const pick = pickModel(state.settings, 'chat');
-  const starters = STARTERS[e.type] || STARTERS.location;
+  const isChar = e.type === 'character';
+  const starters = isChar ? coachStarters(e) : STARTERS[e.type] || STARTERS.location;
   box.innerHTML = `
     <div class="dev-head">
-      <span class="label gold">Develop with AI</span>
+      <span class="label gold">${isChar ? 'Character coach' : 'Develop with AI'}</span>
       ${e.devChat.length ? '<button class="btn-ghost label" data-dev="clear">Start over</button>' : ''}
     </div>
-    <p class="muted small">Talk it through. Start from your rough notes and build the look, feel and vibe together. Save any answer you like into the notes with one click.</p>
+    <p class="muted small">${isChar ? `Your one-to-one partner for making ${esc(e.name)} as strong as they can be: what they want, what they hide, how they talk, how they love, and what sets them apart. It asks you questions too. Save any answer into the notes with one click.` : 'Talk it through. Start from your rough notes and build the look, feel and vibe together. Save any answer you like into the notes with one click.'}</p>
+    ${isChar ? refsBox(p, e) : ''}
     ${pick ? `<p class="muted small model-line">Using <b>${esc(pick.model)}</b> · <a href="#/settings">change</a></p>` : `<div class="hint velvet small"><span class="diamond"></span><div><a href="#/settings">Connect an AI</a> to develop ideas here.</div></div>`}
     <div class="dev-msgs" id="dev-msgs">
       ${e.devChat.length ? e.devChat.map((m, i) => `
@@ -70,7 +73,7 @@ export function mountDevelop(box, p, e, onSaved) {
     </div>
     ${e.devChat.length ? `<div class="dev-quick">${starters.slice(0, 3).map(s => `<button class="chip-btn" data-dev="starter">${esc(s)}</button>`).join('')}</div>` : ''}
     <form class="dev-composer" id="dev-form">
-      <textarea class="field" id="dev-in" rows="2" placeholder="e.g. It's a dive bar but I want it a bit witchy. What would that look like?"></textarea>
+      <textarea class="field" id="dev-in" rows="2" placeholder="${isChar ? `e.g. I want ${esc(e.name.split(/\s+/)[0])} to feel dangerous but soft with her. How?` : "e.g. It's a dive bar but I want it a bit witchy. What would that look like?"}"></textarea>
       <button class="btn btn-gold sm" type="submit" id="dev-send">Send</button>
     </form>`;
   const msgs = $('#dev-msgs', box);
@@ -94,7 +97,7 @@ export function mountDevelop(box, p, e, onSaved) {
     abort = new AbortController();
     let reply = '';
     try {
-      for await (const t of streamText({ settings: state.settings, task: 'chat', system: system(p, e),
+      for await (const t of streamText({ settings: state.settings, task: 'chat', system: e.type === 'character' ? coachSystem(p, e) : system(p, e),
         messages: e.devChat.map(x => ({ role: x.role, content: x.content })), signal: abort.signal, maxTokens: 1500 })) {
         reply += t;
         el.innerHTML = paras(reply);
@@ -116,7 +119,13 @@ export function mountDevelop(box, p, e, onSaved) {
   box.onkeydown = ev => {
     if (ev.target.id === 'dev-in' && ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); box.onsubmit(ev); }
   };
+  box.querySelector('details.refs')?.addEventListener('toggle', ev => { ((state.ui.refs ||= {})[e.id] ||= {}).open = ev.target.open; });
+  box.onchange = ev => {
+    if (ev.target.id === 'ref-file' || ev.target.dataset.refFile) refChange(ev.target, p, e, rerender);
+  };
   box.onclick = ev => {
+    const rb = ev.target.closest('[data-ref]');
+    if (rb) { ev.preventDefault(); return refClick(rb, p, e, rerender, onSaved); }
     const b = ev.target.closest('[data-dev]');
     if (!b) return;
     ev.preventDefault();
