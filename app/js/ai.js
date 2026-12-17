@@ -55,7 +55,9 @@ export async function* streamText(opts) {
   const { settings, task, signal } = opts;
   let { messages, system } = opts;
   // The author's own instructions for this job (AI settings > Which AI does what).
-  const own = instructionsFor(settings, task);
+  // Jobs that only borrow a task's model (Fix everywhere, the style sheet, the chapter check) pass own: false,
+  // so instructions written for another job (e.g. Voice check) don't steer them.
+  const own = opts.own === false ? '' : instructionsFor(settings, task);
   if (own) system = (system ? system + '\n\n' : '') + `INSTRUCTIONS FOR THIS JOB (from the author; follow them):\n${own}\n\n(If these instructions name a point of view or tense that differs from how this book is told, the book's own point of view and tense win.)`;
   if ((task === 'spicy' || task === 'group') && messages?.length) {
     const m = messages.at(-1);

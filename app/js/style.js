@@ -219,7 +219,7 @@ export function renderStyle(main, p, item = null) {
       if (!pickModel(state.settings, 'voice')) return toast('Connect an AI first, in AI settings.', 'error');
       b.disabled = true; b.textContent = '✦ Reading the chapter…';
       try {
-        const j = parseJsonLoose(await completeText({ settings: state.settings, task: 'voice', action: 'chapter-check', maxTokens: 3000, ...mustCheckPrompt(p, ch) }));
+        const j = parseJsonLoose(await completeText({ settings: state.settings, task: 'voice', own: false, action: 'chapter-check', maxTokens: 3000, ...mustCheckPrompt(p, ch) }));
         if (!j) throw new Error('The AI did not send back a check. Try again.');
         state.ui.mustCheck = { chId: ch.id, ...j };
       } catch (err) { toast(err.message, 'error'); }
@@ -236,7 +236,7 @@ export function renderStyle(main, p, item = null) {
       if (!s.houseRules && !s.writing && !s.sources.length) return toast('Add some rules, a description or an example first.');
       b.disabled = true; b.textContent = '✦ Studying your style…';
       try {
-        s.sheet = (await completeText({ settings: state.settings, task: 'voice', maxTokens: 3000, ...sheetPrompt(p) })).trim();
+        s.sheet = (await completeText({ settings: state.settings, task: 'voice', own: false, maxTokens: 3000, ...sheetPrompt(p) })).trim();
         s.sheetDate = Date.now();
         touch(p);
         toast('Style sheet built. The AI will follow it everywhere.');

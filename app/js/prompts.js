@@ -159,7 +159,7 @@ export const writerSystem = (p, focus = null) => [bookSystem(p, WRITER, focus), 
 // Every continuation must read as one writer: no seams where one AI hands over to another.
 const FLOW = `Pick up mid-flow, as if the same writer never stopped: same tense, same point of view, same narrator voice, sentence rhythm, paragraph length and vocabulary as the last paragraphs above. No recap, no summary of what just happened, no new scene-setting, no "meanwhile". If the mood is shifting, let it shift through what happens next, not through a change of voice.`;
 
-const MOOD_WORDS = { draft: 'banter and story', chat: 'banter and story', slow: 'slow-burn tension', spicy: 'steamy', group: 'steamy (group)', action: 'action', dark: 'dark and psychological' };
+const MOOD_WORDS = { draft: 'banter and story', chat: 'banter and story', slow: 'slow-burn tension', spicy: 'steamy', group: 'steamy (group)', action: 'action', dark: 'dark and psychological', romance: 'romance and emotion', polish: 'final polish' };
 
 // Added when a different AI (or a different mode) takes over this scene from the one that wrote the last part.
 export function handoffBlock(from, to) {

@@ -916,7 +916,7 @@ async function findFixes() {
     f.busy = `Checking part ${i + 1} of ${batches.length}…`;
     renderPanel();
     try {
-      const out = await completeText({ settings: state.settings, task: 'voice', maxTokens: 3000, ...fixBatchPrompt(W.p, batch, f.correction) });
+      const out = await completeText({ settings: state.settings, task: 'voice', own: false, maxTokens: 3000, ...fixBatchPrompt(W.p, batch, f.correction) });
       const j = parseJsonLoose(out);
       (j?.edits || []).filter(e => e.find && e.replace && e.find !== e.replace).forEach(e => {
         const it = batch.find(b => b.tag === e.scene && htmlToText(b.loc.scene.html).includes(e.find)) || batch.find(b => htmlToText(b.loc.scene.html).includes(e.find)) || batch.find(b => b.tag === e.scene);
