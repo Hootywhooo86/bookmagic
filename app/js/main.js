@@ -9,6 +9,7 @@ import { renderVoice } from './voiceview.js';
 import { renderChat } from './chat.js';
 import { renderStyle } from './style.js';
 import { renderRelations } from './relations.js';
+import { renderLayers } from './layers.js';
 import { loadSeries, pullSeries, seriesOf, seriesById, booksIn, newSeries, joinSeries, leaveSeries, toastJoined, saveSeries } from './series.js';
 import { ensureDrafts } from './drafts.js';
 import { loadBackup, renderBackup, backupPill, backupReminder, isFullBackup, restoreFull } from './backup.js';
@@ -26,6 +27,7 @@ const TABS = [
   { id: 'write', label: 'Write' },
   { id: 'plan', label: 'Plan' },
   { id: 'love', label: 'Relationships' },
+  { id: 'layers', label: 'Layers' },
   { id: 'codex', label: 'Codex' },
   { id: 'style', label: 'Style' },
   { id: 'memory', label: 'Memory' },
@@ -178,6 +180,7 @@ async function route() {
   else if (r.name === 'codex') renderCodex(main, p, r.params.item);
   else if (r.name === 'style') renderStyle(main, p);
   else if (r.name === 'love') renderRelations(main, p);
+  else if (r.name === 'layers') renderLayers(main, p);
   else if (r.name === 'memory') renderMemory(main, p);
   else if (r.name === 'voice') renderVoice(main, p);
   else if (r.name === 'chat') renderChat(main, p, r.params.item);
