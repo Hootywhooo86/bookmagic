@@ -171,6 +171,7 @@ export function renderRelations(main, p) {
       'Set the <b>stage</b> each relationship reaches (Flirting, First kiss, Hooked up…). The AI follows it, so nobody acts closer than they have earned yet.',
       'Give each guy his own <b>pace</b>, so one slow burn never turns into another guy\'s fast burn.',
       '<b>Setups and payoffs</b>: log a big moment (a hookup, a lie) and what it leads to. Anything with no payoff yet is flagged, and the AI can suggest what follows.',
+      'Not how you want it? Press <b>Change their story</b> under his name, say what you want, and the plan changes to match.',
       'Short on time? Press <b>Fill from my plan</b> and the AI reads your Plan and fills in stages and setups for you.',
     ])}
 
@@ -205,6 +206,7 @@ export function renderRelations(main, p) {
           return `<tr>
             <th class="lane-h">
               <a href="#/b/${p.id}/codex/${e.id}" class="lane-name">${esc(e.name)}</a>
+              <button class="link-btn small" data-rel="change-love" data-id="${e.id}" title="Change how this love story goes, and the plan with it">✎ Change their story</button>
               ${dynInput(`data-rel="dyn" data-id="${e.id}"`, e.dynamics)}
               <select class="field xs" data-rel="pace" data-id="${e.id}"><option value="">Pace…</option>${PACES.map(x => `<option value="${x.id}" ${e.pace === x.id ? 'selected' : ''}>${x.label}</option>`).join('')}</select>
               <span class="bal" title="Scenes he appears in"><span style="width:${Math.round(t.scenes / maxScenes * 100)}%"></span></span>
@@ -260,6 +262,7 @@ export function renderRelations(main, p) {
     const S = id => p.setups.find(x => x.id === id);
     if (op === 'love') { const c = p.codex.find(x => x.id === b.dataset.id); c.love = !c.love; touch(p); rerender(); }
     else if (op === 'fill') fillFromPlan(p, rerender);
+    else if (op === 'change-love') { (await import('./love.js')).openLoveEdit(p, b.dataset.id); location.hash = `#/b/${p.id}/plan`; setTimeout(() => document.querySelector('.love-edit')?.scrollIntoView({ block: 'center' }), 150); }
     else if (op === 'add-setup') {
       const v = $('#setup-cause').value.trim();
       if (!v) { toast('Type what happens first.'); return; }

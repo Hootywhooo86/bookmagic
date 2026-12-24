@@ -21,9 +21,9 @@ export function startNewDraft(p) {
 }
 
 // Quietly keep a copy of the plan as it is now, before the planner replaces it.
-export function keepCopy(p) {
+export function keepCopy(p, why = 'rebuilding') {
   ensureDrafts(p);
-  p.drafts.push({ ...snapshot(p), name: `${p.draftName} (plan before rebuilding)` });
+  p.drafts.push({ ...snapshot(p), name: `${p.draftName} (plan before ${why})` });
 }
 
 export function switchToDraft(p, id) {
