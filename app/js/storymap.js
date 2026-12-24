@@ -59,6 +59,18 @@ const SECTION = 8;                      // chapters planned per AI request, so a
 export const pagesOf = p => Math.round((p.goals?.total || 0) / WORDS_PER_PAGE);
 export const chapterTarget = p => Math.max(3, Math.min(200, Number(p.chapterGoal) || Math.round((p.goals?.total || 80000) / WORDS_PER_CHAPTER)));
 
+// The author picks a number of chapters. The page count follows it, unless they typed their own pages.
+export function setChapters(p, n) {
+  p.chapterGoal = Math.max(0, Math.min(200, Math.round(Number(n) || 0)));
+  if (p.chapterGoal && (p.pagesAuto || p.goals.total === 80000)) { p.goals.total = p.chapterGoal * WORDS_PER_CHAPTER; p.pagesAuto = true; }
+}
+// Choices for a "how many chapters" menu. The current number is always one of them.
+export function chapterOptions(current) {
+  const ns = new Set([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 120, 150, 200]);
+  if (current) ns.add(current);
+  return [...ns].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === current ? 'selected' : ''}>${n} chapters</option>`).join('');
+}
+
 // Everything the planner needs to know about the book, the same for every section.
 function planFacts(p) {
   const tl = timelineForPlanning(p);
@@ -383,17 +395,19 @@ export function handleStoryClick(e, p, rerender) {
   return true;
 }
 
+function syncChapterMenu(p) { const m = $('[data-plan="chapters"]'); if (m) m.innerHTML = chapterOptions(chapterTarget(p)); const g = $('#goal-ch'); if (g) g.textContent = chapterTarget(p); }
+
 export function handleStoryInput(e, p) {
   const t = e.target;
   if (handleLoveInput(e)) return true;
   if (t.dataset.storyLen === 'pages') {
     p.goals.total = Math.max(0, Number(t.value) || 0) * WORDS_PER_PAGE;
-    p.chapterGoal = 0; // follow the pages again
+    p.chapterGoal = 0; p.pagesAuto = false; // follow the pages again
     const c = $('[data-story-len="chapters"]'); if (c) c.value = chapterTarget(p);
-    const g = $('[data-goal="total"]'); if (g) g.value = p.goals.total;
+    syncChapterMenu(p);
     touch(p); return true;
   }
-  if (t.dataset.storyLen === 'chapters') { p.chapterGoal = Math.max(0, Math.round(Number(t.value) || 0)); touch(p); return true; }
+  if (t.dataset.storyLen === 'chapters') { setChapters(p, t.value); const g = $('[data-story-len="pages"]'); if (g) g.value = pagesOf(p); syncChapterMenu(p); touch(p); return true; }
   if (t.dataset.threadName) { const th = p.threads.find(x => x.id === t.dataset.threadName); if (th) { th.name = t.value; touch(p); } return true; }
   return false;
 }
