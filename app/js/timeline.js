@@ -1,8 +1,8 @@
 // Timeline: the order things happen in, across every layer of the story.
 // The AI reads the author's brain dump and pulls out events and discoveries ("Caleb learns Knox
 // slept with Tate"), including backstory from before chapter 1, with what must come before what.
-// The author reorders with arrows, places events in chapters, and sees warnings when the order
-// breaks (someone finds out before the thing happened). Discoveries feed "Who knows what".
+// The author adds and edits moments, drags them into another chapter (plandrag.js), and is asked about
+// the ones that look out of order (someone finds out before the thing happened). Discoveries feed "Who knows what".
 import { state, $, esc, touch, toast } from './app.js';
 import { uid, newCodexEntry } from './store.js';
 import { completeJson, pickModel } from './ai.js';
@@ -32,25 +32,71 @@ export function laneByName(p, name) {
   return l;
 }
 
+// Where a moment sits: '__back' (before the book), a chapter id, or '' when it has no chapter (or that chapter is gone).
+export const placeOf = (p, e, chs = chaptersOf(p)) => (e.backstory ? '__back' : chs.some(c => c.id === e.chapterId) ? e.chapterId : '');
+
 // Position of an event in story time: backstory first, then by chapter, then by its order.
 function rank(p) {
   const chs = chaptersOf(p);
-  const ci = e => (e.backstory ? -1 : e.chapterId ? chs.findIndex(c => c.id === e.chapterId) : 9999);
-  return [...p.timeline].sort((a, b) => ci(a) - ci(b) || a.order - b.order);
+  const at = new Map([['__back', -1], ...chs.map((c, i) => [c.id, i]), ['', 9999]]);
+  const pos = new Map(p.timeline.map(e => [e, at.get(placeOf(p, e, chs))]));
+  return [...p.timeline].sort((a, b) => pos.get(a) - pos.get(b) || a.order - b.order);
 }
 
 // Order problems: something that depends on an event happens before it.
+// A moment with no chapter yet is listed last only because nobody placed it, so it can't be out of order with one that is placed.
 export function conflicts(p) {
+  const chs = chaptersOf(p);
   const list = rank(p);
   const pos = new Map(list.map((e, i) => [e.id, i]));
   const out = [];
   for (const e of list) {
     for (const dep of e.after || []) {
-      const d = p.timeline.find(x => x.id === dep);
-      if (d && pos.get(dep) > pos.get(e.id)) out.push({ id: e.id, text: `"${e.text}" happens before "${d.text}", but it depends on it.` });
+      const d = list[pos.get(dep)];
+      if (d && pos.get(dep) > pos.get(e.id) && !placeOf(p, d, chs) === !placeOf(p, e, chs)) out.push({ item: e, dep: d });
     }
   }
   return out;
+}
+
+/** Put a moment in a place (see placeOf), before another moment there, or at the end when beforeId is empty. False if nothing changed. */
+export function moveMoment(p, id, place, beforeId = '') {
+  const ev = p.timeline.find(e => e.id === id);
+  if (!ev || beforeId === id) return false;
+  const chs = chaptersOf(p);
+  const old = placeOf(p, ev, chs);
+  const there = rank(p).filter(e => placeOf(p, e, chs) === place);
+  if (old === place && (there[there.indexOf(ev) + 1]?.id || '') === beforeId) return false;
+  const rest = there.filter(e => e !== ev);
+  const at = beforeId ? rest.findIndex(e => e.id === beforeId) : -1;
+  rest.splice(at < 0 ? rest.length : at, 0, ev);
+  ev.backstory = place === '__back';
+  ev.chapterId = ev.backstory ? '' : place;
+  const others = rank(p).filter(e => !rest.includes(e));
+  [...others, ...rest].forEach((e, i) => { e.order = i; });
+  if (ev.love && old !== place) moveLoveStep(chs.find(c => c.id === old), chs.find(c => c.id === place), ev.love);
+  syncKnows(p);
+  return true;
+}
+
+// A love story step is also a stage on its chapter: take that along, unless the new chapter already has one for this couple.
+function moveLoveStep(from, to, { key, stage }) {
+  if (!from || !to || from.rel?.[key] !== stage || to.rel?.[key]) return;
+  (to.rel ||= {})[key] = stage; delete from.rel[key];
+  if (from.layer?.[key] && !to.layer?.[key]) { (to.layer ||= {})[key] = from.layer[key]; delete from.layer[key]; }
+}
+
+// One step earlier or later. At the edge of a chapter it goes into the next one.
+export function stepMoment(p, id, step) {
+  const chs = chaptersOf(p);
+  const places = ['__back', ...chs.map(c => c.id), ''];
+  const ev = p.timeline.find(e => e.id === id);
+  if (!ev) return false;
+  const inside = place => rank(p).filter(e => placeOf(p, e, chs) === place && (!T().lane || e.laneId === T().lane));
+  const place = placeOf(p, ev, chs), here = inside(place), i = here.indexOf(ev);
+  if (here[i + step]) return moveMoment(p, id, place, here[step < 0 ? i - 1 : i + 2]?.id || '');
+  const next = places[places.indexOf(place) + step];
+  return next !== undefined && moveMoment(p, id, next, step > 0 ? inside(next)[0]?.id || '' : '');
 }
 
 // ---------- AI: brain dump to timeline ----------
@@ -60,7 +106,7 @@ function extractPrompt(p, have = [], carryOn = false) {
   const more = have.length ? `\n\nALREADY IN THE TIMELINE (numbered):\n${have.map((e, i) => `${i + 1}. ${e.text}`).join('\n')}\n\n${carryOn ? 'Your list stopped early. Carry on from where it stopped, to the end of the story.' : 'Look for anything in the brain dump that this list misses.'} Return ONLY moments that are not covered above, numbered from ${have.length + 1}. Do not repeat, reword, split or combine moments already listed. "after" may use the numbers above. If nothing is missing, return {"items":[]}.` : '';
   return {
     system: bookSystem(p, 'You are a story continuity planner. You turn an author\'s loose brain dump into an ordered timeline of events across every layer of the story, including who finds out what and when. You keep the author\'s order exactly where they gave one. Reply with JSON only.'),
-    messages: [{ role: 'user', content: `THE AUTHOR'S BRAIN DUMP:\n"""\n${p.premise}\n${p.keyMoments ? '\n' + p.keyMoments : ''}\n"""\n\nCAST: ${p.codex.filter(e => e.type === 'character').map(e => e.name).join(', ') || '(use the names in the brain dump)'}\n${chs.length > 1 ? `\nCHAPTERS SO FAR:\n${chs.map((c, i) => `[C${i + 1}] ${c.title}: ${c.scenes.map(s => s.summary).filter(Boolean).join(' ').slice(0, 200)}`).join('\n')}\n` : ''}\nList every event and every discovery in story order, from earliest to latest.\n- Events that happen before the book starts are backstory (e.g. two characters' past together, an ex).\n- A discovery is when one character learns something (e.g. "Caleb learns Knox slept with Tate"). Give the learner and the secret in a few words.\n- Give each item a lane: the relationship or storyline it belongs to (e.g. "Knox & Tate", "Tate's past with Ryan", "The bar"). Reuse lane names.\n- "after" lists the numbers of earlier items this one depends on (it cannot happen before them).\n- If the brain dump says or implies when it happens, give a chapter tag${chs.length > 1 ? ' from the list' : ''}; otherwise leave it empty.\n- Keep each item one short sentence. Do not invent big new plot; you may add an obvious missing step and mark it "added": true.\n\nReturn JSON exactly like: {"items":[{"n":1,"text":"...","lane":"...","kind":"backstory|event|discovery","who":["name"],"learner":"name or empty","secret":"what they learn, or empty","after":[],"chapter":"C3 or empty","added":false}]}${more}` }],
+    messages: [{ role: 'user', content: `THE AUTHOR'S BRAIN DUMP:\n"""\n${p.premise}\n${p.keyMoments ? '\n' + p.keyMoments : ''}\n"""\n\nCAST: ${p.codex.filter(e => e.type === 'character').map(e => e.name).join(', ') || '(use the names in the brain dump)'}\n${chs.length > 1 ? `\nCHAPTERS SO FAR:\n${chs.map((c, i) => `[C${i + 1}] ${c.title}: ${c.scenes.map(s => s.summary).filter(Boolean).join(' ').slice(0, 200)}`).join('\n')}\n` : ''}\nList every event and every discovery in story order, from earliest to latest.\n- Events that happen before the book starts are backstory (e.g. two characters' past together, an ex).\n- A discovery is when one character learns something (e.g. "Caleb learns Knox slept with Tate"). Give the learner and the secret in a few words.\n- Give each item a lane: the relationship or storyline it belongs to (e.g. "Knox & Tate", "Tate's past with Ryan", "The bar"). Reuse lane names.\n- "after" lists the numbers of earlier items this one cannot happen without (e.g. someone finds out about it). Leave it empty when one simply comes later than the other.\n- If the brain dump says or implies when it happens, give a chapter tag${chs.length > 1 ? ' from the list' : ''}; otherwise leave it empty.\n- Keep each item one short sentence. Do not invent big new plot; you may add an obvious missing step and mark it "added": true.\n\nReturn JSON exactly like: {"items":[{"n":1,"text":"...","lane":"...","kind":"backstory|event|discovery","who":["name"],"learner":"name or empty","secret":"what they learn, or empty","after":[],"chapter":"C3 or empty","added":false}]}${more}` }],
   };
 }
 
@@ -177,62 +223,176 @@ export function timelineForPlanning(p) {
 }
 
 // ---------- view ----------
+const shortTitle = c => c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, '');
+const placeOptions = (chs, sel) => `<option value="" ${sel ? '' : 'selected'}>No chapter yet</option><option value="__back" ${sel === '__back' ? 'selected' : ''}>Backstory (before chapter 1)</option>${chs.map((c, i) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${i + 1}. ${esc(shortTitle(c))}</option>`).join('')}`;
+const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+// The box for a new moment or for changing one. The answers are kept in T().form until Save.
+function openForm(p, ev, { place = '', afterId = '' } = {}) {
+  T().form = {
+    book: p.id, id: ev?.id || '', afterId, at: ev ? '' : place, text: ev?.text || '', laneId: ev?.laneId || p.timeline.find(x => x.id === afterId)?.laneId || T().lane || '', laneName: '',
+    place: ev ? placeOf(p, ev) : place, discovery: ev?.kind === 'discovery', learnerId: ev?.learnerId || '',
+    secret: p.secrets?.find(x => x.id === ev?.secretId)?.text || '', who: [...(ev?.who || [])], after: [...(ev?.after || [])],
+  };
+}
+
+function formView(p) {
+  const f = T().form;
+  const people = p.codex.filter(c => c.type === 'character');
+  const others = rank(p).filter(x => x.id !== f.id && !f.after.includes(x.id));
+  return `
+    <div class="love-edit tl-form">
+      <label class="lbl" for="tl-f-text">${f.id ? 'Change this moment' : 'What happens?'}</label>
+      <textarea class="field" id="tl-f-text" rows="2" data-tlf="text" placeholder="e.g. Knox finds out Tate is Ryan's ex">${esc(f.text)}</textarea>
+      <div class="tl-form-row">
+        <label class="small">When<select class="field sm" data-tlf="place">${placeOptions(chaptersOf(p), f.place)}</select></label>
+        <label class="small">Storyline<select class="field sm" data-tlf="laneId"><option value="">Main story</option>${p.lanes.filter(l => l.name !== 'Main story').map(l => `<option value="${l.id}" ${l.id === f.laneId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}<option value="__new" ${f.laneId === '__new' ? 'selected' : ''}>+ New storyline</option></select></label>
+        ${f.laneId === '__new' ? `<label class="small">Its name<input class="field sm" data-tlf="laneName" value="${esc(f.laneName)}" placeholder="e.g. Knox & Tate"></label>` : ''}
+      </div>
+      <label class="check small"><input type="checkbox" data-tlf="discovery" ${f.discovery ? 'checked' : ''}> Someone finds something out here</label>
+      ${f.discovery ? `<div class="tl-form-row">
+        <label class="small">Who finds out?<select class="field sm" data-tlf="learnerId"><option value="">Pick someone…</option>${people.map(c => `<option value="${c.id}" ${c.id === f.learnerId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+        <label class="small grow">What do they learn?<input class="field sm" data-tlf="secret" value="${esc(f.secret)}" placeholder="e.g. Tate dated Ryan"></label>
+      </div>` : ''}
+      ${people.length ? `<label class="lbl">Who is in it?</label><div class="chips-pick dyn-chips">${people.map(c => `<button class="pick ${f.who.includes(c.id) ? 'on' : ''}" data-tl="f-who" data-id="${c.id}">${esc(c.name)}</button>`).join('')}</div>` : ''}
+      ${others.length || f.after.length ? `<label class="lbl">Has to happen after (if anything)</label>
+      ${f.after.map(id => p.timeline.find(x => x.id === id)).filter(Boolean).map(x => `<div class="tl-dep small"><span>${esc(x.text)}</span><button class="x" data-tl="f-undep" data-id="${x.id}" title="It doesn't have to">✕</button></div>`).join('')}
+      <select class="field sm" data-tlf="dep"><option value="">+ Pick a moment…</option>${others.map(x => `<option value="${x.id}">${esc(clip(x.text, 90))}</option>`).join('')}</select>` : ''}
+      <div class="row-actions">
+        <button class="btn btn-gold sm" data-tl="f-save">${f.id ? 'Save' : 'Add to the timeline'}</button>
+        <button class="btn-ghost label" data-tl="f-close">Cancel</button>
+      </div>
+    </div>`;
+}
+
+function saveForm(p) {
+  const f = T().form;
+  const text = f.text.replace(/\s+/g, ' ').trim();
+  if (!text) { toast('Type what happens first.'); return null; }
+  if (f.laneId === '__new' && !f.laneName.trim()) { toast('Give the new storyline a name.'); return null; }
+  if (f.discovery && !f.learnerId) { toast('Pick who finds out.'); return null; }
+  ensureRel(p);
+  let ev = p.timeline.find(x => x.id === f.id);
+  const isNew = !ev;
+  if (isNew) {
+    ev = { id: uid(), kind: 'event', backstory: false, chapterId: '', order: p.timeline.reduce((m, x) => Math.max(m, x.order + 1), 0), added: false };
+    p.timeline.push(ev);
+  }
+  // Undo what this moment told "Who knows what" before; syncKnows puts the new answer in.
+  const was = p.secrets.find(x => x.id === ev.secretId);
+  if (was?.knows && ev.learnerId && was.knows[ev.learnerId] === (ev.backstory ? 'always' : ev.chapterId)) delete was.knows[ev.learnerId];
+  Object.assign(ev, { text, laneId: (f.laneId === '__new' ? laneByName(p, f.laneName.trim()) : laneOf(p, f.laneId) || laneByName(p, 'Main story')).id, who: [...f.who], after: [...f.after] });
+  delete ev.loveAuto; // it is the author's now, so a rebuild keeps it
+  if (f.discovery) {
+    const learns = f.secret.trim() || text;
+    let sec = was || p.secrets.find(x => x.text.toLowerCase() === learns.toLowerCase());
+    if (!sec) { sec = { id: uid(), text: learns, chapterId: '', knows: {} }; p.secrets.push(sec); }
+    sec.text = learns;
+    Object.assign(ev, { kind: 'discovery', learnerId: f.learnerId, secretId: sec.id });
+  } else { ev.kind = 'event'; delete ev.learnerId; delete ev.secretId; }
+  if (isNew && f.afterId && f.place === f.at) {
+    const there = rank(p).filter(x => placeOf(p, x) === f.place && x !== ev);
+    moveMoment(p, ev.id, f.place, there[there.findIndex(x => x.id === f.afterId) + 1]?.id || '');
+  } else if (placeOf(p, ev) !== f.place) moveMoment(p, ev.id, f.place);
+  syncKnows(p);
+  T().form = null;
+  return ev;
+}
+
+// Moments that look out of order, each as a question with buttons that settle it.
+function checksView(p, bad) {
+  if (!bad.length) return '';
+  const chs = chaptersOf(p);
+  const where = e => { const pl = placeOf(p, e, chs); return pl === '__back' ? 'Backstory' : pl ? `Chapter ${chs.findIndex(c => c.id === pl) + 1}` : 'No chapter yet'; };
+  return `
+    <div class="tl-warn tl-checks">
+      <div class="row-between"><b>${bad.length === 1 ? 'One thing to check' : `${bad.length} things to check`}</b>${bad.length > 1 ? '<button class="link-btn small" data-tl="fix-all">They are all fine as they are</button>' : ''}</div>
+      <p class="small muted">These might be in the wrong order. Nothing is broken: tell Bookmagic which way it goes.</p>
+      ${bad.map(({ item, dep }) => {
+        const ids = `data-id="${item.id}" data-dep="${dep.id}"`;
+        const same = placeOf(p, item, chs) === placeOf(p, dep, chs);
+        return `
+        <div class="tl-check">
+          <p class="small"><span class="muted">First, ${where(item)}:</span> ${esc(item.text)} <button class="link-btn small" data-tl="edit" data-id="${item.id}">✎ Edit</button></p>
+          <p class="small"><span class="muted">Then, ${where(dep)}:</span> ${esc(dep.text)} <button class="link-btn small" data-tl="edit" data-id="${dep.id}">✎ Edit</button></p>
+          <p class="small">Does the second one need to happen before the first?</p>
+          <div class="row-actions">
+            <button class="btn btn-outline sm" data-tl="fix-ok" ${ids}>No, this order is right</button>
+            ${same ? `<button class="btn btn-outline sm" data-tl="fix-dep" ${ids}>Yes, swap them</button>`
+              : `<button class="btn btn-outline sm" data-tl="fix-dep" ${ids}>Yes, move the second to ${where(item).replace('Ch', 'ch').replace('Ba', 'ba')}</button><button class="btn btn-outline sm" data-tl="fix-item" ${ids}>Yes, move the first to ${where(dep).replace('Ch', 'ch').replace('Ba', 'ba')}</button>`}
+          </div>
+        </div>`; }).join('')}
+    </div>`;
+}
+
 export function timelineView(p) {
   ensureTimeline(p);
   const t = T();
+  if (t.form && (t.form.book !== p.id || (t.form.id && !p.timeline.some(e => e.id === t.form.id)))) t.form = null;
   const chs = chaptersOf(p);
   const list = rank(p);
   const bad = conflicts(p);
-  const badIds = new Set(bad.map(b => b.id));
+  const badIds = new Set(bad.map(b => b.item.id));
   const shown = t.lane ? list.filter(e => e.laneId === t.lane) : list;
-  const chOpts = e => `<option value="" ${!e.chapterId && !e.backstory ? 'selected' : ''}>Not placed yet</option><option value="__back" ${e.backstory ? 'selected' : ''}>Backstory (before ch 1)</option>${chs.map((c, i) => `<option value="${c.id}" ${c.id === e.chapterId ? 'selected' : ''}>${i + 1}. ${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</option>`).join('')}`;
+  const f = t.form;
+  // The box opens where the moment is, or at the top when that isn't on the page.
+  const inList = f && t.view === 'list' && shown.some(e => e.id === (f.id || f.afterId));
+  const inGroup = f && !f.id && !f.afterId && f.at !== 'top' && t.view === 'list' && p.timeline.length > 0;
   const card = e => {
+    if (inList && f.id === e.id) return formView(p);
     const l = laneOf(p, e.laneId);
     const learner = p.codex.find(c => c.id === e.learnerId);
     return `
       <div class="tl-item ${e.kind} ${badIds.has(e.id) ? 'bad' : ''}" data-tl-id="${e.id}" style="--c:${l?.color || '#999'}">
+        <button class="grip" title="Drag to move this moment" aria-label="Move this moment. Drag it, or press the arrow keys.">⠿</button>
         <div class="tl-move"><button data-tl="up" data-id="${e.id}" title="Earlier">▲</button><button data-tl="down" data-id="${e.id}" title="Later">▼</button></div>
         <div class="grow">
           <div class="tl-meta small"><span class="tl-lane">${esc(l?.name || 'Main story')}</span>${e.kind === 'discovery' ? `<span class="tl-kind">👁 ${learner ? esc(learner.name.split(/\s+/)[0]) + ' finds out' : 'discovery'}</span>` : e.backstory ? '<span class="tl-kind">backstory</span>' : ''}${e.love ? `<span class="tl-kind" title="A step in this love story">💕 ${esc(e.love.stage)}</span>` : ''}${e.added ? '<span class="tl-kind" title="The AI added this step to connect the others">suggested</span>' : ''}</div>
-          <input class="tl-text" data-tl-text="${e.id}" value="${esc(e.text)}">
+          <button class="tl-text" data-tl="edit" data-id="${e.id}" title="Click to change it">${esc(e.text)}</button>
           ${e.after?.length ? `<div class="small muted">After: ${e.after.map(id => p.timeline.find(x => x.id === id)?.text).filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+          <div class="tl-acts"><button class="link-btn small" data-tl="edit" data-id="${e.id}">✎ Edit</button><button class="link-btn small" data-tl="new-after" data-id="${e.id}">+ Add one after this</button></div>
         </div>
-        <select class="field xs" data-tl="place" data-id="${e.id}">${chOpts(e)}</select>
+        <select class="field xs" data-tl="place" data-id="${e.id}" aria-label="When it happens">${placeOptions(chs, placeOf(p, e, chs))}</select>
         <button class="x" data-tl="del" data-id="${e.id}" title="Remove">✕</button>
-      </div>`;
+      </div>${inList && !f.id && f.afterId === e.id ? formView(p) : ''}`;
   };
-  // Group the list: backstory, each chapter, then not placed.
-  const groups = [['Backstory, before the book starts', shown.filter(e => e.backstory)], ...chs.map((c, i) => [`${i + 1}. ${c.title}`, shown.filter(e => e.chapterId === c.id)]), ['Not placed in a chapter yet', shown.filter(e => !e.backstory && !e.chapterId)]].filter(([, xs]) => xs.length);
+  // The list: backstory, every chapter (empty ones too, so there is somewhere to drop a moment), then not placed.
+  const groups = [['__back', 'Backstory, before the book starts'], ...chs.map((c, i) => [c.id, `${i + 1}. ${shortTitle(c) || c.title}`]), ['', 'No chapter yet']]
+    .map(([id, title]) => ({ id, title, items: shown.filter(e => placeOf(p, e, chs) === id) }));
   const lanesTable = () => {
     const ls = p.lanes.filter(l => list.some(e => e.laneId === l.id));
     return `<div class="board-wrap"><table class="board tl-lanes">
       <thead><tr><th class="lane-h">When</th>${ls.map(l => `<th><span class="tdot" style="background:${l.color}"></span>${esc(l.name)}</th>`).join('')}</tr></thead>
-      <tbody>${list.map(e => `<tr class="${badIds.has(e.id) ? 'bad' : ''}"><th class="lane-h small muted">${e.backstory ? 'Backstory' : e.chapterId ? esc(chs.find(c => c.id === e.chapterId)?.title || '') : 'Not placed'}</th>${ls.map(l => `<td>${l.id === e.laneId ? `<span class="${e.kind === 'discovery' ? 'gold' : ''}">${e.kind === 'discovery' ? '👁 ' : ''}${esc(e.text)}</span>` : ''}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${list.map(e => `<tr class="${badIds.has(e.id) ? 'bad' : ''}"><th class="lane-h small muted">${e.backstory ? 'Backstory' : e.chapterId ? esc(chs.find(c => c.id === e.chapterId)?.title || '') : 'No chapter yet'}</th>${ls.map(l => `<td>${l.id === e.laneId ? `<button class="tl-cell ${e.kind === 'discovery' ? 'gold' : ''}" data-tl="edit" data-id="${e.id}" title="Click to change it">${e.kind === 'discovery' ? '👁 ' : ''}${esc(e.text)}</button>` : ''}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>`;
   };
+  const addButton = '<button class="btn btn-outline sm" data-tl="new">+ Add a moment</button>';
   return `
     <section class="velvet card timeline" id="timeline">
       <div class="row-between"><h2 class="display sm">Timeline</h2>
         <div class="seg">${['list', 'lanes'].map(v => `<button class="${t.view === v ? 'on' : ''}" data-tl="view" data-v="${v}">${v === 'list' ? 'In order' : 'Side by side'}</button>`).join('')}</div></div>
-      <p class="muted small">Everything that happens, in order, across every layer: backstory, events, and who finds out what. The AI pulls it from your Story map and keeps it in the order you described. Use ▲▼ to move things, and the menu to put them in a chapter. When someone finds out something in a chapter, "Who knows what" updates too.</p>
+      <p class="muted small">Everything that happens, in order, across every layer: backstory, events, and who finds out what. The AI pulls it from your Story map and keeps it in the order you described. Drag a moment to put it in another chapter, press <b>Edit</b> to change it, or <b>Add a moment</b> of your own. When someone finds out something in a chapter, "Who knows what" updates too.</p>
       <div class="row-actions">
         <button class="btn btn-gold sm" data-tl="extract" ${t.busy ? 'disabled' : ''}>${t.busy === 'extract' ? `Reading your brain dump…${t.found ? ` ${t.found} moments so far` : ''}` : p.timeline.length ? '✦ Read my brain dump again' : '✦ Build my timeline from the Story map'}</button>
+        ${addButton}
         ${p.lanes.length ? `<select class="field xs" data-tl="lane-filter"><option value="">All lanes</option>${p.lanes.map(l => `<option value="${l.id}" ${t.lane === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : ''}
         ${p.timeline.length ? '<button class="btn-ghost label" data-tl="clear">Clear timeline</button>' : ''}
       </div>
-      ${bad.length ? `<div class="tl-warn">${bad.map(b => `<p class="small bad">! ${esc(b.text)}</p>`).join('')}</div>` : ''}
-      ${p.timeline.length ? (t.view === 'lanes' ? lanesTable() : groups.map(([title, xs]) => `<div class="tl-group"><div class="label small gold">${esc(title)}</div>${xs.map(card).join('')}</div>`).join('')) : ''}
-      <div class="setup-add">
-        <input class="field" id="tl-new" placeholder="Add a moment, e.g. Knox finds out Tate is Ryan's ex">
-        <select class="field sm" id="tl-new-lane"><option value="">Lane…</option>${p.lanes.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}<option value="__new">+ New lane</option></select>
-        <button class="btn btn-outline sm" data-tl="add">Add</button>
-      </div>
+      ${f && !inList && !inGroup ? formView(p) : ''}
+      ${checksView(p, bad)}
+      ${p.timeline.length ? (t.view === 'lanes' ? lanesTable() : groups.map(g => `
+        <div class="tl-group ${g.items.length ? '' : 'empty'}" data-place="${g.id}">
+          <div class="tl-group-head"><span class="label small gold">${esc(g.title)}</span>${g.items.length ? '' : '<span class="small muted">nothing here yet</span>'}<button class="link-btn small" data-tl="new-in" data-id="${g.id}">+ Add</button></div>
+          ${inGroup && f.at === g.id ? formView(p) : ''}${g.items.map(card).join('')}</div>`).join('')) : ''}
+      ${p.timeline.length > 5 ? `<div class="row-actions">${addButton}</div>` : ''}
     </section>`;
 }
 
+const showForm = () => { const el = document.querySelector('.tl-form'); el?.scrollIntoView({ block: 'nearest' }); el?.querySelector('textarea').focus({ preventScroll: true }); };
+
 export function handleTimelineClick(e, p, rerender) {
   const b = e.target.closest('[data-tl]');
-  if (!b || b.tagName === 'SELECT') return false;
+  if (!b || b.tagName === 'SELECT') return !!e.target.closest('.tl-form');
   ensureTimeline(p);
   const op = b.dataset.tl;
   const t = T();
@@ -240,23 +400,31 @@ export function handleTimelineClick(e, p, rerender) {
   else if (op === 'view') { t.view = b.dataset.v; rerender(); }
   else if (op === 'clear') { if (confirm('Clear the whole timeline?')) { p.timeline = []; p.lanes = []; touch(p); rerender(); } }
   else if (op === 'del') { p.timeline = p.timeline.filter(x => x.id !== b.dataset.id); p.timeline.forEach(x => { x.after = (x.after || []).filter(id => id !== b.dataset.id); }); touch(p); rerender(); }
-  else if (op === 'up' || op === 'down') {
-    // Move within story order; crossing into another chapter group moves it there.
-    const list = rank(p);
-    const i = list.findIndex(x => x.id === b.dataset.id);
-    const j = op === 'up' ? i - 1 : i + 1;
-    if (j < 0 || j >= list.length) return true;
-    const a = list[i], o = list[j];
-    if (a.backstory !== o.backstory || a.chapterId !== o.chapterId) { a.backstory = o.backstory; a.chapterId = o.chapterId; }
-    [list[i], list[j]] = [list[j], list[i]];
-    list.forEach((x, k) => { x.order = k; });
-    syncKnows(p); touch(p); rerender();
-  } else if (op === 'add') {
-    const v = $('#tl-new').value.trim();
-    if (!v) { toast('Type what happens first.'); return true; }
-    let laneId = $('#tl-new-lane').value;
-    if (laneId === '__new' || !laneId) laneId = laneByName(p, laneId === '__new' ? (v.split(/\s+/).slice(0, 3).join(' ')) : 'Main story').id;
-    p.timeline.push({ id: uid(), text: v, laneId, kind: /\b(finds out|learns|discovers|realises|realizes|sees)\b/i.test(v) ? 'discovery' : 'event', backstory: false, who: [], chapterId: '', after: [], order: p.timeline.length });
+  else if (op === 'up' || op === 'down') { if (stepMoment(p, b.dataset.id, op === 'up' ? -1 : 1)) { touch(p); rerender(); } }
+  else if (op === 'edit') { openForm(p, p.timeline.find(x => x.id === b.dataset.id)); rerender(); showForm(); }
+  else if (op === 'new') { openForm(p, null); t.form.at = 'top'; rerender(); showForm(); }
+  else if (op === 'new-in') { openForm(p, null, { place: b.dataset.id }); rerender(); showForm(); }
+  else if (op === 'new-after') { openForm(p, null, { place: placeOf(p, p.timeline.find(x => x.id === b.dataset.id)), afterId: b.dataset.id }); rerender(); showForm(); }
+  else if (op === 'f-close') { t.form = null; rerender(); }
+  else if (op === 'f-who') { const w = t.form.who, id = b.dataset.id; t.form.who = w.includes(id) ? w.filter(x => x !== id) : [...w, id]; b.classList.toggle('on'); }
+  else if (op === 'f-undep') { t.form.after = t.form.after.filter(id => id !== b.dataset.id); rerender(); }
+  else if (op === 'f-save') {
+    const isNew = !t.form.id;
+    const ev = saveForm(p);
+    if (!ev) return true;
+    if (t.lane && ev.laneId !== t.lane) t.lane = ''; // never hide what was just saved
+    touch(p); rerender();
+    document.querySelector(`[data-tl-id="${ev.id}"]`)?.scrollIntoView({ block: 'nearest' });
+    toast(isNew ? 'Added to your timeline.' : 'Saved.');
+  } else if (op === 'fix-all') { conflicts(p).forEach(({ item, dep }) => { item.after = item.after.filter(id => id !== dep.id); }); touch(p); rerender(); }
+  else if (op.startsWith('fix-')) {
+    const item = p.timeline.find(x => x.id === b.dataset.id), dep = p.timeline.find(x => x.id === b.dataset.dep);
+    if (op === 'fix-ok') item.after = item.after.filter(id => id !== dep.id);
+    else if (op === 'fix-dep') moveMoment(p, dep.id, placeOf(p, item), item.id);
+    else {
+      const there = rank(p).filter(x => placeOf(p, x) === placeOf(p, dep) && x !== item);
+      moveMoment(p, item.id, placeOf(p, dep), there[there.indexOf(dep) + 1]?.id || '');
+    }
     touch(p); rerender();
   } else return false;
   return true;
@@ -265,21 +433,24 @@ export function handleTimelineClick(e, p, rerender) {
 export function handleTimelineChange(e, p, rerender) {
   const t = e.target;
   if (t.dataset.tl === 'place') {
-    const ev = p.timeline.find(x => x.id === t.dataset.id);
-    ev.backstory = t.value === '__back';
-    ev.chapterId = ev.backstory ? '' : t.value;
-    ev.order = 1e6; // goes to the end of its new group
-    const list = rank(p); list.forEach((x, k) => { x.order = k; });
-    syncKnows(p); touch(p); rerender(); return true;
+    moveMoment(p, t.dataset.id, t.value);
+    touch(p); rerender(); return true;
+  }
+  if (t.dataset.tlf) {
+    const f = T().form;
+    if (!f) return true;
+    if (t.dataset.tlf === 'dep') { if (t.value) f.after.push(t.value); } else handleTimelineInput(e);
+    if (['dep', 'discovery', 'laneId'].includes(t.dataset.tlf)) rerender(); // these change which questions show
+    return true;
   }
   if (t.dataset.tl === 'lane-filter') { T().lane = t.value; rerender(); return true; }
   return false;
 }
 
-export function handleTimelineInput(e, p) {
-  const id = e.target.dataset?.tlText;
-  if (!id) return false;
-  const ev = p.timeline.find(x => x.id === id);
-  if (ev) { ev.text = e.target.value; delete ev.loveAuto; delete ev.loveAuto; touch(p); }
+// Keeps the box's answers as they are typed or picked.
+export function handleTimelineInput(e) {
+  const k = e.target.dataset?.tlf, f = T().form;
+  if (!k) return false;
+  if (f && k !== 'dep') f[k] = k === 'discovery' ? e.target.checked : e.target.value;
   return true;
 }

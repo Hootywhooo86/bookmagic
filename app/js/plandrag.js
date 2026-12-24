@@ -1,10 +1,12 @@
 // Rearrange and rename right on the Plan page.
 // Scenes drag within a chapter or into another one; whole chapters drag by their title, also into another act.
+// Timeline moments drag the same way, into any chapter of the timeline.
 // Mouse: grab the card (or chapter title) anywhere that isn't a box you type in. Touch: use the ⠿ grip, so
 // scrolling still works. Keyboard: focus the grip and press the arrow keys. Click a name to rename it.
 import { touch, toast, esc } from './app.js';
 import { findScene, findChapter } from './store.js';
 import { keepMark } from './split.js';
+import { moveMoment, stepMoment, placeOf } from './timeline.js';
 
 const START = 6;    // pixels the pointer travels before a press becomes a drag
 const EDGE = 90;    // distance from the top or bottom of the window where the page starts to scroll
@@ -54,6 +56,16 @@ function dropSpot(main, kind, x, y) {
     const next = after ? over.el.nextElementSibling : over.el;
     return { toId: act.el.dataset.act, beforeId: next?.dataset.chapter || '', mark: over.el, after };
   }
+  if (kind === 'moment') {
+    const group = nearest([...main.querySelectorAll('.tl-group')]);
+    if (!group) return null;
+    const over = nearest([...group.el.querySelectorAll('.tl-item')]);
+    if (!over) return { toId: group.el.dataset.place, beforeId: '', mark: group.el.querySelector('.tl-group-head'), after: true };
+    const after = y > over.r.top + over.r.height / 2;
+    const items = [...group.el.querySelectorAll('.tl-item')]; // the box for editing may sit between them
+    const next = after ? items[items.indexOf(over.el) + 1] : over.el;
+    return { toId: group.el.dataset.place, beforeId: next?.dataset.tlId || '', mark: over.el, after };
+  }
   const ch = nearest([...main.querySelectorAll('.plan-ch')]);
   if (!ch) return null;
   const card = nearest([...ch.el.querySelectorAll('.scard')]);
@@ -64,7 +76,17 @@ function dropSpot(main, kind, x, y) {
 }
 
 export function enablePlanDrag(main, p, rerender) {
+  const placeName = place => (place === '__back' ? 'the backstory' : place ? findChapter(p, place).chapter.title : '"No chapter yet"');
   const finish = (kind, id, toId, beforeId) => {
+    if (kind === 'moment') {
+      const ev = p.timeline.find(x => x.id === id);
+      const was = ev && placeOf(p, ev);
+      if (!moveMoment(p, id, toId, beforeId)) return false;
+      touch(p);
+      rerender();
+      if (was !== toId) toast(`Moved to ${placeName(toId)}.`);
+      return true;
+    }
     const from = findScene(p, id)?.chapter;
     if (!(kind === 'chapter' ? moveChapter : moveScene)(p, id, toId, beforeId)) return false;
     touch(p);
@@ -74,16 +96,16 @@ export function enablePlanDrag(main, p, rerender) {
     return true;
   };
 
-  main.ondragstart = e => { if (e.target.closest?.('.scard, .plan-ch-title')) e.preventDefault(); }; // the browser's own link dragging
+  main.ondragstart = e => { if (e.target.closest?.('.scard, .plan-ch-title, .tl-item')) e.preventDefault(); }; // the browser's own link dragging
 
   main.onpointerdown = e => {
-    const card = e.target.closest('.scard[data-scene], .plan-ch-title'); // what follows the pointer
+    const card = e.target.closest('.scard[data-scene], .plan-ch-title, .tl-item'); // what follows the pointer
     if (!card || e.button || !e.isPrimary) return;
     const grip = e.target.closest('.grip');
-    if (!grip && (e.pointerType !== 'mouse' || e.target.closest('textarea, select, input, button:not(.name)'))) return;
-    const kind = card.dataset.scene ? 'scene' : 'chapter';
-    const id = card.dataset.scene || card.parentElement.dataset.chapter;
-    const source = kind === 'scene' ? card : card.parentElement;
+    if (!grip && (e.pointerType !== 'mouse' || e.target.closest('textarea, select, input, button:not(.name, .tl-text)'))) return;
+    const kind = card.dataset.tlId ? 'moment' : card.dataset.scene ? 'scene' : 'chapter';
+    const id = card.dataset.tlId || card.dataset.scene || card.parentElement.dataset.chapter;
+    const source = kind === 'chapter' ? card.parentElement : card;
     const box = card.getBoundingClientRect();
     const x0 = e.clientX, y0 = e.clientY;
     let x = x0, y = y0, ghost = null, spot = null, frame = 0;
@@ -104,6 +126,7 @@ export function enablePlanDrag(main, p, rerender) {
       ghost = card.cloneNode(true);
       ghost.classList.add('drag-ghost');
       ghost.removeAttribute('data-scene');
+      ghost.removeAttribute('data-tl-id');
       ghost.querySelectorAll('textarea').forEach((t, i) => { t.value = card.querySelectorAll('textarea')[i].value; });
       Object.assign(ghost.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' });
       if (kind === 'chapter') Object.assign(ghost.style, { width: 'max-content', height: 'auto' });
@@ -156,6 +179,11 @@ export function enablePlanDrag(main, p, rerender) {
     const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
     if (!step) return;
     e.preventDefault();
+    const moment = e.target.closest('.tl-item')?.dataset.tlId;
+    if (moment) {
+      if (stepMoment(p, moment, step)) { touch(p); rerender(); main.querySelector(`[data-tl-id="${moment}"] .grip`)?.focus(); }
+      return;
+    }
     const card = e.target.closest('.scard');
     const kind = card ? 'scene' : 'chapter';
     const id = card ? card.dataset.scene : e.target.closest('.plan-ch').dataset.chapter;
