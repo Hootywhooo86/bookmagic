@@ -126,6 +126,8 @@ export async function* streamText(opts) {
   yield* streamOnce({ ...opts, pick: backup });
 }
 
+const MIN_ROOM = 16000;
+
 async function* streamOnce(opts) {
   const { settings, task, signal } = opts;
   let { messages, system } = opts;
@@ -146,11 +148,13 @@ async function* streamOnce(opts) {
   const base = baseUrlFor(provider, settings);
   if (!base) throw new AiError(`Add the web address for ${provider.name} in AI settings.`);
   const temperature = opts.temperature ?? (task === 'draft' ? settings.creativity : task === 'voice' ? 0.2 : 0.7);
-  const maxTokens = opts.maxTokens || 4000;
-
-  // Structured jobs ask for lots of room (thinking counts against the limit too). A model or key that
-  // can't take that much gets the job's ordinary limit instead.
-  const roomy = provider.kind !== 'anthropic' && opts.fallbackTokens && opts.fallbackTokens < maxTokens;
+  // Every job gets plenty of room: models that think first spend part of the limit on thinking, and a small
+  // limit left some buttons with an empty or cut-off answer. The job's own limit is the fallback for a model
+  // or key that can't take that much. (The limit is only a ceiling: the answer is as long as the job asks for.)
+  const asked = opts.maxTokens || 4000;
+  const fallbackTokens = opts.fallbackTokens || asked;
+  const maxTokens = provider.kind === 'anthropic' ? asked : Math.max(asked, MIN_ROOM);
+  const roomy = provider.kind !== 'anthropic' && fallbackTokens < maxTokens;
   const post = (headers, limit, extra) => fetch(`${base}/chat/completions`, {
     method: 'POST', signal, headers,
     body: JSON.stringify({
@@ -188,9 +192,9 @@ async function* streamOnce(opts) {
       if (roomy && [400, 402, 413, 422].includes(res.status)) {
         // Step down instead of giving up most of the room: half first (still thinking briefly), then the ordinary limit.
         const half = Math.round(maxTokens / 2);
-        if (half > opts.fallbackTokens) res = await post(headers, half, extra);
-        if ([400, 402, 413, 422].includes(res.status)) res = await post(headers, opts.fallbackTokens, extra);
-        if ([400, 422].includes(res.status) && extra.reasoning) res = await post(headers, opts.fallbackTokens, {});
+        if (half > fallbackTokens) res = await post(headers, half, extra);
+        if ([400, 402, 413, 422].includes(res.status)) res = await post(headers, fallbackTokens, extra);
+        if ([400, 422].includes(res.status) && extra.reasoning) res = await post(headers, fallbackTokens, {});
       }
     }
   } catch (e) {
@@ -261,11 +265,19 @@ export async function listModels(providerId, settings) {
 }
 
 // Pull the first JSON object out of a model reply.
+// If that fails (chatter with braces around it, a line break inside a text, a reply cut short), read it the
+// forgiving way and keep what finished.
 export function parseJsonLoose(text) {
+  text = String(text || '');
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
-  if (start < 0 || end < start) return null;
-  try { return JSON.parse(text.slice(start, end + 1)); } catch { return null; }
+  if (start < 0) return null;
+  if (end > start) { try { return JSON.parse(text.slice(start, end + 1)); } catch {} }
+  for (let from = start, tries = 0; from >= 0 && tries < 20; from = text.indexOf('{', from + 1), tries++) {
+    const r = repairJson(text, from);
+    if (r && r.value && typeof r.value === 'object' && Object.keys(r.value).length) return r.value;
+  }
+  return null;
 }
 
 // Read a JSON reply from its first "{", forgiving line breaks inside text and stray commas. If the reply
