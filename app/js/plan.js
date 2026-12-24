@@ -6,7 +6,8 @@ import { summaryPrompt } from './prompts.js';
 import { NARRATION, genrePicker, genreClick } from './setup.js';
 import { howBox, handleHowClick } from './help.js';
 import { draftsCard, startNewDraft, switchToDraft, renameDraft, deleteDraft } from './drafts.js';
-import { seriesOf, recapPrompt } from './series.js';
+import { seriesOf, recapPrompt, bookLabel } from './series.js';
+import { markLine, markButton, handleSplitClick } from './split.js';
 import { timelineView, handleTimelineClick, handleTimelineChange, handleTimelineInput } from './timeline.js';
 import { calendarView, handleCalendarClick, handleCalendarChange, handleCalendarInput } from './calendar.js';
 import { featureOn } from './app.js';
@@ -58,13 +59,14 @@ export function renderPlan(main, p) {
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
       'Click any act, chapter or scene name to change it.',
       'Drag a card to move that scene, inside its chapter or into another one. Drag a chapter by its title to move the whole chapter. The gold line shows where it will land.',
+      'Writing a whole series in one go? Press <b>⚑</b> beside a chapter to mark where a new book starts, then <b>Split into a series</b> to export each one to its own book.',
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
       'New: write what your book is about in the <b>Story map</b> and press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
     ])}
     ${storyMap(p)}
     ${timelineView(p)}
     ${featureOn('calendar') ? calendarView(p) : ''}
-    ${seriesOf(p) ? `
+    ${seriesOf(p) && !p.fullManuscript ? `
     <section class="velvet card recap">
       <div class="row-between"><h2 class="display sm">Recap for the next book</h2><span class="muted small">Book ${p.bookNo} of ${esc(seriesOf(p).name)}</span></div>
       <p class="muted small">What later books in the series need to remember: where every relationship stands, who knows what, open threads. The AI reads it whenever it writes the books that come after this one.</p>
@@ -76,13 +78,14 @@ export function renderPlan(main, p) {
         <select class="field sm" data-plan="pov"><option value="">Everyone</option>${chars.map(c => `<option value="${c.id}" ${c.id === povFilter ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       </label>
       <button class="btn btn-outline sm" data-plan="summarise-all">✦ Summarise scenes that have no summary</button>
+      <button class="btn btn-outline sm" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>
     </div>
     ${p.acts.map(a => `
       <section class="plan-act" data-act="${a.id}">
         <h2 class="display sm">${nameButton('act', a)}</h2>
         ${a.chapters.map(c => `
-          <div class="plan-ch" data-chapter="${c.id}">
-            <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${nameButton('chapter', c)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + s.words, 0))} words</span></div>
+          <div class="plan-ch" data-chapter="${c.id}">${markLine(p, c.id)}
+            <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${nameButton('chapter', c)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + s.words, 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span></div>
             <div class="cards">
               ${c.scenes.map(s => {
                 const pov = p.codex.find(e => e.id === s.pov);
@@ -140,6 +143,7 @@ export function renderPlan(main, p) {
     if (t.dataset.goal) renderPlan(main, p);
   };
   main.onclick = async e => {
+    if (handleSplitClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleRenameClick(e, p)) return;
     if (await handleHowClick(e, () => renderPlan(main, p))) return;
     if (handleTimelineClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
@@ -153,7 +157,7 @@ export function renderPlan(main, p) {
       else if (d.dataset.draft === 'switch') switchToDraft(p, d.dataset.id);
       else if (d.dataset.draft === 'delete') { if (!confirm('Delete this draft for good?')) return; deleteDraft(p, d.dataset.id); }
       const y = scrollY; renderPlan(main, p); scrollTo(0, y);
-      const tag = $('.draft-tag'); if (tag) tag.textContent = (seriesOf(p) ? `Book ${p.bookNo} · ` : '') + p.draftName;
+      const tag = $('.draft-tag'); if (tag) tag.textContent = (seriesOf(p) ? `${bookLabel(p)} · ` : '') + p.draftName;
       return;
     }
     const b = e.target.closest('[data-plan]');

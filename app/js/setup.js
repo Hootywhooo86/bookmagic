@@ -3,7 +3,7 @@
 import { rolesFor, ROLES } from './roles.js';
 import { state, $, esc, addProject, go } from './app.js';
 import { newProject, newCodexEntry, uid } from './store.js';
-import { seriesById, joinSeries, booksIn } from './series.js';
+import { seriesById, joinSeries, nextBookNo } from './series.js';
 import { idb } from './store.js';
 import { chapterOptions, setChapters } from './storymap.js';
 import { dynChips, toggleDyn } from './dynamics.js';
@@ -397,7 +397,7 @@ async function finish() {
   const ser = state.ui.newSeries && seriesById(state.ui.newSeries);
   state.ui.newSeries = null;
   await addProject(p);
-  if (ser) { p.bookNo = booksIn(ser).length + 1; joinSeries(p, ser); }
+  if (ser) { p.bookNo = nextBookNo(ser); joinSeries(p, ser); }
   const toPlan = !!W.premise;
   reset();
   W = null; await dropDraft();

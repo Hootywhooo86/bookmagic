@@ -4,6 +4,7 @@
 // scrolling still works. Keyboard: focus the grip and press the arrow keys. Click a name to rename it.
 import { touch, toast, esc } from './app.js';
 import { findScene, findChapter } from './store.js';
+import { keepMark } from './split.js';
 
 const START = 6;    // pixels the pointer travels before a press becomes a drag
 const EDGE = 90;    // distance from the top or bottom of the window where the page starts to scroll
@@ -32,6 +33,7 @@ export function moveChapter(p, chapterId, actId, beforeId = '') {
   const numbered = /^(\s*chapter\s+)(\d+)(?!\d)/i;
   const inOrder = () => p.acts.flatMap(a => a.chapters);
   const byPlace = new Set(inOrder().filter((c, i) => Number(c.title.match(numbered)?.[2]) === i + 1));
+  keepMark(p, from.chapter);
   from.act.chapters.splice(old, 1);
   const at = beforeId ? to.chapters.findIndex(c => c.id === beforeId) : -1;
   to.chapters.splice(at < 0 ? to.chapters.length : at, 0, from.chapter);

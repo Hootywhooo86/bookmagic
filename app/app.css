@@ -960,3 +960,21 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .couple-add .field{flex:0 1 220px;}
 .couple-sel{display:flex; gap:6px; align-items:center; margin-bottom:6px;}
 .couple-sel .field{flex:1 1 0; min-width:0; width:100px;}
+
+/* book markers and splitting into a series */
+.book-mark{display:flex; align-items:center; gap:6px; margin:12px 0 6px; border-top:1px solid var(--gold); padding-top:4px;}
+.book-mark button:first-child{flex:1; text-align:left; color:var(--gold); font-size:13px; font-weight:600;}
+.book-mark button:first-child:hover{text-decoration:underline;}
+.plan .book-mark{margin:22px 0 12px; padding-top:8px;}
+.plan .book-mark button:first-child{font-size:16px;}
+.mark-btn button{color:var(--muted); padding:0 6px;}
+.mark-btn button:hover{color:var(--gold);}
+.modal.split{width:min(720px,100%);}
+.split-part{display:grid; grid-template-columns:auto 1fr; gap:6px 12px; align-items:center; padding:14px 0; border-bottom:1px solid var(--hair);}
+.split-part > .small, .split-part > .row-actions{grid-column:1 / -1;}
+.split-part .row-actions{display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:flex-start;}
+.split-add{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:14px 0;}
+.split-add .field{flex:1; min-width:160px;}
+.split-add label{flex:none;}
+.split-foot{margin-top:6px;}
+.split-foot .check{display:flex; gap:8px; align-items:center; margin:8px 0;}

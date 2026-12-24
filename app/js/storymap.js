@@ -175,7 +175,7 @@ export async function buildPlan(p, rerender) {
   if (s.busy) return;
   const chapters = chapterTarget(p);
   const planned = allScenes(p).filter(x => !isWritten(x.scene) && !isEmptyScene(x.scene)).length;
-  if (planned && !confirm(`Plan the book again, with about ${chapters} chapters?\n\nThe ${planned} planned scenes with no writing in them are replaced. Scenes you have written stay. A copy of the plan you have now is kept under Drafts.`)) return;
+  if (planned && !confirm(`Plan the book again, with about ${chapters} chapters?\n\nThe ${planned} planned scenes with no writing in them are replaced. Scenes you have written stay. A copy of the plan you have now is kept under Drafts.${chaptersOf(p).some(c => c.bookStart) ? '\n\nYour "new book starts here" markers on replaced chapters go too, so add them again afterwards.' : ''}`)) return;
   s.busy = 'build'; s.step = ''; rerender();
   try {
     // Read the brain dump into a timeline first, so the plan follows the author's order.
