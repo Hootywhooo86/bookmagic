@@ -65,7 +65,7 @@ export function recordWords(p, delta) {
 }
 export function goalLine(p) {
   const done = p.history[today()] || 0;
-  return { done, goal: p.goals.daily, total: projectWords(p), totalGoal: p.goals.total };
+  return { done, goal: p.goals.daily, total: projectWords(p) };
 }
 
 // ---- toasts ----

@@ -57,7 +57,7 @@ function topbar() {
     mid = `
       <nav class="tabs">${TABS.map(t => `<a href="#/b/${p.id}/${t.id}" class="tab label ${r.name === t.id ? 'on' : ''}">${t.label}</a>`).join('')}</nav>
       <div class="bar-right">
-        <div class="goal" title="Words today against your daily goal. Book total: ${fmt(g.total)} of ${fmt(g.totalGoal)}.">
+        <div class="goal" title="Words today against your daily goal. Book so far: ${fmt(g.total)} words.">
           <span class="label">Today</span> <b>${fmt(g.done)}</b><span class="muted"> / ${fmt(g.goal)}</span>
           <span class="goal-track"><span style="width:${pct}%"></span></span>
         </div>

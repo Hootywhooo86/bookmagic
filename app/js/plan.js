@@ -10,13 +10,15 @@ import { seriesOf, recapPrompt } from './series.js';
 import { timelineView, handleTimelineClick, handleTimelineChange, handleTimelineInput } from './timeline.js';
 import { calendarView, handleCalendarClick, handleCalendarChange, handleCalendarInput } from './calendar.js';
 import { featureOn } from './app.js';
-import { storyMap, buildPlan, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
+import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 
 export function renderPlan(main, p) {
   const povFilter = state.ui.povFilter || '';
   const chars = p.codex.filter(e => e.type === 'character');
   const total = projectWords(p);
-  const pct = Math.min(100, Math.round(total / Math.max(p.goals.total, 1) * 100));
+  const goalCh = chapterTarget(p);
+  const writtenCh = p.acts.flatMap(a => a.chapters).filter(c => c.scenes.some(s => s.words > 0)).length;
+  const pct = Math.min(100, Math.round(writtenCh / goalCh * 100));
   main.innerHTML = `
   <div class="plan wrap-wide">
     <div class="plan-head">
@@ -42,8 +44,8 @@ export function renderPlan(main, p) {
       <div class="velvet goals-card">
         <div class="label small">Goals</div>
         <label class="small">Words a day <input class="field sm" type="number" min="0" step="50" data-goal="daily" value="${p.goals.daily}"></label>
-        <label class="small">Book length <input class="field sm" type="number" min="0" step="1000" data-goal="total" value="${p.goals.total}"></label>
-        <div class="small muted">${fmt(total)} of ${fmt(p.goals.total)} words (${pct}%)</div>
+        <label class="small">How many chapters? <select class="field sm" data-plan="chapters">${chapterOptions(goalCh)}</select></label>
+        <div class="small muted">${writtenCh} of <span id="goal-ch">${goalCh}</span> chapters started · ${fmt(total)} words</div>
         <span class="goal-track wide"><span style="width:${pct}%"></span></span>
       </div>
       ${draftsCard(p)}
@@ -127,6 +129,7 @@ export function renderPlan(main, p) {
     if (handleCalendarChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (t.dataset.told) { p.narration = { ...(p.narration || { tense: 'past' }), [t.dataset.told]: t.value }; touch(p); return; }
     if (t.dataset.statusFor) { findScene(p, t.dataset.statusFor).scene.status = t.value; touch(p); renderPlan(main, p); }
+    if (t.dataset.plan === 'chapters') { setChapters(p, t.value); touch(p); const y = scrollY; renderPlan(main, p); scrollTo(0, y); toast('The number of chapters is set. Build the plan again to plan that many.'); return; }
     if (t.dataset.plan === 'pov') { state.ui.povFilter = t.value; renderPlan(main, p); }
     if (t.dataset.goal) renderPlan(main, p);
   };
