@@ -12,7 +12,7 @@ const ACTION_NAMES = {
   draft: 'Writing', spicy: 'Steamy writing', slow: 'Slow burn writing', group: 'Group steamy writing', action: 'Action writing', dark: 'Dark writing', romance: 'Romance writing', polish: 'Final polish', memory: 'Summaries', chat: 'Chat', voice: 'Voice check',
   continue: 'Continue', rewrite: 'Rewrite', whole: 'Do [notes]', say: 'Say it for me', beats: 'Write from beats',
   autopilot: 'Autopilot scene', interview: 'Codex interview', angles: 'New angles', photo: 'Describe a photo',
-  fold: 'Add interview to notes', summary: 'Summarise', word: 'Find the word', fix: 'Fix everywhere', timeline: 'Build my timeline', plan: 'Build the plan', gaps: 'Fill the gaps', love: 'Connect the love story',
+  fold: 'Add interview to notes', summary: 'Summarise', word: 'Find the word', fix: 'Fix everywhere', timeline: 'Build my timeline', plan: 'Build the plan', gaps: 'Fill the gaps', love: 'Connect the love story', 'love-change': 'Change a love story',
 };
 export const actionName = a => ACTION_NAMES[a] || (a ? a[0].toUpperCase() + a.slice(1) : 'AI');
 

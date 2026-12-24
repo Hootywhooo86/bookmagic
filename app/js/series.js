@@ -93,6 +93,7 @@ function remapId(p, from, to) {
   for (const t of p.threads || []) t.who = (t.who || []).map(x => (x === from ? to : x));
   for (const c of p.corrections || []) if (c.characterId === from) c.characterId = to;
   if (p.lead === from) p.lead = to;
+  if (p.loveWishes?.[from]) { p.loveWishes[to] ??= p.loveWishes[from]; delete p.loveWishes[from]; }
 }
 
 // Put a book into a series. Entries with the same name as one already in the series become that

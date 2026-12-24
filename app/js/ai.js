@@ -315,7 +315,11 @@ function repairJson(text, start) {
 // The JSON object in a reply that has the wanted list or field, skipping any chatter around it.
 export function readJson(text, key) {
   const good = v => v && typeof v === 'object' && v[key] != null;
-  const whole = parseJsonLoose(text);
+  // Strict on purpose: parseJsonLoose also accepts a cut-off reply, and callers here need to know it was cut
+  // (the timeline carries on from there, the plan and love story changes refuse half an answer).
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  let whole = null;
+  if (a >= 0 && b > a) { try { whole = JSON.parse(text.slice(a, b + 1)); } catch {} }
   if (good(whole)) return { value: whole, cut: false };
   // A bare list, without the object around it.
   const list = text.match(/\[\s*\{/);
