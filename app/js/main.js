@@ -293,6 +293,7 @@ window.addEventListener('hashchange', route);
 // A planning AI refused, so a backup answered instead (ai.js). Say so once, plainly.
 window.addEventListener('bm-ai-switched', e => {
   const name = pk => { const p = providerById(pk.provider); const m = p && modelsFor(p, state.settings).find(m => m.id === pk.model); return (m?.label || pk.model).replace(/\s*\(.*\)$/, ''); };
+  if (e.detail.reason === 'unreadable') { toast(`${name(e.detail.from)} didn't send back a usable answer, so ${name(e.detail.to)} is trying now.`); return; }
   toast(`${name(e.detail.from)} wouldn't answer that, so ${name(e.detail.to)} answered instead. To skip this, pick an 18+ friendly model for Chat & brainstorming in AI settings.`);
 });
 window.addEventListener('beforeunload', () => { state.projects.forEach(p => { if ($('#save-status')?.dataset.state === 'busy') touch(p, { now: true }); }); });

@@ -8,7 +8,7 @@
 //   happens in every relationship in it. The AI gets this when it writes a scene in that chapter.
 import { state, $, esc, paras, touch, toast } from './app.js';
 import { uid, newChapter, newAct, newCodexEntry } from './store.js';
-import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
+import { streamText, completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { STAGES, lovers, leadOf, chaptersOf, stageAt, setupsForPlanning } from './relations.js';
 import { timelineForPlanning } from './timeline.js';
@@ -235,7 +235,8 @@ async function mapIt(p, rerender) {
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
   L().busy = 'map'; rerender();
   try {
-    const j = parseJsonLoose(await completeText({ settings: state.settings, task: 'chat', action: 'layers-map', maxTokens: 8000, ...mapPrompt(p) }));
+    const { value: j, cut } = await completeJson({ settings: state.settings, task: 'chat', action: 'layers-map', maxTokens: 8000, ...mapPrompt(p) }, 'layers', 'your map');
+    if (cut) throw new Error('The AI stopped before the map was finished, so nothing was changed. Press the button again.');
     if (!j?.layers) throw new Error('The AI did not send back a map. Try again, or try another model.');
     const o = applyMap(p, j);
     const qs = (j.questions || []).filter(Boolean);
@@ -262,7 +263,7 @@ async function checkChapter(p, ch, rerender) {
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
   L().busy = 'check'; rerender();
   try {
-    const j = parseJsonLoose(await completeText({ settings: state.settings, task: 'chat', action: 'layers-check', maxTokens: 4000, ...checkPrompt(p, ch) }));
+    const j = (await completeJson({ settings: state.settings, task: 'chat', action: 'layers-check', maxTokens: 4000, ...checkPrompt(p, ch) }, 'layers', 'the check')).value;
     if (!j?.layers) throw new Error('The AI did not send back a check. Try again, or try another model.');
     L().check = { chId: ch.id, ...j };
   } catch (e) { toast(e.message, 'error'); }
