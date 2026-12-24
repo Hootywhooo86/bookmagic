@@ -18,7 +18,10 @@ export function saveSeries() {
 
 export const seriesById = id => (state.series || []).find(s => s.id === id);
 export const seriesOf = p => (p?.seriesId ? seriesById(p.seriesId) : null);
-export const booksIn = s => state.projects.filter(p => p.seriesId === s.id).sort((a, b) => (a.bookNo || 99) - (b.bookNo || 99));
+export const booksIn = s => state.projects.filter(p => p.seriesId === s.id).sort((a, b) => !!b.fullManuscript - !!a.fullManuscript || (a.bookNo || 99) - (b.bookNo || 99));
+// A manuscript that was split into books (split.js) sits in the series but is not one of its books.
+export const bookLabel = p => (p.fullManuscript ? 'Full manuscript' : `Book ${p.bookNo || 1}`);
+export const nextBookNo = (s, p = null) => { const bs = booksIn(s).filter(b => b !== p && !b.fullManuscript); return Math.max(bs.length, ...bs.map(b => b.bookNo || 0)) + 1; };
 
 export function newSeries(name) {
   const s = { id: uid(), name: name || 'New series', codex: [], style: null, facts: [], created: Date.now() };
@@ -101,7 +104,7 @@ function remapId(p, from, to) {
 // entry, so "Jax" in Book 2 is the same Jax as in Book 1.
 export function joinSeries(p, s) {
   p.seriesId = s.id;
-  p.bookNo ||= booksIn(s).filter(b => b !== p).length + 1;
+  p.bookNo ||= nextBookNo(s, p);
   p.useSeriesStyle ??= true;
   let merged = 0;
   for (const e of [...p.codex]) {
@@ -126,6 +129,7 @@ export function joinSeries(p, s) {
 
 export function leaveSeries(p) {
   p.seriesId = null;
+  delete p.fullManuscript;
   p.codex.forEach(e => { delete e.shared; });
   touch(p);
 }
@@ -134,9 +138,10 @@ export function leaveSeries(p) {
 export function earlierBooks(p) {
   const s = seriesOf(p);
   if (!s) return '';
-  const before = booksIn(s).filter(b => b !== p && (b.bookNo || 0) < (p.bookNo || 0));
-  if (!before.length) return `This is book ${p.bookNo || 1} of the "${s.name}" series.`;
-  return `This is book ${p.bookNo} of the "${s.name}" series. WHAT HAPPENED IN THE EARLIER BOOKS (stay consistent with it):\n` +
+  const before = booksIn(s).filter(b => b !== p && !b.fullManuscript && (b.bookNo || 0) < (p.bookNo || 0));
+  const which = p.fullManuscript ? `This is the full manuscript of the "${s.name}" series, several books in one.` : `This is book ${p.bookNo || 1} of the "${s.name}" series.`;
+  if (!before.length) return which;
+  return `${which} WHAT HAPPENED IN THE EARLIER BOOKS (stay consistent with it):\n` +
     before.map(b => `- Book ${b.bookNo}, "${b.title}": ${(b.recap || b.premise || 'no recap yet').slice(0, 1800)}`).join('\n');
 }
 
@@ -148,5 +153,5 @@ export function recapPrompt(p, scenesText) {
 }
 
 export function toastJoined(p, s, merged) {
-  toast(`"${p.title}" is now book ${p.bookNo} of ${s.name}.${merged ? ` ${merged} matching character${merged === 1 ? '' : 's'} linked to the series.` : ''}`);
+  toast(`"${p.title}" is now ${p.fullManuscript ? 'in' : `book ${p.bookNo} of`} ${s.name}.${merged ? ` ${merged} matching character${merged === 1 ? '' : 's'} linked to the series.` : ''}`);
 }

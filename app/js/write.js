@@ -16,6 +16,7 @@ import { persistSettings } from './app.js';
 import { sceneVersions } from './drafts.js';
 import { autoMemo } from './memory.js';
 import { chapterDateLabel } from './calendar.js';
+import { markLine, markButton, handleSplitClick, passMark } from './split.js';
 
 let W = null; // the current write session
 
@@ -133,12 +134,13 @@ function renderTree() {
             <button data-tree="del-act" data-id="${a.id}" title="Delete act">✕</button>
           </span>
         </div>
-        ${a.chapters.map((c, ci) => `
+        ${a.chapters.map((c, ci) => `${markLine(p, c.id)}
           <div class="t-chapter">
             <div class="t-row t-ch-row">
               <span class="t-title" data-rename="chapter" data-id="${c.id}" title="Double-click to rename">${esc(c.title)}</span>
               <span class="t-tools">
                 <button data-tree="up-chapter" data-id="${c.id}" title="Move up" ${ci === 0 ? 'disabled' : ''}>↑</button>
+                ${markButton(p, c)}
                 <button data-tree="add-scene" data-id="${c.id}" title="Add scene">+</button>
                 <button data-tree="del-chapter" data-id="${c.id}" title="Delete chapter">✕</button>
               </span>
@@ -153,7 +155,8 @@ function renderTree() {
             }).join('')}
           </div>`).join('')}
       </div>`).join('')}
-    <button class="btn-ghost label add-act" data-tree="add-act">+ Add act</button>`;
+    <button class="btn-ghost label add-act" data-tree="add-act">+ Add act</button>
+    <button class="btn-ghost label add-act" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>`;
 }
 
 // ---------- editor ----------
@@ -1104,6 +1107,7 @@ function bindWrite(main) {
       chapter.scenes.splice(chapter.scenes.indexOf(scene), 1);
       touch(p, { now: true }); go(`#/b/${p.id}/write`); return;
     }
+    if (handleSplitClick(e, p, renderTree)) return;
     const tree = t.closest('[data-tree]');
     if (tree) {
       e.preventDefault();
@@ -1118,11 +1122,13 @@ function bindWrite(main) {
         if (p.acts.length === 1) { toast('A book needs at least one act.'); return; }
         const a = p.acts.find(a => a.id === id);
         if (!confirm(`Delete "${a.title}" and everything in it? This cannot be undone.`)) return;
+        passMark(p, a.chapters);
         p.acts.splice(p.acts.indexOf(a), 1); touch(p, { now: true }); return go(`#/b/${p.id}/write`);
       }
       if (op === 'del-chapter') {
         const { act, chapter } = findChapter(p, id);
         if (!confirm(`Delete "${chapter.title}" and its scenes? This cannot be undone.`)) return;
+        passMark(p, [chapter]);
         act.chapters.splice(act.chapters.indexOf(chapter), 1);
         if (!act.chapters.length) act.chapters.push(newChapter('Chapter 1'));
         touch(p, { now: true }); return go(`#/b/${p.id}/write`);
