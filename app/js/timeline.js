@@ -54,11 +54,13 @@ export function conflicts(p) {
 }
 
 // ---------- AI: brain dump to timeline ----------
-function extractPrompt(p) {
+// have: the moments already in the timeline, numbered, when carrying on or reading the brain dump again.
+function extractPrompt(p, have = [], carryOn = false) {
   const chs = chaptersOf(p);
+  const more = have.length ? `\n\nALREADY IN THE TIMELINE (numbered):\n${have.map((e, i) => `${i + 1}. ${e.text}`).join('\n')}\n\n${carryOn ? 'Your list stopped early. Carry on from where it stopped, to the end of the story.' : 'Look for anything in the brain dump that this list misses.'} Return ONLY moments that are not covered above, numbered from ${have.length + 1}. Do not repeat, reword, split or combine moments already listed. "after" may use the numbers above. If nothing is missing, return {"items":[]}.` : '';
   return {
     system: bookSystem(p, 'You are a story continuity planner. You turn an author\'s loose brain dump into an ordered timeline of events across every layer of the story, including who finds out what and when. You keep the author\'s order exactly where they gave one. Reply with JSON only.'),
-    messages: [{ role: 'user', content: `THE AUTHOR'S BRAIN DUMP:\n"""\n${p.premise}\n${p.keyMoments ? '\n' + p.keyMoments : ''}\n"""\n\nCAST: ${p.codex.filter(e => e.type === 'character').map(e => e.name).join(', ') || '(use the names in the brain dump)'}\n${chs.length > 1 ? `\nCHAPTERS SO FAR:\n${chs.map((c, i) => `[C${i + 1}] ${c.title}: ${c.scenes.map(s => s.summary).filter(Boolean).join(' ').slice(0, 200)}`).join('\n')}\n` : ''}\nList every event and every discovery in story order, from earliest to latest.\n- Events that happen before the book starts are backstory (e.g. two characters' past together, an ex).\n- A discovery is when one character learns something (e.g. "Caleb learns Knox slept with Tate"). Give the learner and the secret in a few words.\n- Give each item a lane: the relationship or storyline it belongs to (e.g. "Knox & Tate", "Tate's past with Ryan", "The bar"). Reuse lane names.\n- "after" lists the numbers of earlier items this one depends on (it cannot happen before them).\n- If the brain dump says or implies when it happens, give a chapter tag${chs.length > 1 ? ' from the list' : ''}; otherwise leave it empty.\n- Keep each item one short sentence. Do not invent big new plot; you may add an obvious missing step and mark it "added": true.\n\nReturn JSON exactly like: {"items":[{"n":1,"text":"...","lane":"...","kind":"backstory|event|discovery","who":["name"],"learner":"name or empty","secret":"what they learn, or empty","after":[],"chapter":"C3 or empty","added":false}]}` }],
+    messages: [{ role: 'user', content: `THE AUTHOR'S BRAIN DUMP:\n"""\n${p.premise}\n${p.keyMoments ? '\n' + p.keyMoments : ''}\n"""\n\nCAST: ${p.codex.filter(e => e.type === 'character').map(e => e.name).join(', ') || '(use the names in the brain dump)'}\n${chs.length > 1 ? `\nCHAPTERS SO FAR:\n${chs.map((c, i) => `[C${i + 1}] ${c.title}: ${c.scenes.map(s => s.summary).filter(Boolean).join(' ').slice(0, 200)}`).join('\n')}\n` : ''}\nList every event and every discovery in story order, from earliest to latest.\n- Events that happen before the book starts are backstory (e.g. two characters' past together, an ex).\n- A discovery is when one character learns something (e.g. "Caleb learns Knox slept with Tate"). Give the learner and the secret in a few words.\n- Give each item a lane: the relationship or storyline it belongs to (e.g. "Knox & Tate", "Tate's past with Ryan", "The bar"). Reuse lane names.\n- "after" lists the numbers of earlier items this one depends on (it cannot happen before them).\n- If the brain dump says or implies when it happens, give a chapter tag${chs.length > 1 ? ' from the list' : ''}; otherwise leave it empty.\n- Keep each item one short sentence. Do not invent big new plot; you may add an obvious missing step and mark it "added": true.\n\nReturn JSON exactly like: {"items":[{"n":1,"text":"...","lane":"...","kind":"backstory|event|discovery","who":["name"],"learner":"name or empty","secret":"what they learn, or empty","after":[],"chapter":"C3 or empty","added":false}]}${more}` }],
   };
 }
 
@@ -74,46 +76,68 @@ export async function extractTimeline(p, rerender, { quiet = false } = {}) {
   ensureTimeline(p); ensureRel(p);
   if (!(p.premise || '').trim() && !(p.keyMoments || '').trim()) { toast('Write your brain dump in the Story map first.'); return false; }
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return false; }
-  T().busy = 'extract'; rerender?.();
-  let ok = false;
+  const t = T();
+  t.busy = 'extract'; t.found = 0; rerender?.();
+  const again = p.timeline.length > 0;
+  let ok = false, cut = false, made = 0, problem = '';
   try {
-    const { value, cut } = await completeJson({ settings: state.settings, task: 'chat', action: 'timeline', maxTokens: 6000, ...extractPrompt(p) }, 'items', 'your timeline');
-    const items = cleanItems(value.items);
-    if (!items.length) throw new Error('The AI read your brain dump but found no events in it. Add a few things that happen, then try again.');
-    const chs = chaptersOf(p);
-    const byN = new Map();
-    const base = p.timeline.length;
-    items.forEach((it, i) => {
-      if (!it.text) return;
-      const dup = p.timeline.find(x => x.text.toLowerCase() === it.text.toLowerCase());
-      if (dup) { byN.set(Number(it.n ?? i + 1), { ev: dup, after: [] }); return; }
-      const lane = laneByName(p, it.lane || 'Main story');
-      const ev = {
-        id: uid(), text: it.text, laneId: lane.id, kind: ['backstory', 'event', 'discovery'].includes(it.kind) ? it.kind : 'event',
-        backstory: it.kind === 'backstory', who: (it.who || []).map(n => charByName(p, n)?.id).filter(Boolean),
-        chapterId: chs[Number(String(it.chapter || '').replace(/\D/g, '')) - 1]?.id || '', after: [], order: base + i, added: !!it.added,
-      };
-      if (ev.kind === 'discovery' && it.learner) {
-        let learner = charByName(p, it.learner);
-        if (!learner) { learner = newCodexEntry('character', it.learner); learner.role = 'side'; p.codex.push(learner); }
-        ev.learnerId = learner.id;
-        const text = (it.secret || it.text).trim();
-        let sec = p.secrets.find(s => s.text.toLowerCase() === text.toLowerCase());
-        if (!sec) { sec = { id: uid(), text, chapterId: '', knows: {} }; p.secrets.push(sec); }
-        ev.secretId = sec.id;
-      }
-      byN.set(Number(it.n ?? i + 1), { ev, after: it.after || [] });
-      p.timeline.push(ev);
-    });
-    for (const { ev, after } of byN.values()) if (after.length) ev.after = after.map(n => byN.get(Number(n))?.ev.id).filter(Boolean);
-    syncKnows(p);
-    touch(p);
-    ok = true;
-    if (cut) toast(`The AI stopped before the end, so your timeline has the first ${items.length} moments. Press "Read my brain dump again" to look for the rest.`, 'error');
-    else if (!quiet) toast(`Your timeline has ${items.length} moments in ${p.lanes.length} lanes.`);
+    // A long brain dump may not fit in one reply. Each time the AI stops early, ask it to carry on.
+    for (let pass = 0; pass < MAX_PASSES; pass++) {
+      const have = [...p.timeline];
+      let r;
+      try { r = await completeJson({ settings: state.settings, task: 'chat', action: 'timeline', maxTokens: 6000, ...extractPrompt(p, have, pass > 0) }, 'items', pass ? 'the rest of your timeline' : 'your timeline'); }
+      catch (e) { if (!made) throw e; problem = e.message; break; }
+      const items = cleanItems(r.value.items);
+      if (!items.length && !have.length) throw new Error('The AI read your brain dump but found no events in it. Add a few things that happen, then try again.');
+      const n = addItems(p, items, have);
+      made += n; t.found = made; ok = true; cut = r.cut;
+      if (n) { syncKnows(p); touch(p); }
+      if (!cut || !n) break;
+      rerender?.();
+    }
+    if (problem || cut) toast(`The timeline got ${made} new moments, but the AI stopped before the end.${problem ? ' ' + problem : ''} Press "Read my brain dump again" to look for the rest.`, 'error');
+    else if (!quiet) toast(!again ? `Your timeline has ${made} moments in ${p.lanes.length} lanes.` : made ? `Added ${made} moment${made === 1 ? '' : 's'} your timeline was missing.` : 'Nothing is missing: everything in your brain dump is already in the timeline.');
   } catch (e) { toast(e.message, 'error'); }
-  T().busy = null; rerender?.();
+  t.busy = null; rerender?.();
   return ok;
+}
+
+const MAX_PASSES = 10;
+const plainText = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+// Add the AI's moments to the timeline. have: the moments it was shown, so "after" can point back to them.
+function addItems(p, items, have) {
+  const chs = chaptersOf(p);
+  const byN = new Map(have.map((ev, i) => [i + 1, ev]));
+  const fresh = [];
+  const base = p.timeline.reduce((m, e) => Math.max(m, e.order + 1), 0);
+  items.forEach((it, i) => {
+    let n = Number(it.n ?? have.length + i + 1);
+    // Numbers that restart at 1 would clash with the moments already listed.
+    if (have.length && Number(items[0].n ?? have.length + 1) <= have.length) n += have.length;
+    const dup = p.timeline.find(x => plainText(x.text) === plainText(it.text));
+    if (dup) { byN.set(n, dup); return; }
+    const lane = laneByName(p, it.lane || 'Main story');
+    const ev = {
+      id: uid(), text: it.text, laneId: lane.id, kind: ['backstory', 'event', 'discovery'].includes(it.kind) ? it.kind : 'event',
+      backstory: it.kind === 'backstory', who: it.who.map(x => charByName(p, x)?.id).filter(Boolean),
+      chapterId: chs[Number(String(it.chapter || '').replace(/\D/g, '')) - 1]?.id || '', after: [], order: base + i, added: !!it.added,
+    };
+    if (ev.kind === 'discovery' && it.learner) {
+      let learner = charByName(p, it.learner);
+      if (!learner) { learner = newCodexEntry('character', it.learner); learner.role = 'side'; p.codex.push(learner); }
+      ev.learnerId = learner.id;
+      const text = it.secret || it.text;
+      let sec = p.secrets.find(s => s.text.toLowerCase() === text.toLowerCase());
+      if (!sec) { sec = { id: uid(), text, chapterId: '', knows: {} }; p.secrets.push(sec); }
+      ev.secretId = sec.id;
+    }
+    byN.set(n, ev);
+    fresh.push({ ev, after: it.after });
+    p.timeline.push(ev);
+  });
+  for (const { ev, after } of fresh) ev.after = after.map(n => byN.get(Number(n))?.id).filter(id => id && id !== ev.id);
+  return fresh.length;
 }
 
 // A discovery placed in a chapter tells "Who knows what" when that person finds out.
@@ -190,7 +214,7 @@ export function timelineView(p) {
         <div class="seg">${['list', 'lanes'].map(v => `<button class="${t.view === v ? 'on' : ''}" data-tl="view" data-v="${v}">${v === 'list' ? 'In order' : 'Side by side'}</button>`).join('')}</div></div>
       <p class="muted small">Everything that happens, in order, across every layer: backstory, events, and who finds out what. The AI pulls it from your Story map and keeps it in the order you described. Use ▲▼ to move things, and the menu to put them in a chapter. When someone finds out something in a chapter, "Who knows what" updates too.</p>
       <div class="row-actions">
-        <button class="btn btn-gold sm" data-tl="extract" ${t.busy ? 'disabled' : ''}>${t.busy === 'extract' ? 'Reading your brain dump…' : p.timeline.length ? '✦ Read my brain dump again' : '✦ Build my timeline from the Story map'}</button>
+        <button class="btn btn-gold sm" data-tl="extract" ${t.busy ? 'disabled' : ''}>${t.busy === 'extract' ? `Reading your brain dump…${t.found ? ` ${t.found} moments so far` : ''}` : p.timeline.length ? '✦ Read my brain dump again' : '✦ Build my timeline from the Story map'}</button>
         ${p.lanes.length ? `<select class="field xs" data-tl="lane-filter"><option value="">All lanes</option>${p.lanes.map(l => `<option value="${l.id}" ${t.lane === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : ''}
         ${p.timeline.length ? '<button class="btn-ghost label" data-tl="clear">Clear timeline</button>' : ''}
       </div>

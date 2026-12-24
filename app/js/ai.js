@@ -185,7 +185,13 @@ async function* streamOnce(opts) {
       if (provider.id === 'openrouter') { headers['HTTP-Referer'] = location.origin; headers['X-Title'] = 'Bookmagic'; }
       const extra = opts.effort && provider.id === 'openrouter' ? { reasoning: { effort: opts.effort } } : {};
       res = await post(headers, maxTokens, extra);
-      if (roomy && [400, 402, 413, 422].includes(res.status)) res = await post(headers, opts.fallbackTokens, {});
+      if (roomy && [400, 402, 413, 422].includes(res.status)) {
+        // Step down instead of giving up most of the room: half first (still thinking briefly), then the ordinary limit.
+        const half = Math.round(maxTokens / 2);
+        if (half > opts.fallbackTokens) res = await post(headers, half, extra);
+        if ([400, 402, 413, 422].includes(res.status)) res = await post(headers, opts.fallbackTokens, extra);
+        if ([400, 422].includes(res.status) && extra.reasoning) res = await post(headers, opts.fallbackTokens, {});
+      }
     }
   } catch (e) {
     if (e.name === 'AbortError') return;

@@ -20,6 +20,12 @@ export function startNewDraft(p) {
   toast(`${p.drafts.at(-1).name} is saved. You're now writing ${p.draftName}, starting from a copy.`);
 }
 
+// Quietly keep a copy of the plan as it is now, before the planner replaces it.
+export function keepCopy(p) {
+  ensureDrafts(p);
+  p.drafts.push({ ...snapshot(p), name: `${p.draftName} (plan before rebuilding)` });
+}
+
 export function switchToDraft(p, id) {
   ensureDrafts(p);
   const i = p.drafts.findIndex(d => d.id === id);
