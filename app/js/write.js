@@ -16,7 +16,7 @@ import { persistSettings } from './app.js';
 import { sceneVersions } from './drafts.js';
 import { autoMemo } from './memory.js';
 import { chapterDateLabel } from './calendar.js';
-import { markLine, markButton, handleSplitClick, passMark } from './split.js';
+import { markLine, markButton, handleSplitClick, passMark, keepMark } from './split.js';
 
 let W = null; // the current write session
 
@@ -1117,7 +1117,7 @@ function bindWrite(main) {
       if (op === 'add-chapter') { const a = p.acts.find(a => a.id === id); const n = p.acts.reduce((k, a) => k + a.chapters.length, 0) + 1; const c = newChapter(`Chapter ${n}`); a.chapters.push(c); touch(p); return go(`#/b/${p.id}/write/${c.scenes[0].id}`); }
       if (op === 'add-scene') { const { chapter } = findChapter(p, id); const s = newScene(`Scene ${chapter.scenes.length + 1}`); chapter.scenes.push(s); touch(p); return go(`#/b/${p.id}/write/${s.id}`); }
       if (op === 'up-act') { const i = p.acts.findIndex(a => a.id === id); [p.acts[i - 1], p.acts[i]] = [p.acts[i], p.acts[i - 1]]; touch(p); return renderTree(); }
-      if (op === 'up-chapter') { const { act, chapter } = findChapter(p, id); const i = act.chapters.indexOf(chapter); [act.chapters[i - 1], act.chapters[i]] = [act.chapters[i], act.chapters[i - 1]]; touch(p); return renderTree(); }
+      if (op === 'up-chapter') { const { act, chapter } = findChapter(p, id); keepMark(p, chapter); const i = act.chapters.indexOf(chapter); [act.chapters[i - 1], act.chapters[i]] = [act.chapters[i], act.chapters[i - 1]]; touch(p); return renderTree(); }
       if (op === 'del-act') {
         if (p.acts.length === 1) { toast('A book needs at least one act.'); return; }
         const a = p.acts.find(a => a.id === id);

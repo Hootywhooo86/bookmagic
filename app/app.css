@@ -232,6 +232,28 @@ body[data-view="library"] .ai-pill, body[data-view="settings"] .ai-pill{margin-l
 .scard header{display:flex; justify-content:space-between; gap:8px; align-items:baseline;}
 .scard header a{color:var(--champagne); font-size:15px;}
 .scard.dim{opacity:.3;}
+.scard[data-scene], .scard.add, .plan-ch, .plan-act > h2{position:relative;}
+.scard[data-scene], .plan-ch-title{cursor:grab;}
+.plan-ch-title{display:flex; align-items:baseline; gap:6px;}
+.plan .name{text-align:left; cursor:text; letter-spacing:inherit; text-transform:inherit; border-bottom:1px dashed transparent;}
+.plan .name:hover{border-bottom-color:var(--gold);}
+.scard .name{flex:1; min-width:0; font-family:var(--display); font-size:15px; letter-spacing:.14em; text-transform:uppercase;}
+.plan .name-box{flex:1; min-width:0; padding:4px 6px; font:inherit; letter-spacing:.04em; text-transform:none; resize:none; overflow:hidden;}
+.scard .name-box{font-size:15px;}
+.plan .grip{flex:none; color:var(--muted); font-size:15px; line-height:1; padding:4px; margin:-4px 0 -4px -6px; cursor:grab; touch-action:none;}
+.plan .grip:hover{color:var(--gold);}
+.drag-from{opacity:.35; outline:1px dashed var(--gold);}
+.drag-ghost{position:fixed; z-index:90; margin:0; pointer-events:none; overflow:hidden; box-shadow:0 18px 50px rgba(0,0,0,.35);}
+.scard.drag-ghost{border-color:var(--gold);}
+.plan-ch-title.drag-ghost{padding:6px 12px; background:var(--char2); border:1px solid var(--gold);}
+.drop-before::before, .drop-after::after{content:''; position:absolute; background:var(--gold);}
+.scard.drop-before::before, .scard.drop-after::after{top:0; bottom:0; width:4px;}
+.scard.drop-before::before{left:-8px;}
+.scard.drop-after::after{right:-8px;}
+.plan-ch.drop-before::before, .plan-ch.drop-after::after, h2.drop-after::after{left:0; right:0; height:4px;}
+.plan-ch.drop-before::before{top:-11px;}
+.plan-ch.drop-after::after, h2.drop-after::after{bottom:-11px;}
+body.dragging-scene, body.dragging-scene *{cursor:grabbing !important; user-select:none; -webkit-user-select:none;}
 .scard.add{border:1px dashed var(--hair); color:var(--muted); min-height:120px; font-family:var(--display); letter-spacing:.14em; text-transform:uppercase;}
 .scard.add:hover{color:var(--gold); border-color:var(--gold);}
 

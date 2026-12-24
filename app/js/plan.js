@@ -11,6 +11,7 @@ import { markLine, markButton, handleSplitClick } from './split.js';
 import { timelineView, handleTimelineClick, handleTimelineChange, handleTimelineInput } from './timeline.js';
 import { calendarView, handleCalendarClick, handleCalendarChange, handleCalendarInput } from './calendar.js';
 import { featureOn } from './app.js';
+import { enablePlanDrag, nameButton, handleRenameClick } from './plandrag.js';
 import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 
 export function renderPlan(main, p) {
@@ -56,6 +57,8 @@ export function renderPlan(main, p) {
       'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
       'Type in a card to write a short summary of what happens. It saves as you type.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
+      'Click any act, chapter or scene name to change it.',
+      'Drag a card to move that scene, inside its chapter or into another one. Drag a chapter by its title to move the whole chapter. The gold line shows where it will land.',
       'Writing a whole series in one go? Press <b>⚑</b> beside a chapter to mark where a new book starts, then <b>Split into a series</b> to export each one to its own book.',
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
       'New: write what your book is about in the <b>Story map</b> and press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
@@ -78,11 +81,11 @@ export function renderPlan(main, p) {
       <button class="btn btn-outline sm" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>
     </div>
     ${p.acts.map(a => `
-      <section class="plan-act">
-        <h2 class="display sm">${esc(a.title)}</h2>
-        ${a.chapters.map(c => `${markLine(p, c.id)}
-          <div class="plan-ch">
-            <div class="plan-ch-title label">${esc(c.title)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + s.words, 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span></div>
+      <section class="plan-act" data-act="${a.id}">
+        <h2 class="display sm">${nameButton('act', a)}</h2>
+        ${a.chapters.map(c => `
+          <div class="plan-ch" data-chapter="${c.id}">${markLine(p, c.id)}
+            <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${nameButton('chapter', c)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + s.words, 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span></div>
             <div class="cards">
               ${c.scenes.map(s => {
                 const pov = p.codex.find(e => e.id === s.pov);
@@ -90,7 +93,8 @@ export function renderPlan(main, p) {
                 return `
                 <article class="scard velvet ${dim ? 'dim' : ''}" data-scene="${s.id}">
                   <header>
-                    <a class="label" href="#/b/${p.id}/write/${s.id}">${esc(s.title)}</a>
+                    <button class="grip" title="Drag to move this scene" aria-label="Move ${esc(s.title)}. Drag it, or press the arrow keys.">⠿</button>
+                    ${nameButton('scene', s)}
                     <span class="chip st-${s.status.toLowerCase()}">${s.status}</span>
                   </header>
                   <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}${pov ? 'POV ' + esc(pov.name) : 'No POV'} · ${fmt(s.words)} words</div>
@@ -116,6 +120,8 @@ export function renderPlan(main, p) {
     else toast('Connect an AI in AI settings, then press Build my plan here.');
   }
 
+  enablePlanDrag(main, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); });
+
   main.oninput = e => {
     const t = e.target;
     if (handleStoryInput(e, p)) return;
@@ -138,6 +144,7 @@ export function renderPlan(main, p) {
   };
   main.onclick = async e => {
     if (handleSplitClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
+    if (handleRenameClick(e, p)) return;
     if (await handleHowClick(e, () => renderPlan(main, p))) return;
     if (handleTimelineClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleCalendarClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;

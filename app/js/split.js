@@ -53,6 +53,14 @@ export function passMark(p, gone) {
   if (marked && next && !next.bookStart) next.bookStart = marked.bookStart;
 }
 
+// Before a chapter is moved: the start of a book stays put, on the chapter that comes next. Only when it
+// is that book's last chapter does the marker travel with it.
+export function keepMark(p, c) {
+  if (!c.bookStart) return;
+  passMark(p, [c]);
+  if (chaptersOf(p).some(x => x !== c && x.bookStart === c.bookStart)) delete c.bookStart;
+}
+
 // The line shown above the chapter where a book starts (Write and Plan).
 export function markLine(p, chapterId) {
   const x = partAt(p, chapterId);
