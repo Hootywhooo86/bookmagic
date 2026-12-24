@@ -6,7 +6,7 @@
 //    and the author ticks the ones to keep.
 import { state, $, esc, touch, toast } from './app.js';
 import { allScenes, newAct, newChapter, newScene, newCodexEntry, uid, htmlToText } from './store.js';
-import { completeText, parseJsonLoose, pickModel } from './ai.js';
+import { completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { calendarForPlanning } from './calendar.js';
 import { extractTimeline, timelineForPlanning, rankedTimeline, syncKnows } from './timeline.js';
@@ -77,8 +77,8 @@ export async function buildPlan(p, rerender) {
   if (!(p.timeline || []).length) { s.busy = 'timeline'; rerender(); await extractTimeline(p, null, { quiet: true }); s.busy = 'build'; rerender(); }
   const tl = rankedTimeline(p);
   try {
-    const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 8000, ...buildPrompt(p) });
-    const j = parseJsonLoose(out);
+    const { value: j, cut } = await completeJson({ settings: state.settings, task: 'chat', action: 'plan', maxTokens: 8000, ...buildPrompt(p) }, 'acts', 'your plan');
+    if (cut) throw new Error('The AI stopped before the plan was finished, so nothing was changed. Press the button again.');
     if (!j?.acts?.length) throw new Error('The AI did not send back a plan. Try again, or try a different model.');
     // Threads: keep the author's, add new ones.
     for (const t of j.threads || []) {
@@ -131,9 +131,9 @@ export async function fillGaps(p, rerender) {
   s.direction = $('#gap-dir')?.value.trim() || '';
   s.busy = 'gaps'; s.proposals = null; rerender();
   try {
-    const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 5000, ...gapPrompt(p, s.direction) });
+    const { value } = await completeJson({ settings: state.settings, task: 'chat', action: 'gaps', maxTokens: 5000, ...gapPrompt(p, s.direction) }, 'proposals', 'ideas for the gaps');
     const scenes = allScenes(p);
-    s.proposals = (parseJsonLoose(out)?.proposals || []).filter(x => x.title && x.summary).map(x => {
+    s.proposals = (Array.isArray(value.proposals) ? value.proposals : []).filter(x => x.title && x.summary).map(x => {
       const idx = Number(String(x.after || '').replace(/\D/g, '')) - 1;
       const at = scenes[Math.max(0, Math.min(scenes.length - 1, isNaN(idx) ? scenes.length - 1 : idx))];
       return { ...x, afterId: at?.scene.id, afterTitle: at ? `${at.chapter.title} / ${at.scene.title}` : '', on: true };

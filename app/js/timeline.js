@@ -5,7 +5,7 @@
 // breaks (someone finds out before the thing happened). Discoveries feed "Who knows what".
 import { state, $, esc, touch, toast } from './app.js';
 import { uid, newCodexEntry } from './store.js';
-import { completeText, parseJsonLoose, pickModel } from './ai.js';
+import { completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { chaptersOf, ensureRel } from './relations.js';
 import { relevant } from './focus.js';
@@ -62,6 +62,14 @@ function extractPrompt(p) {
   };
 }
 
+// Models sometimes send one name instead of a list, or a number instead of text.
+const asList = v => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
+const asText = v => (v == null || typeof v === 'object' ? '' : String(v).trim());
+const cleanItems = items => asList(items).filter(it => it && asText(it.text)).map(it => ({
+  ...it, text: asText(it.text), lane: asText(it.lane), learner: asText(it.learner), secret: asText(it.secret),
+  who: asList(it.who), after: asList(it.after),
+}));
+
 export async function extractTimeline(p, rerender, { quiet = false } = {}) {
   ensureTimeline(p); ensureRel(p);
   if (!(p.premise || '').trim() && !(p.keyMoments || '').trim()) { toast('Write your brain dump in the Story map first.'); return false; }
@@ -69,9 +77,9 @@ export async function extractTimeline(p, rerender, { quiet = false } = {}) {
   T().busy = 'extract'; rerender?.();
   let ok = false;
   try {
-    const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 6000, ...extractPrompt(p) });
-    const items = parseJsonLoose(out)?.items || [];
-    if (!items.length) throw new Error('The AI did not send back a timeline. Try again, or try a different model.');
+    const { value, cut } = await completeJson({ settings: state.settings, task: 'chat', action: 'timeline', maxTokens: 6000, ...extractPrompt(p) }, 'items', 'your timeline');
+    const items = cleanItems(value.items);
+    if (!items.length) throw new Error('The AI read your brain dump but found no events in it. Add a few things that happen, then try again.');
     const chs = chaptersOf(p);
     const byN = new Map();
     const base = p.timeline.length;
@@ -101,7 +109,8 @@ export async function extractTimeline(p, rerender, { quiet = false } = {}) {
     syncKnows(p);
     touch(p);
     ok = true;
-    if (!quiet) toast(`Your timeline has ${items.length} moments in ${p.lanes.length} lanes.`);
+    if (cut) toast(`The AI stopped before the end, so your timeline has the first ${items.length} moments. Press "Read my brain dump again" to look for the rest.`, 'error');
+    else if (!quiet) toast(`Your timeline has ${items.length} moments in ${p.lanes.length} lanes.`);
   } catch (e) { toast(e.message, 'error'); }
   T().busy = null; rerender?.();
   return ok;

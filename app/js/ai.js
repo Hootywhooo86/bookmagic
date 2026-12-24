@@ -84,8 +84,9 @@ export function backupPick(settings, current) {
   return null;
 }
 
-function announceSwitch(from, to) {
-  try { globalThis.dispatchEvent?.(new CustomEvent('bm-ai-switched', { detail: { from, to } })); } catch {}
+// reason: 'refused' (it wouldn't answer) or 'unreadable' (no usable answer came back).
+function announceSwitch(from, to, reason = 'refused') {
+  try { globalThis.dispatchEvent?.(new CustomEvent('bm-ai-switched', { detail: { from, to, reason } })); } catch {}
 }
 
 export async function* streamText(opts) {
@@ -147,6 +148,19 @@ async function* streamOnce(opts) {
   const temperature = opts.temperature ?? (task === 'draft' ? settings.creativity : task === 'voice' ? 0.2 : 0.7);
   const maxTokens = opts.maxTokens || 4000;
 
+  // Structured jobs ask for lots of room (thinking counts against the limit too). A model or key that
+  // can't take that much gets the job's ordinary limit instead.
+  const roomy = provider.kind !== 'anthropic' && opts.fallbackTokens && opts.fallbackTokens < maxTokens;
+  const post = (headers, limit, extra) => fetch(`${base}/chat/completions`, {
+    method: 'POST', signal, headers,
+    body: JSON.stringify({
+      model: pick.model, stream: true, temperature, max_tokens: limit,
+      messages: system ? [{ role: 'system', content: system }, ...messages] : messages,
+      ...(provider.id === 'openai' ? { stream_options: { include_usage: true } } : {}),
+      ...extra,
+    }),
+  });
+
   let res;
   try {
     if (provider.kind === 'anthropic') {
@@ -169,14 +183,9 @@ async function* streamOnce(opts) {
       const headers = { 'content-type': 'application/json' };
       if (conf.apiKey) headers.authorization = `Bearer ${conf.apiKey}`;
       if (provider.id === 'openrouter') { headers['HTTP-Referer'] = location.origin; headers['X-Title'] = 'Bookmagic'; }
-      res = await fetch(`${base}/chat/completions`, {
-        method: 'POST', signal, headers,
-        body: JSON.stringify({
-          model: pick.model, stream: true, temperature, max_tokens: maxTokens,
-          messages: system ? [{ role: 'system', content: system }, ...messages] : messages,
-          ...(provider.id === 'openai' ? { stream_options: { include_usage: true } } : {}),
-        }),
-      });
+      const extra = opts.effort && provider.id === 'openrouter' ? { reasoning: { effort: opts.effort } } : {};
+      res = await post(headers, maxTokens, extra);
+      if (roomy && [400, 402, 413, 422].includes(res.status)) res = await post(headers, opts.fallbackTokens, {});
     }
   } catch (e) {
     if (e.name === 'AbortError') return;
@@ -197,6 +206,7 @@ async function* streamOnce(opts) {
         if (j.type === 'message_delta' && j.usage) usage.out = j.usage.output_tokens || usage.out;
         if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') { outChars += j.delta.text.length; yield j.delta.text; }
         else if (j.type === 'message_delta' && j.delta?.stop_reason === 'refusal') throw new AiError('Claude declined this request. Try rewording it, or pick another model.');
+        else if (j.type === 'message_delta' && j.delta?.stop_reason) opts.onStop?.(j.delta.stop_reason === 'max_tokens' ? 'length' : j.delta.stop_reason);
         else if (j.type === 'error') throw new AiError(j.error?.message || 'Claude stopped with an error.');
       } else {
         if (j.error) throw new AiError(j.error.message || 'The provider stopped with an error.');
@@ -204,6 +214,7 @@ async function* streamOnce(opts) {
           usage.in = j.usage.prompt_tokens || usage.in; usage.out = j.usage.completion_tokens || usage.out; usage.exact = true;
           if (typeof j.usage.cost === 'number') usage.cost = j.usage.cost;
         }
+        if (j.choices?.[0]?.finish_reason) opts.onStop?.(j.choices[0].finish_reason);
         const t = j.choices?.[0]?.delta?.content;
         if (t) { outChars += t.length; yield t; }
       }
@@ -249,4 +260,86 @@ export function parseJsonLoose(text) {
   const end = text.lastIndexOf('}');
   if (start < 0 || end < start) return null;
   try { return JSON.parse(text.slice(start, end + 1)); } catch { return null; }
+}
+
+// Read a JSON reply from its first "{", forgiving line breaks inside text and stray commas. If the reply
+// stops early, keep everything up to the last finished item. Returns { value, cut } or null.
+function repairJson(text, start) {
+  let out = '';
+  let inStr = false;
+  const stack = [];
+  let safe = null; // the reply so far, closed off neatly after the last finished item
+  const dropComma = () => { out = out.replace(/,\s*$/, ''); };
+  const closers = () => [...stack].reverse().join('');
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (c === '\\') { out += c + (text[++i] ?? ''); continue; }
+      if (c === '"') inStr = false;
+      out += c === '\n' ? '\\n' : c === '\r' ? '' : c === '\t' ? '\\t' : c;
+      continue;
+    }
+    if (c === '"') { inStr = true; out += c; continue; }
+    if (c === '{' || c === '[') { stack.push(c === '{' ? '}' : ']'); out += c; continue; }
+    if (c === '}' || c === ']') {
+      if (stack.at(-1) !== c) break;
+      dropComma(); stack.pop(); out += c;
+      if (!stack.length) { try { return { value: JSON.parse(out), cut: false }; } catch { return null; } }
+      if (c === '}') safe = out + closers();
+      continue;
+    }
+    out += c;
+  }
+  if (!safe) return null;
+  try { return { value: JSON.parse(safe), cut: true }; } catch { return null; }
+}
+
+// The JSON object in a reply that has the wanted list or field, skipping any chatter around it.
+export function readJson(text, key) {
+  const good = v => v && typeof v === 'object' && v[key] != null;
+  const whole = parseJsonLoose(text);
+  if (good(whole)) return { value: whole, cut: false };
+  // A bare list, without the object around it.
+  const list = text.match(/\[\s*\{/);
+  let from = -1;
+  for (let tries = 0; tries < 40 && (from = text.indexOf('{', from + 1)) >= 0; tries++) {
+    if (list && from > list.index) break;
+    const r = repairJson(text, from);
+    if (r && good(r.value)) return r;
+  }
+  if (list) {
+    const r = repairJson(text, list.index);
+    if (r && Array.isArray(r.value)) return { value: { [key]: r.value }, cut: r.cut };
+  }
+  return null;
+}
+
+/**
+ * Ask for a JSON answer that must contain `key`. Gives the model plenty of room, keeps its thinking short,
+ * and if nothing readable comes back, asks the backup model once.
+ * Returns { value, cut }: cut means the reply stopped early and only its finished part was kept.
+ */
+export async function completeJson(opts, key, what) {
+  const run = async pick => {
+    let stop = '';
+    const out = await completeText({
+      effort: 'low', ...opts, ...(pick ? { pick } : {}),
+      maxTokens: Math.max(32000, opts.maxTokens || 0), fallbackTokens: opts.maxTokens || 4000,
+      onStop: r => { stop = r; },
+    });
+    const got = readJson(out, key);
+    return { got, stop, out };
+  };
+  const first = pickModel(opts.settings, opts.task);
+  let r = await run(null);
+  if (r.got) return r.got;
+  const backup = opts.signal?.aborted ? null : backupPick(opts.settings, first);
+  if (backup) {
+    announceSwitch(first, backup, 'unreadable');
+    r = await run(backup);
+    if (r.got) return r.got;
+  }
+  const why = r.stop === 'length' ? 'it ran out of room before finishing' : !r.out.trim() ? 'the reply was empty' : looksLikeRefusal(r.out) ? 'it declined' : 'the reply was not in a form the app can read';
+  const names = [first, backup].filter(Boolean).map(x => x.model).join(', then ');
+  throw new AiError(`Could not get ${what}: ${why}. Tried ${names}. Try again, or change the model under Chat & brainstorming in AI settings.`);
 }
