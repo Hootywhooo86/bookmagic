@@ -784,7 +784,7 @@ async function aiAction(el) {
     if (el.dataset.mode === 'custom' && !custom) { toast('Type what you want done first.'); return; }
     const mode = custom ? 'rephrase' : el.dataset.mode;
     W.retryPrompt = rewritePrompt(p, W.sceneId, text, mode, custom, { retry: true });
-    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, mode, custom), mode === 'intensify' ? (isGroupScene(p, cur().scene) ? 'group' : 'spicy') : mode === 'polish' ? 'polish' : sceneTask());
+    return runStream('rewrite', rewritePrompt(p, W.sceneId, text, mode, custom), mode === 'polish' ? 'polish' : sceneTask());
   }
   if (kind === 'polish-scene') {
     const text = $('#editor').innerText.trim();

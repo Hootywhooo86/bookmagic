@@ -191,6 +191,9 @@ export function beatsPrompt(p, sceneId, { words = 900 } = {}) {
   };
 }
 
+// Rewrite jobs carry the mode's instructions, which are written for new drafting. This keeps them to the job.
+const REWRITE_ONLY = 'This is a rewrite of existing text, not new drafting: any instruction above about continuing the scene, following the beats or writing the next part does not apply. Change only what this task asks for, add no new events, and stop where the text stops.';
+
 // Each action says exactly what must change, so the result is never a copy of the input.
 export const REWRITE_MODES = {
   show: { label: 'Show, don\'t tell', ask: 'Find every place the passage TELLS an emotion, trait or reaction (e.g. "she was nervous", "he felt angry", "it was beautiful") and replace it with what we would SEE, HEAR or FEEL in the body or the room: action, gesture, dialogue, physical sensation, a telling detail. Remove the telling words entirely. Keep the events and order the same.' },
@@ -210,7 +213,7 @@ export function rewritePrompt(p, sceneId, selection, mode, custom, { retry = fal
   const ask = custom || REWRITE_MODES[mode].ask;
   return {
     system: writerSystem(p, focus),
-    messages: [{ role: 'user', content: `${context}\n\nPASSAGE TO REWRITE:\n"""\n${selection}\n"""\n\nTASK: ${ask}${retry ? '\n\nYour previous attempt was almost identical to the original. That is not acceptable: make the changes the task asks for, clearly and throughout.' : ''}\n\nOutput only the new passage.` }],
+    messages: [{ role: 'user', content: `${context}\n\nPASSAGE TO REWRITE:\n"""\n${selection}\n"""\n\nTASK: ${ask}${retry ? '\n\nYour previous attempt was almost identical to the original. That is not acceptable: make the changes the task asks for, clearly and throughout.' : ''}\n\n${REWRITE_ONLY}\n\nOutput only the new passage.` }],
   };
 }
 
@@ -219,7 +222,7 @@ export function polishScenePrompt(p, sceneId, text) {
   const { context, focus } = sceneContext(p, sceneId, { upToText: text });
   return {
     system: writerSystem(p, focus),
-    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE TO POLISH:\n"""\n${text}\n"""\n\nTASK: ${REWRITE_MODES.polish.ask}\n\nReturn the whole scene, start to finish, as prose only.` }],
+    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE TO POLISH:\n"""\n${text}\n"""\n\nTASK: ${REWRITE_MODES.polish.ask}\n\n${REWRITE_ONLY}\n\nReturn the whole scene, start to finish, as prose only.` }],
   };
 }
 
@@ -229,7 +232,7 @@ export function bracketPrompt(p, sceneId, text) {
   const { context, focus } = sceneContext(p, sceneId, { upToText: text });
   return {
     system: writerSystem(p, focus),
-    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE, WITH THE AUTHOR'S NOTES IN [SQUARE BRACKETS]:\n"""\n${text}\n"""\n\nEach [bracketed note] is an instruction from the author about the text around it (usually the sentence or paragraph just before it). Carry out every note. Change only what the notes ask for, and whatever must change for the rest of the scene to stay consistent with those changes. Remove every bracket and note. Keep everything else exactly as it is.\n\nReturn the whole scene, start to finish, as prose only.` }],
+    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE, WITH THE AUTHOR'S NOTES IN [SQUARE BRACKETS]:\n"""\n${text}\n"""\n\nEach [bracketed note] is an instruction from the author about the text around it (usually the sentence or paragraph just before it). Carry out every note. Change only what the notes ask for, and whatever must change for the rest of the scene to stay consistent with those changes. Remove every bracket and note. Keep everything else exactly as it is.\n\n${REWRITE_ONLY}\n\nReturn the whole scene, start to finish, as prose only.` }],
   };
 }
 
