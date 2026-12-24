@@ -10,37 +10,21 @@ import { state, $, esc, paras, touch, toast } from './app.js';
 import { uid, newChapter, newAct, newCodexEntry } from './store.js';
 import { streamText, completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
-import { STAGES, lovers, leadOf, chaptersOf, stageAt, setupsForPlanning } from './relations.js';
+import { STAGES, PACES, lovers, leadOf, chaptersOf, stageAt, setupsForPlanning } from './relations.js';
 import { timelineForPlanning } from './timeline.js';
 import { calendarForPlanning } from './calendar.js';
 import { relevant } from './focus.js';
 import { howBox, handleHowClick } from './help.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 import { dueSteps } from './ladder.js';
-
-export const KINDS = ['Romance', 'Hooking up', 'Falling for each other', 'Rivalry / jealousy', 'Friendship', 'Exes / history', 'Family', 'Group (3 or more)', 'Unspoken tension'];
+import { KINDS, ensureLayers, layerRows, removeCouple } from './couples.js';
 
 const L = () => (state.ui.layers ||= {});
-export function ensureLayers(p) {
-  p.layers ||= { concept: '', chat: [], pairs: [] };
-  p.layers.chat ||= []; p.layers.pairs ||= [];
-  return p.layers;
-}
-
 const chars = p => p.codex.filter(e => e.type === 'character');
 const nameOf = (p, id) => p.codex.find(e => e.id === id)?.name || '?';
 const first = n => String(n || '').split(/\s+/)[0];
 
-// Every layer as one row. The heroine and each love interest come first (they share the
-// Relationships board's stages), then the layers between everyone else.
-export function layerRows(p) {
-  ensureLayers(p);
-  const lead = leadOf(p);
-  const main = lovers(p).map(e => ({ key: e.id, who: [lead?.id, e.id].filter(Boolean), kind: 'Romance', arc: e.loveNote || '', main: true, dyn: dynList(e.dynamics), owner: e }));
-  const rest = p.layers.pairs.map(x => ({ key: x.id, who: x.who, kind: x.kind, arc: x.arc || '', pair: x, dyn: dynList(x.dynamics), owner: x }));
-  return [...main, ...rest].map(r => ({ ...r, label: r.who.map(id => first(nameOf(p, id))).join(' & ') }));
-}
-
+const paceOf = r => { const x = !r.main && PACES.find(y => y.id === r.owner.pace); return x ? `; their pace is ${x.label.toLowerCase()}` : ''; };
 const noteAt = (c, key) => c.layer?.[key] || '';
 
 // ---------- what the AI sees ----------
@@ -59,7 +43,7 @@ export function layersBlock(p, chapterId, focus = null) {
     if (!r.main && !note && !st && !r.arc) continue;
     const names = r.who.map(id => nameOf(p, id)).join(' & ');
     const offPage = castIds && !r.who.every(id => castIds.includes(id)) ? ' [not all of them are in this scene: let it show in looks, thoughts, how they talk about each other]' : '';
-    lines.push(`- ${names}${r.main ? '' : ` (${r.kind.toLowerCase()}${r.dyn.length ? `; dynamic: ${dynText(r.dyn)}` : ''})`}${st && !r.main ? `: ${st}` : ''}${r.arc && !r.main ? `. Arc: ${r.arc}` : ''}${note ? `. IN THIS CHAPTER: ${note}` : ''}${offPage}`);
+    lines.push(`- ${names}${r.main ? '' : ` (${r.kind.toLowerCase()}${r.dyn.length ? `; dynamic: ${dynText(r.dyn)}` : ''})`}${st && !r.main ? `: ${st}` : ''}${paceOf(r)}${r.arc && !r.main ? `. Arc: ${r.arc}` : ''}${note ? `. IN THIS CHAPTER: ${note}` : ''}${offPage}`);
   }
   if (!lines.length) return '';
   return `THE RELATIONSHIP LAYERS IN THIS CHAPTER (the author's plan: who is with whom and what is happening between them; keep every layer alive and consistent, and never let one layer forget another):\n${lines.join('\n')}`;
@@ -356,7 +340,7 @@ export function renderLayers(main, p) {
       ${rows.length && chs.length ? `<div class="board-wrap"><table class="board layers">
         <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th class="${c === lens ? 'lens' : ''}"><button class="ch-pick" data-lay="lens" data-ch="${c.id}"><span class="ch-n">${i + 1}</span><span class="ch-t">${esc(short(c.title))}</span></button></th>`).join('')}</tr></thead>
         <tbody>${rows.map(row => `<tr>
-          <th class="lane-h"><span class="lane-name">${esc(row.label)}</span><span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'Her & him' : row.kind)}</span>${row.dyn.length ? `<span class="dyn-tag">${esc(row.dyn.join(' · '))}</span>` : ''}</th>
+          <th class="lane-h"><span class="lane-name">${esc(row.label)}</span><span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'With the lead' : row.kind)}</span>${row.dyn.length ? `<span class="dyn-tag">${esc(row.dyn.join(' · '))}</span>` : ''}</th>
           ${chs.map(c => { const note = noteAt(c, row.key), st = c.rel?.[row.key];
             return `<td class="${note || st ? 'in' : ''} ${st ? 'moved' : ''} ${c === lens ? 'lens' : ''}" data-lay="lens" data-ch="${c.id}" title="${esc(note || 'Nothing planned yet')}">
               ${st ? `<div class="cell-st">${esc(st)}</div>` : ''}${note ? `<div class="cell-note">${esc(note.slice(0, 70))}${note.length > 70 ? '…' : ''}</div>` : '<div class="cell-n">–</div>'}</td>`; }).join('')}
@@ -388,7 +372,7 @@ export function renderLayers(main, p) {
       ${dynDatalist()}<div class="lens-rows">${rows.map(row => { const set = lens.rel?.[row.key] || '', cur = stageAt(p, row.key, lens.id);
         return `<div class="lens-row">
           <div class="lens-who"><b>${esc(row.who.map(id => nameOf(p, id)).join(' & '))}</b>
-            <span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'Her & him' : row.kind)}</span>
+            <span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'With the lead' : row.kind)}</span>
             ${dynInput(`data-lay="dyn" data-key="${row.key}"`, row.dyn)}
             ${row.arc ? `<span class="muted small">${esc(row.arc)}</span>` : ''}
             ${dueSteps(p, lens.id).filter(d => d.loveId === row.key).map(d => `<span class="dyn-tag">Tension step due: "${esc(d.step.title)}" (${d.n} of ${d.of})</span>`).join('')}
@@ -435,8 +419,8 @@ export function renderLayers(main, p) {
       r.newWho = []; touch(p); rerender();
     } else if (op === 'del') {
       if (!confirm('Remove this layer and its chapter notes?')) return;
-      l.pairs = l.pairs.filter(x => x.id !== b.dataset.id);
-      for (const c of chs) { if (c.layer) delete c.layer[b.dataset.id]; if (c.rel) delete c.rel[b.dataset.id]; }
+      const gone = layerRows(p).find(x => x.key === b.dataset.id);
+      if (gone) removeCouple(p, gone);
       touch(p); rerender();
     }
   };

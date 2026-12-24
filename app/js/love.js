@@ -9,7 +9,8 @@ import { uid, allScenes, newScene, htmlToText } from './store.js';
 import { completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { STAGES, chaptersOf, lovers, leadOf, stageAt } from './relations.js';
-import { applyMap, layerRows } from './layers.js';
+import { applyMap } from './layers.js';
+import { layerRows, isLoveKind, otherCouples } from './couples.js';
 import { keepCopy } from './drafts.js';
 import { ensureTimeline, laneByName, rankedTimeline, timelineForPlanning } from './timeline.js';
 
@@ -21,7 +22,8 @@ export const LOVE_RULES = `Relationship stages, in order: ${STAGES.join(', ')}. 
 
 export const peopleForLove = p => {
   const lead = leadOf(p), ls = lovers(p);
-  return ls.length ? `THE LEAD: ${lead?.name || 'the narrator'}\nLOVE INTERESTS: ${ls.map(e => e.name).join(', ')}` : '';
+  const others = otherCouples(p);
+  return ls.length || others ? [`THE LEAD: ${lead?.name || 'the narrator'}`, ls.length && `LOVE INTERESTS: ${ls.map(e => e.name).join(', ')}`, others].filter(Boolean).join('\n') : '';
 };
 
 const list = v => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
@@ -102,7 +104,7 @@ function connectPrompt(p, from, to) {
 export async function connectLove(p, rerender) {
   const v = V();
   if (v.busy) return null;
-  if (!lovers(p).length) { toast('Pick your love interests in the Relationships tab first.'); return null; }
+  if (!layerRows(p).length) { toast('Pick your love interests in the Relationships tab first.'); return null; }
   if (!chaptersOf(p).some(c => c.scenes.some(s => s.summary.trim()))) { toast('Build your plan first, then connect the love story.'); return null; }
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return null; }
   v.busy = true; rerender();
@@ -129,10 +131,10 @@ export async function connectLove(p, rerender) {
 // Every step each couple takes, in chapter order.
 export const loveSteps = p => layerRows(p).map(r => ({ row: r, steps: chaptersOf(p).map((c, i) => ({ n: i + 1, ch: c, stage: c.rel?.[r.key], how: c.layer?.[r.key] || '' })).filter(x => x.stage) }));
 
-const missing = p => loveSteps(p).filter(x => x.row.main && !x.steps.some(s => s.stage === 'Falling') && !p.loveWishes?.[x.row.key]).map(x => x.row);
+const missing = p => loveSteps(p).filter(x => isLoveKind(x.row.kind) && x.row.who.length === 2 && !x.steps.some(s => s.stage === 'Falling') && !p.loveWishes?.[x.row.key]).map(x => x.row);
 
 export function loveView(p) {
-  if (!lovers(p).length || !chaptersOf(p).some(c => c.scenes.some(s => s.summary.trim()))) return '';
+  if (!layerRows(p).length || !chaptersOf(p).some(c => c.scenes.some(s => s.summary.trim()))) return '';
   const v = V();
   const all = loveSteps(p);
   const any = all.some(x => x.steps.length);
@@ -142,7 +144,7 @@ export function loveView(p) {
       <h2 class="display sm">Falling in love</h2>
       <p class="muted small">Every step each couple takes, and the chapter where it happens. The same steps show in Relationships and in your timeline, and the AI follows them when it writes. Hover over a step to see what causes it. Not how you want it? Press <b>Change</b> next to a couple.</p>
       <div class="row-actions"><button class="btn btn-gold sm" data-love="connect" ${v.busy ? 'disabled' : ''}>${v.busy ? `Reading your plan… ${esc(v.step || '')}` : any ? '✦ Look for more love moments' : '✦ Connect the love story'}</button>
-        <a class="link-btn small" href="#/b/${p.id}/love">Change a step in Relationships</a></div>
+        <a class="link-btn small" href="#/b/${p.id}/love">Change who is with whom, or a step, in Relationships</a></div>
       ${all.map(({ row, steps }) => `
         <div class="love-row"><b>${esc(row.label)}</b>
           <span class="love-steps">${steps.map(s => `<a class="love-step ${s.stage === 'Falling' ? 'falling' : ''}" href="#/b/${p.id}/write/${s.ch.scenes[0]?.id || ''}" title="${esc(s.how || s.ch.title)}">${s.stage === 'Falling' ? '💕 ' : ''}${esc(s.stage)} <span class="muted">ch ${s.n}</span></a>`).join('<span class="muted">→</span>') || '<span class="muted small">No steps yet</span>'}</span>
@@ -164,10 +166,10 @@ export function wishesForPlanning(p) {
   return `HOW THE AUTHOR WANTS THESE LOVE STORIES TO GO (this wins over everything else above, including the timeline):\n${rows.map(r => { const w = p.loveWishes[r.key]; return `- ${r.label}: ${[w.text, w.steps?.length ? `steps in order: ${w.steps.map(s => `${s.stage}${s.how ? ` (${s.how})` : ''}`).join(' > ')}` : 'no love story steps'].filter(Boolean).join('. ')}`; }).join('\n')}\n\n`;
 }
 
-export function openLoveEdit(p, key) {
+export function openLoveEdit(p, key, text = '') {
   const x = loveSteps(p).find(l => l.row.key === key);
   if (!x) return;
-  V().edit = { book: p.id, key, text: '', steps: x.steps.map(s => ({ stage: s.stage, chapterId: s.ch.id, how: s.how })), preview: null };
+  V().edit = { book: p.id, key, text, steps: x.steps.map(s => ({ stage: s.stage, chapterId: s.ch.id, how: s.how })), preview: null };
 }
 
 const isWritten = s => !!htmlToText(s.html).trim();

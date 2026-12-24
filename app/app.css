@@ -932,3 +932,9 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .love-edit{border:1px solid var(--hair-strong); padding:14px; margin:4px 0 14px;}
 .love-edit-row{display:flex; gap:8px; align-items:center; margin:6px 0; flex-wrap:wrap;}
 .love-edit-row .grow{flex:1; min-width:200px;}
+
+/* Who is with whom: a menu for each person */
+.couple-add{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px;}
+.couple-add .field{flex:0 1 220px;}
+.couple-sel{display:flex; gap:6px; align-items:center; margin-bottom:6px;}
+.couple-sel .field{flex:1 1 0; min-width:0; width:100px;}

@@ -92,6 +92,7 @@ function remapId(p, from, to) {
   for (const d of p.drafts || []) for (const a of d.acts) for (const c of a.chapters) for (const sc of c.scenes) if (sc.pov === from) sc.pov = to;
   for (const t of p.threads || []) t.who = (t.who || []).map(x => (x === from ? to : x));
   for (const c of p.corrections || []) if (c.characterId === from) c.characterId = to;
+  for (const x of p.layers?.pairs || []) x.who = x.who.map(y => (y === from ? to : y));
   if (p.lead === from) p.lead = to;
   if (p.loveWishes?.[from]) { p.loveWishes[to] ??= p.loveWishes[from]; delete p.loveWishes[from]; }
 }

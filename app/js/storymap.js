@@ -15,6 +15,7 @@ import { STAGES, setupsForPlanning, lovers, stageAt, chaptersOf } from './relati
 import { layersForPlanning } from './layers.js';
 import { roleWords, rolesForPlanning } from './roles.js';
 import { keepCopy } from './drafts.js';
+import { addCouple } from './couples.js';
 import { LOVE_RULES, applyLove, cleanStep, connectLove, handleLoveClick, handleLoveInput, loveView, wishesForPlanning, missingLoveAsk, peopleForLove } from './love.js';
 
 const COLORS = ['#d7b58c', '#e3a99b', '#a9c3a0', '#9fb4d6', '#c9a3d4', '#e0c872', '#8fd0c4', '#d99a6c', '#b8b0a6', '#f0a0b8', '#a8c8e8', '#c8d890'];
@@ -74,7 +75,7 @@ export function chapterOptions(current) {
 // Everything the planner needs to know about the book, the same for every section.
 function planFacts(p) {
   const tl = timelineForPlanning(p);
-  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\nCAST:\n${castList(p) || '(none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${wishesForPlanning(p)}`;
+  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\nCAST:\n${castList(p) || '(none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${peopleForLove(p) ? peopleForLove(p) + '\n\n' : ''}${wishesForPlanning(p)}`;
 }
 
 // Step 1: the threads, and the book cut into sections of a few chapters each.
@@ -82,7 +83,7 @@ function skeletonPrompt(p, chapters, sections) {
   const n = rankedTimeline(p).length;
   return {
     system: bookSystem(p, PLAN_ROLE),
-    messages: [{ role: 'user', content: `${planFacts(p)}The finished book will be about ${pagesOf(p)} pages in ${chapters} chapters. Lay out its big shape; the chapters themselves are planned afterwards, one section at a time.\n\n1. Threads: one thread for each relationship arc (if there are several love interests, each gets their own thread, e.g. "Rosa & Jax"), plus threads for group dynamics (jealousy, rivalry, alliances between the love interests) and the main outside plot. Give each a one-line arc from start to end.\n2. Sections: cut the whole story, beginning to end, into exactly ${sections} sections in order, each about ${Math.round(chapters / sections)} chapters long. For each: the act it belongs to (3 to 5 acts in all; reuse the same act title for its sections), and 2 to 4 sentences on what happens, how each relationship moves and how the section ends. Spread the big moments across the whole book so the middle and the end are as full as the start.${n ? `\n3. "upTo": the number of the last timeline item the section covers. The last section ends at ${n}.` : ''}\n\nReturn JSON exactly like: {"threads":[{"name":"...","who":["name","name"],"kind":"romance|group|plot","arc":"..."}],"sections":[{"act":"Act I: ...","what":"..."${n ? ',"upTo":12' : ''}}]}` }],
+    messages: [{ role: 'user', content: `${planFacts(p)}The finished book will be about ${pagesOf(p)} pages in ${chapters} chapters. Lay out its big shape; the chapters themselves are planned afterwards, one section at a time.\n\n1. Threads: one thread for each relationship arc (if there are several love interests, each gets their own thread, e.g. "Rosa & Jax"; love interests who are also with each other get one for that too), plus threads for group dynamics (jealousy, rivalry, alliances between the love interests) and the main outside plot. Give each a one-line arc from start to end.\n2. Sections: cut the whole story, beginning to end, into exactly ${sections} sections in order, each about ${Math.round(chapters / sections)} chapters long. For each: the act it belongs to (3 to 5 acts in all; reuse the same act title for its sections), and 2 to 4 sentences on what happens, how each relationship moves and how the section ends. Spread the big moments across the whole book so the middle and the end are as full as the start.${n ? `\n3. "upTo": the number of the last timeline item the section covers. The last section ends at ${n}.` : ''}\n\nReturn JSON exactly like: {"threads":[{"name":"...","who":["name","name"],"kind":"romance|group|plot","arc":"..."}],"sections":[{"act":"Act I: ...","what":"..."${n ? ',"upTo":12' : ''}}]}` }],
   };
 }
 
@@ -90,7 +91,7 @@ function skeletonPrompt(p, chapters, sections) {
 function lovePrompt(p, plan) {
   return {
     system: bookSystem(p, PLAN_ROLE),
-    messages: [{ role: 'user', content: `${planFacts(p)}${peopleForLove(p)}\n\nTHREADS:\n${plan.threads.map(t => `- ${t.name} [${t.kind || 'romance'}]: ${t.arc || ''}`).join('\n') || '(none)'}\n\nTHE SHAPE OF THE WHOLE BOOK:\n${plan.sections.map((x, i) => `${i + 1}. [${x.act}] ${x.what}`).join('\n')}\n\n${LOVE_RULES}\n\nPlan how each relationship falls in love across this book. For every romance, list its steps in story order: the section number, the new stage, the moment (one sentence: what happens in the plot and why it moves them), and "item" (the number of the timeline item it is, or 0). Tie the steps to the plot and to each other, so one couple's step can make another jealous or brave. Spread them out: not every couple moves in the same section. If the author says how or when a couple gets together, keep it exactly. If this is not a love story, return an empty list.\n\nReturn JSON exactly like: {"loves":[{"who":["name","name"],"steps":[{"section":1,"stage":"Noticing","moment":"...","item":0}]}]}` }],
+    messages: [{ role: 'user', content: `${planFacts(p)}THREADS:\n${plan.threads.map(t => `- ${t.name} [${t.kind || 'romance'}]: ${t.arc || ''}`).join('\n') || '(none)'}\n\nTHE SHAPE OF THE WHOLE BOOK:\n${plan.sections.map((x, i) => `${i + 1}. [${x.act}] ${x.what}`).join('\n')}\n\n${LOVE_RULES}\n\nPlan how each relationship falls in love across this book. For every romance, list its steps in story order: the section number, the new stage, the moment (one sentence: what happens in the plot and why it moves them), and "item" (the number of the timeline item it is, or 0). Tie the steps to the plot and to each other, so one couple's step can make another jealous or brave. Spread them out: not every couple moves in the same section. If the author says how or when a couple gets together, keep it exactly. If this is not a love story, return an empty list.\n\nReturn JSON exactly like: {"loves":[{"who":["name","name"],"steps":[{"section":1,"stage":"Noticing","moment":"...","item":0}]}]}` }],
   };
 }
 
@@ -187,11 +188,11 @@ export async function buildPlan(p, rerender) {
       if (p.threads.some(x => x.name.toLowerCase() === t.name.toLowerCase())) continue;
       const who = [].concat(t.who || []).map(n => findChar(p, String(n), true)).filter(Boolean);
       p.threads.push({ id: uid(), name: t.name, kind: t.kind || 'romance', arc: t.arc || '', who: who.map(e => e.id), color: COLORS[p.threads.length % COLORS.length] });
-      // A romance thread pairs the lead with a love interest: mark him for the Relationships tab.
+      // A romance thread is a couple: give it a lane in the Relationships tab, with or without the lead.
       if ((t.kind || 'romance') === 'romance' && who.length === 2) {
         const lead = p.codex.find(e => e.id === p.lead) || p.codex.find(e => e.role === 'pov') || who[0];
         p.lead ||= lead.id;
-        who.filter(e => e.id !== p.lead).forEach(e => { e.love = true; });
+        if (who[0] !== who[1]) addCouple(p, who[0].id, who[1].id, { arc: t.arc });
       }
     }
     // Keep every scene with writing in it; planned and empty ones make way for the new plan.
