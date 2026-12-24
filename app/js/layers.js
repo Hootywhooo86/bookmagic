@@ -183,7 +183,7 @@ export function applyMap(p, j) {
   const out = { layers: 0, notes: 0, stages: 0, chapters: 0, people: [] };
   const chapterFor = tag => {
     const n = Number(String(tag || '').replace(/\D/g, ''));
-    if (!n || n > 60) return null;
+    if (!n || n > 200) return null;
     let chs = chaptersOf(p);
     while (chs.length < n) {
       if (!p.acts.length) p.acts.push({ ...newAct('Act I'), chapters: [] });

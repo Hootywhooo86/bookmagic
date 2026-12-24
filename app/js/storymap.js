@@ -11,10 +11,11 @@ import { bookSystem } from './prompts.js';
 import { calendarForPlanning } from './calendar.js';
 import { extractTimeline, timelineForPlanning, rankedTimeline, syncKnows } from './timeline.js';
 import { laddersForPlanning } from './ladder.js';
-import { setupsForPlanning, lovers, stageAt, chaptersOf } from './relations.js';
+import { STAGES, setupsForPlanning, lovers, stageAt, chaptersOf } from './relations.js';
 import { layersForPlanning } from './layers.js';
 import { roleWords, rolesForPlanning } from './roles.js';
 import { keepCopy } from './drafts.js';
+import { LOVE_RULES, applyLove, cleanStep, connectLove, loveView, missingLoveAsk, peopleForLove } from './love.js';
 
 const COLORS = ['#d7b58c', '#e3a99b', '#a9c3a0', '#9fb4d6', '#c9a3d4', '#e0c872', '#8fd0c4', '#d99a6c', '#b8b0a6', '#f0a0b8', '#a8c8e8', '#c8d890'];
 const S = () => (state.ui.story ||= {});
@@ -73,14 +74,25 @@ function skeletonPrompt(p, chapters, sections) {
   };
 }
 
-// Step 2: the chapters of one section.
+// Step 2: how each couple falls in love, step by step across the sections.
+function lovePrompt(p, plan) {
+  return {
+    system: bookSystem(p, PLAN_ROLE),
+    messages: [{ role: 'user', content: `${planFacts(p)}${peopleForLove(p)}\n\nTHREADS:\n${plan.threads.map(t => `- ${t.name} [${t.kind || 'romance'}]: ${t.arc || ''}`).join('\n') || '(none)'}\n\nTHE SHAPE OF THE WHOLE BOOK:\n${plan.sections.map((x, i) => `${i + 1}. [${x.act}] ${x.what}`).join('\n')}\n\n${LOVE_RULES}\n\nPlan how each relationship falls in love across this book. For every romance, list its steps in story order: the section number, the new stage, the moment (one sentence: what happens in the plot and why it moves them), and "item" (the number of the timeline item it is, or 0). Tie the steps to the plot and to each other, so one couple's step can make another jealous or brave. Spread them out: not every couple moves in the same section. If the author says how or when a couple gets together, keep it exactly. If this is not a love story, return an empty list.\n\nReturn JSON exactly like: {"loves":[{"who":["name","name"],"steps":[{"section":1,"stage":"Noticing","moment":"...","item":0}]}]}` }],
+  };
+}
+
+// Step 3: the chapters of one section.
 function sectionPrompt(p, plan, k, first, count, done) {
+  const due = plan.loves.filter(x => x.section === k + 1);
+  const did = done.flatMap(c => c.scenes.flatMap(x => x.love || []));
+  const love = due.length ? `LOVE STORY STEPS THAT HAPPEN IN THIS SECTION (show each one on the page, in a scene that causes it):\n${due.map(x => `- ${x.who.join(' & ')}: ${x.stage}. ${x.how}`).join('\n')}\n${did.length ? `Steps already shown in earlier chapters (do not repeat them): ${did.slice(-20).map(x => `${x.who.join(' & ')}: ${x.stage}`).join('; ')}\n` : ''}\n` : '';
   const sec = plan.sections[k];
   const total = plan.chapters;
   const recent = done.slice(-6).map(c => `${c.title}: ${c.scenes.map(x => x.summary).join(' ')}`).join('\n');
   return {
     system: bookSystem(p, PLAN_ROLE),
-    messages: [{ role: 'user', content: `${planFacts(p)}THREADS:\n${plan.threads.map(t => `- ${t.name}: ${t.arc || ''}`).join('\n') || '(none)'}\n\nTHE SHAPE OF THE WHOLE BOOK (${total} chapters):\n${plan.sections.map((x, i) => `${i + 1}. [${x.act}] ${x.what}`).join('\n')}\n\n${done.length ? `CHAPTERS PLANNED JUST BEFORE THIS:\n${recent}\n\n` : ''}Plan chapters ${first} to ${first + count - 1} of ${total}: exactly ${count} chapters, part of section ${k + 1} ("${sec.act}").${sec.from <= sec.to ? ` This section covers timeline items ${sec.from} to ${sec.to}: give each one that isn't backstory a place, in order${done.length ? ', except those already covered above' : ''}.` : ''} Give the turning points their own chapters, and use the chapters between them for what builds up to them and what they cause: fallout, jealousy, banter, closeness, the outside plot. Something changes in every chapter, no two chapters do the same job, and nothing from a later section happens early.\n\n1 or 2 scenes per chapter. Every scene: a short title, a 2 to 3 sentence summary of what happens and what changes, the POV character's name, the names of the threads it moves${sec.from <= sec.to ? ', and the numbers of the timeline items it covers' : ''}. Mark "major": true on scenes that are turning points. Use the cast's names; add a new character only if the story needs one.\n\nReturn JSON exactly like: {"chapters":[{"title":"Chapter ${first}: ...","scenes":[{"title":"...","summary":"...","pov":"name","threads":["thread name"],"covers":[1,2],"major":true}]}]}` }],
+    messages: [{ role: 'user', content: `${planFacts(p)}THREADS:\n${plan.threads.map(t => `- ${t.name}: ${t.arc || ''}`).join('\n') || '(none)'}\n\nTHE SHAPE OF THE WHOLE BOOK (${total} chapters):\n${plan.sections.map((x, i) => `${i + 1}. [${x.act}] ${x.what}`).join('\n')}\n\n${done.length ? `CHAPTERS PLANNED JUST BEFORE THIS:\n${recent}\n\n` : ''}${love}Plan chapters ${first} to ${first + count - 1} of ${total}: exactly ${count} chapters, part of section ${k + 1} ("${sec.act}").${sec.from <= sec.to ? ` This section covers timeline items ${sec.from} to ${sec.to}: give each one that isn't backstory a place, in order${done.length ? ', except those already covered above' : ''}.` : ''} Give the turning points their own chapters, and use the chapters between them for what builds up to them and what they cause: fallout, jealousy, banter, closeness, the outside plot. Something changes in every chapter, no two chapters do the same job, and nothing from a later section happens early.\n\n1 or 2 scenes per chapter. Every scene: a short title, a 2 to 3 sentence summary of what happens and what changes, the POV character's name, the names of the threads it moves${sec.from <= sec.to ? ', and the numbers of the timeline items it covers' : ''}. Mark "major": true on scenes that are turning points. ${due.length ? `On the scene where a relationship reaches a new stage, add "love": who, the stage (one of: ${STAGES.join(', ')}), "how" (one sentence: what happens and why it moves them) and "item" (its timeline number, or 0). ` : ''}Use the cast's names; add a new character only if the story needs one.\n\nReturn JSON exactly like: {"chapters":[{"title":"Chapter ${first}: ...","scenes":[{"title":"...","summary":"...","pov":"name","threads":["thread name"],"covers":[1,2],"major":true${due.length ? ',"love":[{"who":["name","name"],"stage":"First kiss","how":"...","item":0}]' : ''}}]}]}` }],
   };
 }
 
@@ -106,6 +118,12 @@ async function planBook(p, chapters, onStep) {
     });
     plan = s.partial = { key, chapters, threads: (Array.isArray(value.threads) ? value.threads : []).filter(t => t?.name).map(t => ({ ...t, name: String(t.name) })), sections, done: [] };
   }
+  if (!plan.loves) {
+    onStep(-1, chapters);
+    // The plan still gets built without it; the author can press Connect the love story afterwards.
+    const value = await ask(lovePrompt(p, plan), 6000, 'loves', 'the love story').then(r => r.value, () => ({}));
+    plan.loves = (Array.isArray(value.loves) ? value.loves : []).flatMap(l => (Array.isArray(l?.steps) ? l.steps : []).map(x => { const c = cleanStep({ ...x, who: l.who }); return c && { ...c, section: Number(x.section) || 1 }; })).filter(Boolean);
+  }
   const { sections, done } = plan;
   for (let k = 0; k < sections.length; k++) {
     const end = Math.round(chapters * (k + 1) / sections.length);
@@ -117,7 +135,7 @@ async function planBook(p, chapters, onStep) {
       const { value, cut } = await ask(sectionPrompt(p, plan, k, done.length + 1, count, done), 6000, 'chapters', `chapters ${done.length + 1} to ${done.length + count}`);
       let got = (Array.isArray(value.chapters) ? value.chapters : []).filter(c => c && Array.isArray(c.scenes) && c.scenes.length);
       if (cut && got.length > 1) got = got.slice(0, -1); // the last one may be missing scenes
-      got = got.slice(0, count).map((c, i) => ({ title: `Chapter ${done.length + i + 1}: ${String(c.title || '').replace(/^\s*chapter\s*\d*\s*[:.\-–]?\s*/i, '') || 'Untitled'}`, act: sections[k].act, scenes: c.scenes.filter(x => x?.title || x?.summary) }));
+      got = got.slice(0, count).map((c, i) => ({ title: `Chapter ${done.length + i + 1}: ${String(c.title || '').replace(/^\s*chapter\s*\d*\s*[:.\-–]?\s*/i, '') || 'Untitled'}`, act: sections[k].act, scenes: c.scenes.filter(x => x?.title || x?.summary).map(x => ({ ...x, love: [].concat(x.love || []).map(cleanStep).filter(Boolean) })) }));
       if (!got.length && ++empty > 1) throw new Error(`The AI got stuck after chapter ${done.length}. Your book is unchanged. Press the button again to carry on from there.`);
       done.push(...got);
     }
@@ -150,7 +168,7 @@ export async function buildPlan(p, rerender) {
     // Read the brain dump into a timeline first, so the plan follows the author's order.
     if (!(p.timeline || []).length) { s.busy = 'timeline'; rerender(); await extractTimeline(p, null, { quiet: true }); s.busy = 'build'; rerender(); }
     const tl = rankedTimeline(p);
-    const plan = await planBook(p, chapters, (n, total) => { s.step = `chapter ${n + 1} of ${total}`; rerender(); });
+    const plan = await planBook(p, chapters, (n, total) => { s.step = n < 0 ? 'how they fall in love' : `chapter ${n + 1} of ${total}`; rerender(); });
     if (planned) keepCopy(p);
     // Threads: keep the author's, add new ones.
     for (const t of plan.threads) {
@@ -168,8 +186,11 @@ export async function buildPlan(p, rerender) {
     p.acts.forEach(a => a.chapters.forEach(c => { c.scenes = c.scenes.filter(isWritten); }));
     p.acts.forEach(a => { a.chapters = a.chapters.filter(c => c.scenes.length); });
     p.acts = p.acts.filter(a => a.chapters.length);
+    p.timeline = (p.timeline || []).filter(e => !e.loveAuto);
+    p.timeline.forEach(e => { delete e.love; });
     let act = null;
     let made = 0;
+    const steps = [];
     for (const c of plan.done) {
       if (!act || act.title !== c.act) { act = newAct(c.act); act.chapters = []; p.acts.push(act); }
       const ch = newChapter(c.title); ch.scenes = [];
@@ -180,16 +201,18 @@ export async function buildPlan(p, rerender) {
         scene.threads = threadIds(p, [].concat(sc.threads || []));
         scene.major = sc.major !== false;
         [].concat(sc.covers || []).forEach(n => { const ev = tl[Number(n) - 1]; if (ev && !ev.backstory) ev.chapterId = ch.id; });
+        sc.love.forEach(x => steps.push({ ...x, chapterId: ch.id }));
         ch.scenes.push(scene); made++;
       }
       act.chapters.push(ch);
     }
     dropOldChapterLinks(p);
+    const loved = applyLove(p, steps, tl);
     syncKnows(p);
     p.planBuilt = true;
     s.partial = null;
     touch(p);
-    toast(`Your plan is ready: ${plan.done.length} chapters, ${made} scenes and ${p.threads.length} threads. Next, press Fill the gaps.`);
+    toast(`Your plan is ready: ${plan.done.length} chapters, ${made} scenes, ${p.threads.length} threads${loved ? ` and ${loved} falling-in-love moments` : ''}. Next, press Fill the gaps.`);
   } catch (e) { toast(e.message, 'error'); }
   s.busy = null; s.step = ''; rerender();
 }
@@ -274,6 +297,7 @@ export function storyMap(p) {
         <span class="muted small">${built ? 'Building again keeps every scene with writing in it, replaces the planned ones, and saves a copy of this plan under Drafts.' : 'The AI lays out the whole book in acts and chapters, and makes a thread for every relationship.'}</span>
       </div>
     </section>
+    ${loveView(p)}
     ${threadsView(p)}
     ${gapsView(p)}`;
 }
@@ -329,6 +353,9 @@ export function threadChips(p, s) {
 
 // Returns true when it handled the click.
 export function handleStoryClick(e, p, rerender) {
+  const lb = e.target.closest('[data-love]');
+  if (lb?.dataset.love === 'connect') { connectLove(p, rerender); return true; }
+  if (lb?.dataset.love === 'fill') { const d = $('#gap-dir'); if (d) d.value = missingLoveAsk(p); fillGaps(p, rerender).then(() => document.querySelector('.gaps')?.scrollIntoView({ behavior: 'smooth' })); return true; }
   const b = e.target.closest('[data-story]');
   if (!b) return false;
   const op = b.dataset.story;

@@ -25,7 +25,7 @@ const charByName = (p, name) => {
   return p.codex.find(e => e.type === 'character' && (e.name.toLowerCase() === n || e.name.toLowerCase().split(/\s+/)[0] === n.split(/\s+/)[0] || e.aliases.some(a => a.toLowerCase() === n)));
 };
 const laneOf = (p, id) => p.lanes.find(l => l.id === id);
-function laneByName(p, name) {
+export function laneByName(p, name) {
   if (!name) return null;
   let l = p.lanes.find(x => x.name.toLowerCase() === name.toLowerCase());
   if (!l) { l = { id: uid(), name, color: COLORS[p.lanes.length % COLORS.length] }; p.lanes.push(l); }
@@ -165,13 +165,15 @@ export function timelineBlock(p, chapterId, focus = null) {
   return parts.join('\n\n');
 }
 
-export const rankedTimeline = p => rank(ensureTimeline(p));
+// Love moments the planner added itself are left out of planning, so a rebuild plans them afresh.
+export const rankedTimeline = (p, { all = false } = {}) => rank(ensureTimeline(p)).filter(e => all || !e.loveAuto);
 export { syncKnows };
 
 export function timelineForPlanning(p) {
   ensureTimeline(p);
-  if (!p.timeline.length) return '';
-  return 'THE TIMELINE (in story order; keep this order):\n' + rank(p).map((e, i) => `${i + 1}. ${e.backstory ? '[backstory] ' : ''}${e.text} (${laneOf(p, e.laneId)?.name || 'main'})`).join('\n');
+  const list = rankedTimeline(p);
+  if (!list.length) return '';
+  return 'THE TIMELINE (in story order; keep this order):\n' + list.map((e, i) => `${i + 1}. ${e.backstory ? '[backstory] ' : ''}${e.text} (${laneOf(p, e.laneId)?.name || 'main'})`).join('\n');
 }
 
 // ---------- view ----------
@@ -191,7 +193,7 @@ export function timelineView(p) {
       <div class="tl-item ${e.kind} ${badIds.has(e.id) ? 'bad' : ''}" data-tl-id="${e.id}" style="--c:${l?.color || '#999'}">
         <div class="tl-move"><button data-tl="up" data-id="${e.id}" title="Earlier">▲</button><button data-tl="down" data-id="${e.id}" title="Later">▼</button></div>
         <div class="grow">
-          <div class="tl-meta small"><span class="tl-lane">${esc(l?.name || 'Main story')}</span>${e.kind === 'discovery' ? `<span class="tl-kind">👁 ${learner ? esc(learner.name.split(/\s+/)[0]) + ' finds out' : 'discovery'}</span>` : e.backstory ? '<span class="tl-kind">backstory</span>' : ''}${e.added ? '<span class="tl-kind" title="The AI added this step to connect the others">suggested</span>' : ''}</div>
+          <div class="tl-meta small"><span class="tl-lane">${esc(l?.name || 'Main story')}</span>${e.kind === 'discovery' ? `<span class="tl-kind">👁 ${learner ? esc(learner.name.split(/\s+/)[0]) + ' finds out' : 'discovery'}</span>` : e.backstory ? '<span class="tl-kind">backstory</span>' : ''}${e.love ? `<span class="tl-kind" title="A step in this love story">💕 ${esc(e.love.stage)}</span>` : ''}${e.added ? '<span class="tl-kind" title="The AI added this step to connect the others">suggested</span>' : ''}</div>
           <input class="tl-text" data-tl-text="${e.id}" value="${esc(e.text)}">
           ${e.after?.length ? `<div class="small muted">After: ${e.after.map(id => p.timeline.find(x => x.id === id)?.text).filter(Boolean).map(esc).join(' · ')}</div>` : ''}
         </div>
@@ -278,6 +280,6 @@ export function handleTimelineInput(e, p) {
   const id = e.target.dataset?.tlText;
   if (!id) return false;
   const ev = p.timeline.find(x => x.id === id);
-  if (ev) { ev.text = e.target.value; touch(p); }
+  if (ev) { ev.text = e.target.value; delete ev.loveAuto; delete ev.loveAuto; touch(p); }
   return true;
 }

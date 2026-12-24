@@ -9,7 +9,7 @@ import { state, $, esc, touch, toast } from './app.js';
 import { allScenes, htmlToText, newScene, uid } from './store.js';
 import { countMentions } from './codex.js';
 import { relevant } from './focus.js';
-import { completeText, parseJsonLoose, pickModel } from './ai.js';
+import { completeText, completeJson, parseJsonLoose, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { howBox, handleHowClick } from './help.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
@@ -99,11 +99,10 @@ function outline(p) {
   return chaptersOf(p).map((c, i) => `[C${i + 1}] ${c.title}\n` + c.scenes.map(s => `    - ${s.title}: ${s.summary || '(no summary)'}`).join('\n')).join('\n');
 }
 
-function fillPrompt(p) {
-  const ls = lovers(p).map(e => e.name).join(', ');
+function setupsPrompt(p) {
   return {
     system: bookSystem(p, ROLE),
-    messages: [{ role: 'user', content: `LOVE INTERESTS: ${ls}\nHEROINE / LEAD: ${leadOf(p)?.name || 'the narrator'}\nSTAGES (in order): ${STAGES.join(', ')}\n\nTHE PLAN, BY CHAPTER:\n${outline(p)}\n\n1. For each love interest, say which stage the relationship reaches in which chapter (only where it changes).\n2. List the setups: big moments that should have consequences later (a hookup, a lie, a betrayal, a secret, a promise). For each, give the chapter, and what it leads to if the plan already shows it (with that chapter), or an empty list if nothing pays it off yet.\n\nReturn JSON exactly like: {"stages":[{"who":"name","chapter":"C3","stage":"First kiss"}],"setups":[{"cause":"...","chapter":"C2","effects":[{"text":"...","chapter":"C4"}]}]}` }],
+    messages: [{ role: 'user', content: `LOVE INTERESTS: ${lovers(p).map(e => e.name).join(', ')}\nHEROINE / LEAD: ${leadOf(p)?.name || 'the narrator'}\n\nTHE PLAN, BY CHAPTER:\n${outline(p)}\n\nList the setups: big moments that should have consequences later (a hookup, a lie, a betrayal, a secret, a promise). For each, give the chapter, and what it leads to if the plan already shows it (with that chapter), or an empty list if nothing pays it off yet.\n\nReturn JSON exactly like: {"setups":[{"cause":"...","chapter":"C2","effects":[{"text":"...","chapter":"C4"}]}]}` }],
   };
 }
 
@@ -116,27 +115,26 @@ function followPrompt(p, s) {
 }
 
 const chapterFromTag = (p, tag) => chaptersOf(p)[Number(String(tag || '').replace(/\D/g, '')) - 1]?.id || '';
-const findLover = (p, name) => { const n = String(name || '').toLowerCase().trim(); return lovers(p).find(e => e.name.toLowerCase() === n || e.name.toLowerCase().split(/\s+/)[0] === n.split(/\s+/)[0] || e.aliases.some(a => a.toLowerCase() === n)); };
 
 async function fillFromPlan(p, rerender) {
   if (!lovers(p).length) { toast('Pick your love interests first.'); return; }
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
   R().busy = 'fill'; rerender();
+  // Loaded here, not at the top: love.js needs this file first.
+  const { connectLove } = await import('./love.js');
+  const moved = await connectLove(p, rerender);
+  // connectLove has already said what went wrong.
+  if (moved === null) { R().busy = null; rerender(); return; }
   try {
-    const j = parseJsonLoose(await completeText({ settings: state.settings, task: 'chat', maxTokens: 5000, ...fillPrompt(p) })) || {};
-    let st = 0, su = 0;
-    for (const x of j.stages || []) {
-      const e = findLover(p, x.who); const ch = chaptersOf(p).find(c => c.id === chapterFromTag(p, x.chapter));
-      if (!e || !ch || !STAGES.includes(x.stage)) continue;
-      (ch.rel ||= {})[e.id] = x.stage; st++;
-    }
-    for (const x of j.setups || []) {
-      if (!x.cause || p.setups.some(s => s.cause.toLowerCase() === x.cause.toLowerCase())) continue;
-      p.setups.push({ id: uid(), cause: x.cause, chapterId: chapterFromTag(p, x.chapter), effects: (x.effects || []).filter(f => f.text).map(f => ({ id: uid(), text: f.text, chapterId: chapterFromTag(p, f.chapter) })) });
+    const { value: j } = await completeJson({ settings: state.settings, task: 'chat', maxTokens: 5000, ...setupsPrompt(p) }, 'setups', 'your setups and payoffs');
+    let su = 0;
+    for (const x of Array.isArray(j.setups) ? j.setups : []) {
+      if (!x?.cause || p.setups.some(s => s.cause.toLowerCase() === x.cause.toLowerCase())) continue;
+      p.setups.push({ id: uid(), cause: x.cause, chapterId: chapterFromTag(p, x.chapter), effects: [].concat(x.effects || []).filter(f => f?.text).map(f => ({ id: uid(), text: f.text, chapterId: chapterFromTag(p, f.chapter) })) });
       su++;
     }
     touch(p);
-    toast(`Filled in ${st} stage changes and ${su} setups from your plan.`);
+    if (su) toast(`Added ${su} setups from your plan.`);
   } catch (e) { toast(e.message, 'error'); }
   R().busy = null; rerender();
 }
@@ -186,6 +184,7 @@ export function renderRelations(main, p) {
     <section class="velvet card corners glow">
       <div class="row-between"><h2 class="display sm">The board</h2>
         <button class="btn btn-gold sm" data-rel="fill" ${r.busy ? 'disabled' : ''}>${r.busy === 'fill' ? 'Reading your plan…' : '✦ Fill from my plan'}</button></div>
+      ${ls.some(e => chs.some(c => c.rel?.[e.id])) ? '' : `<div class="tl-warn"><p class="small">Everyone shows as Strangers because no steps have been set yet. ${chs.some(c => c.scenes.some(s => (s.summary || '').trim())) ? 'Press <b>Fill from my plan</b> and the AI finds where each relationship moves.' : 'Build your plan in the Plan tab first, then press <b>Fill from my plan</b>.'}</p></div>`}
       <div class="board-wrap"><table class="board">
         <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th title="${esc(c.title)}"><span class="ch-n">${i + 1}</span><span class="ch-t">${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</span></th>`).join('')}</tr></thead>
         <tbody>${ls.map(e => {
