@@ -3,9 +3,10 @@
 import { rolesFor, ROLES } from './roles.js';
 import { state, $, esc, addProject, go } from './app.js';
 import { newProject, newCodexEntry, uid } from './store.js';
+import { plannedBook } from './layout.js';
 import { seriesById, joinSeries, nextBookNo } from './series.js';
 import { idb } from './store.js';
-import { chapterOptions, setChapters } from './storymap.js';
+import { chapterOptions, setChapters, WORDS_PER_PAGE } from './storymap.js';
 import { dynChips, toggleDyn } from './dynamics.js';
 import { putKv, getKv, signedIn } from './sync.js';
 
@@ -85,8 +86,12 @@ export function narrationText(p) {
 const STEPS = ['Name', 'Genre', 'How it\'s told', 'Characters', 'About them', 'Places', 'Story', 'Ready'];
 let W;
 
+// What the series' Book layout says about the book being made, if it was planned there.
+const planned = () => { const s = state.ui.newSeries && seriesById(state.ui.newSeries); return s ? plannedBook(s, nextBookNo(s)) : null; };
+
 function reset(title = '') {
-  W = { step: 0, title, author: '', genre: { genres: [], flavours: [], heat: '', audience: 'Adult' }, style: '', tense: 'past', chars: [], places: [], about: 0, premise: '', moments: '', chapters: 30 };
+  const plan = planned();
+  W = { step: 0, title: title || plan?.title || '', author: '', genre: { genres: [], flavours: [], heat: '', audience: 'Adult' }, style: '', tense: 'past', chars: [], places: [], about: 0, premise: '', moments: '', chapters: plan?.chapters || 30 };
 }
 
 // Setup answers are kept as you go (in this browser, and in your account when signed in), so a
@@ -121,7 +126,7 @@ export async function renderSetup(main, title) {
     const d = state.ui.freshSetup ? null : await setupDraft();
     state.ui.freshSetup = false;
     if (d && !title) W = d; else reset(title || '');
-  } else if (title && W.step === 0 && !W.title) reset(title);
+  } else if ((title || planned()) && W.step === 0 && !W.title) reset(title);
   draw(main);
 }
 // For the Save button and backup files: the setup in progress, if any.
@@ -393,7 +398,9 @@ async function finish() {
   if (firstPov) p.acts[0].chapters[0].scenes[0].pov = firstPov.id;
   p.welcome = true;
   p.premise = W.premise; p.keyMoments = W.moments;
+  const plan = planned();
   setChapters(p, W.chapters || 30);
+  if (plan && plan.chapters === W.chapters) { p.goals.total = plan.pages * WORDS_PER_PAGE; p.pagesAuto = false; }
   const ser = state.ui.newSeries && seriesById(state.ui.newSeries);
   state.ui.newSeries = null;
   await addProject(p);

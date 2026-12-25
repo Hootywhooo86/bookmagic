@@ -9,6 +9,7 @@ import { uid, htmlToText } from './store.js';
 import { completeText, parseJsonLoose, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { chaptersOf } from './relations.js';
+import { layoutForPlanning } from './layout.js';
 
 const C = () => (state.ui.cal ||= {});
 const DAY = 864e5;
@@ -281,7 +282,7 @@ async function suggestDates(p, rerender) {
   try {
     const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 3000,
       system: bookSystem(p, 'You are a continuity planner who places a novel\'s chapters on a real calendar. Reply with JSON only.'),
-      messages: [{ role: 'user', content: `The book starts on ${c.start || '(pick a sensible start date)'}.${c.school || c.setting ? ` Setting: ${[c.school, c.setting].filter(Boolean).join(', ')}.` : ''}\n\nREAL DATES TO RESPECT:\n${rulesText(p)}\n\nCHAPTERS (keep any date already given):\n${chaptersText(p)}\n\nGive every chapter a date in story order, so each event lands when it can really happen (games in season, parties on the right holiday, exams in exam weeks). Leave sensible gaps; a chapter may span a few days. Reply exactly like: {"chapters":[{"n":1,"date":"YYYY-MM-DD","end":"YYYY-MM-DD or empty","why":"one short line"}]}` }] });
+      messages: [{ role: 'user', content: `The book starts on ${c.start || '(pick a sensible start date)'}.${c.school || c.setting ? ` Setting: ${[c.school, c.setting].filter(Boolean).join(', ')}.` : ''}\n\nREAL DATES TO RESPECT:\n${rulesText(p)}${layoutForPlanning(p) ? `\n\n${layoutForPlanning(p)}` : ''}\n\nCHAPTERS (keep any date already given):\n${chaptersText(p)}\n\nGive every chapter a date in story order, so each event lands when it can really happen (games in season, parties on the right holiday, exams in exam weeks). Leave sensible gaps; a chapter may span a few days. Reply exactly like: {"chapters":[{"n":1,"date":"YYYY-MM-DD","end":"YYYY-MM-DD or empty","why":"one short line"}]}` }] });
     const list = parseJsonLoose(out)?.chapters || [];
     let n = 0;
     for (const it of list) {

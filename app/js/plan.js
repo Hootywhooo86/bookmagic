@@ -10,6 +10,7 @@ import { seriesOf, recapPrompt, bookLabel } from './series.js';
 import { markLine, markButton, handleSplitClick } from './split.js';
 import { timelineView, handleTimelineClick, handleTimelineChange, handleTimelineInput } from './timeline.js';
 import { calendarView, handleCalendarClick, handleCalendarChange, handleCalendarInput } from './calendar.js';
+import { layoutView, refreshLayout, handleLayoutClick, handleLayoutChange, handleLayoutInput } from './layout.js';
 import { featureOn } from './app.js';
 import { enablePlanDrag, nameButton, handleRenameClick } from './plandrag.js';
 import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
@@ -55,6 +56,7 @@ export function renderPlan(main, p) {
     </div>
     ${howBox('plan', 'What is the Plan?', [
       'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
+      '<b>Book layout</b> shows the whole set: singles, duets and trilogies, how long each book is, and which months it covers.',
       'Type in a card to write a short summary of what happens. It saves as you type.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
       'Click any act, chapter or scene name to change it.',
@@ -63,6 +65,7 @@ export function renderPlan(main, p) {
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
       'New: write what your book is about in the <b>Story map</b> and press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
     ])}
+    ${layoutView(p)}
     ${storyMap(p)}
     ${timelineView(p)}
     ${featureOn('calendar') ? calendarView(p) : ''}
@@ -124,16 +127,18 @@ export function renderPlan(main, p) {
 
   main.oninput = e => {
     const t = e.target;
-    if (handleStoryInput(e, p)) return;
+    if (handleLayoutInput(e, p)) return;
+    if (handleStoryInput(e, p)) { if (t.dataset.storyLen) refreshLayout(p); return; }
     if (handleTimelineInput(e, p)) return;
     if (handleCalendarInput(e, p)) return;
     if (t.dataset.summary) { findScene(p, t.dataset.summary).scene.summary = t.value; touch(p); }
-    if (t.dataset.book) { p[t.dataset.book] = t.value; touch(p); const bt = $('.book-title'); if (bt && t.dataset.book === 'title') bt.textContent = t.value; }
+    if (t.dataset.book) { p[t.dataset.book] = t.value; touch(p); const bt = $('.book-title'); if (bt && t.dataset.book === 'title') bt.textContent = t.value; if (t.dataset.book === 'title') refreshLayout(p); }
     if (t.dataset.goal) { p.goals[t.dataset.goal] = Math.max(0, Number(t.value) || 0); touch(p); }
   };
   main.onchange = e => {
     const t = e.target;
     if (t.dataset.draft === 'name') { renameDraft(p, t.value); renderPlan(main, p); return; }
+    if (handleLayoutChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleTimelineChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleCalendarChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (t.dataset.told) { p.narration = { ...(p.narration || { tense: 'past' }), [t.dataset.told]: t.value }; touch(p); return; }
@@ -144,6 +149,7 @@ export function renderPlan(main, p) {
   };
   main.onclick = async e => {
     if (handleSplitClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
+    if (handleLayoutClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleRenameClick(e, p)) return;
     if (await handleHowClick(e, () => renderPlan(main, p))) return;
     if (handleTimelineClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;

@@ -19,6 +19,7 @@ Open `app/` (live at https://hootywhooo86.github.io/bookmagic/app/). A desktop-f
 - Manuscript: books, acts, chapters and scenes, autosaved in the browser, with daily and total word goals
 - Codex: characters, places, objects, lore and factions, spotted and marked in the text as you write
 - Plan: the whole book as scene cards with summaries, POV and status
+- Book layout: every planned book in singles, duets, trilogies or series, with its length and the months it covers
 - AI with your own key: OpenRouter, Groq, Anthropic, OpenAI, Gemini, Mistral, DeepSeek, xAI, Ollama, LM Studio, or any OpenAI-compatible service. Recommended models are marked, and "Load models" pulls each provider's live list
 - AI drafting: continue a scene, write a scene from its beats, rewrite a selection, chat about the book
 - Voice check: every POV scene scored against the character's voice sample and pinned corrections, plus an AI line edit

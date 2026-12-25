@@ -11,6 +11,7 @@ import { chaptersOf } from './relations.js';
 import { memoText } from './memory.js';
 import { rankedTimeline } from './timeline.js';
 import { keepCopy } from './drafts.js';
+import { applyPlanned, layoutOf, shiftRows } from './layout.js';
 import { seriesOf, seriesById, newSeries, joinSeries, booksIn } from './series.js';
 
 const wordsIn = chapters => chapters.reduce((n, c) => n + c.scenes.reduce((k, s) => k + (s.words || 0), 0), 0);
@@ -105,7 +106,7 @@ export function carve(p, part) {
   const where = id => { const i = at.get(id); return i === undefined ? '' : i < 0 ? 'before' : i < size ? 'in' : 'after'; };
 
   const b = structuredClone(p);
-  for (const k of ['firstBookTitle', 'splitBooks', 'fullManuscript', 'recap', 'welcome']) delete b[k];
+  for (const k of ['firstBookTitle', 'splitBooks', 'fullManuscript', 'recap', 'welcome', 'layout', 'holdsAll']) delete b[k];
   Object.assign(b, { id: uid(), title: part.title, created: Date.now(), updated: Date.now(), drafts: [], draftName: 'Draft 1', chats: [], history: {}, splitFrom: p.id, bookNo: part.no, recap: recapOf(part.chapters), chapterGoal: Math.max(3, size) });
   if (b.layers) b.layers.chat = [];
 
@@ -164,6 +165,7 @@ function makeRoom(p, parts) {
   const last = parts.at(-1).no;
   const later = booksIn(seriesOf(p)).filter(b => b !== p && b.splitFrom !== p.id && (b.bookNo || 0) > (p.bookNo || 1));
   const shift = later.length ? last + 1 - Math.min(...later.map(b => b.bookNo)) : 0;
+  if (shift > 0) shiftRows(p, Math.min(...later.map(b => b.bookNo)), shift);
   if (shift > 0) for (const b of later) { b.bookNo += shift; touch(b); }
   for (const x of parts) { const b = madeBook(p, x); if (b && b.bookNo !== x.no) { b.bookNo = x.no; touch(b); } }
 }
@@ -172,11 +174,13 @@ function makeRoom(p, parts) {
 export async function exportParts(p, keys, { seriesId = '', name = '' } = {}) {
   if (!seriesOf(p)) joinSeries(p, seriesById(seriesId) || newSeries(name.trim() || p.title));
   p.fullManuscript = true;
+  layoutOf(p); // a layout made before the series existed moves to it
   const parts = bookParts(p);
   makeRoom(p, parts);
   const made = [];
   for (const part of parts.filter(x => keys.includes(x.key))) {
     const b = carve(p, part);
+    applyPlanned(p, part.no, b);
     await addProject(b);
     (p.splitBooks ||= {})[part.key] = b.id;
     await touch(b, { now: true });
