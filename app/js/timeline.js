@@ -84,7 +84,9 @@ export function moveMoment(p, id, place, beforeId = '') {
 function moveLoveStep(from, to, { key, stage }) {
   if (!from || !to || from.rel?.[key] !== stage || to.rel?.[key]) return;
   (to.rel ||= {})[key] = stage; delete from.rel[key];
+  (to.relAuto ||= {})[key] = {}; // the author chose this chapter
   if (from.layer?.[key] && !to.layer?.[key]) { (to.layer ||= {})[key] = from.layer[key]; delete from.layer[key]; }
+  delete from.relAuto?.[key];
 }
 
 // One step earlier or later. At the edge of a chapter it goes into the next one.
@@ -107,7 +109,7 @@ function extractPrompt(p, have = [], carryOn = false) {
   const more = have.length ? `\n\nALREADY IN THE TIMELINE (numbered):\n${have.map((e, i) => `${i + 1}. ${e.text}`).join('\n')}\n\n${carryOn ? 'Your list stopped early. Carry on from where it stopped, to the end of the story.' : 'Look for anything in the brain dump that this list misses.'} Return ONLY moments that are not covered above, numbered from ${have.length + 1}. Do not repeat, reword, split or combine moments already listed. "after" may use the numbers above. If nothing is missing, return {"items":[]}.` : '';
   return {
     system: bookSystem(p, 'You are a story continuity planner. You turn an author\'s loose brain dump into an ordered timeline of events across every layer of the story, including who finds out what and when. You keep the author\'s order exactly where they gave one. Reply with JSON only.'),
-    messages: [{ role: 'user', content: `THE AUTHOR'S BRAIN DUMP:\n"""\n${p.premise}\n${p.keyMoments ? '\n' + p.keyMoments : ''}\n"""\n\nCAST: ${p.codex.filter(e => e.type === 'character').map(e => e.name).join(', ') || '(use the names in the brain dump)'}\n${chs.length > 1 ? `\nCHAPTERS SO FAR:\n${chs.map((c, i) => `[C${i + 1}] ${c.title}: ${c.scenes.map(s => s.summary).filter(Boolean).join(' ').slice(0, 200)}`).join('\n')}\n` : ''}\nList every event and every discovery in story order, from earliest to latest.\n- Events that happen before the book starts are backstory (e.g. two characters' past together, an ex).\n- A discovery is when one character learns something (e.g. "Caleb learns Knox slept with Tate"). Give the learner and the secret in a few words.\n- Give each item a lane: the relationship or storyline it belongs to (e.g. "Knox & Tate", "Tate's past with Ryan", "The bar"). Reuse lane names.\n- "after" lists the numbers of earlier items this one cannot happen without (e.g. someone finds out about it). Leave it empty when one simply comes later than the other.\n- If the brain dump says or implies when it happens, give a chapter tag${chs.length > 1 ? ' from the list' : ''}; otherwise leave it empty.\n- Keep each item one short sentence. Do not invent big new plot; you may add an obvious missing step and mark it "added": true.\n\nReturn JSON exactly like: {"items":[{"n":1,"text":"...","lane":"...","kind":"backstory|event|discovery","who":["name"],"learner":"name or empty","secret":"what they learn, or empty","after":[],"chapter":"C3 or empty","added":false}]}${more}` }],
+    messages: [{ role: 'user', content: `THE AUTHOR'S BRAIN DUMP:\n"""\n${p.premise}\n${p.keyMoments ? '\n' + p.keyMoments : ''}${p.layers?.concept?.trim() ? '\n' + p.layers.concept.trim() : ''}\n"""\n\nCAST: ${p.codex.filter(e => e.type === 'character').map(e => e.name).join(', ') || '(use the names in the brain dump)'}\n${chs.length > 1 ? `\nCHAPTERS SO FAR:\n${chs.map((c, i) => `[C${i + 1}] ${c.title}: ${c.scenes.map(s => s.summary).filter(Boolean).join(' ').slice(0, 200)}`).join('\n')}\n` : ''}\nList every event and every discovery in story order, from earliest to latest.\n- Events that happen before the book starts are backstory (e.g. two characters' past together, an ex).\n- A discovery is when one character learns something (e.g. "Caleb learns Knox slept with Tate"). Give the learner and the secret in a few words.\n- Give each item a lane: the relationship or storyline it belongs to (e.g. "Knox & Tate", "Tate's past with Ryan", "The bar"). Reuse lane names.\n- "after" lists the numbers of earlier items this one cannot happen without (e.g. someone finds out about it). Leave it empty when one simply comes later than the other.\n- If the brain dump says or implies when it happens, give a chapter tag${chs.length > 1 ? ' from the list' : ''}; otherwise leave it empty.\n- Keep each item one short sentence. Do not invent big new plot; you may add an obvious missing step and mark it "added": true.\n\nReturn JSON exactly like: {"items":[{"n":1,"text":"...","lane":"...","kind":"backstory|event|discovery","who":["name"],"learner":"name or empty","secret":"what they learn, or empty","after":[],"chapter":"C3 or empty","added":false}]}${more}` }],
   };
 }
 
@@ -121,7 +123,7 @@ const cleanItems = items => asList(items).filter(it => it && asText(it.text)).ma
 
 export async function extractTimeline(p, rerender, { quiet = false } = {}) {
   ensureTimeline(p); ensureRel(p);
-  if (!(p.premise || '').trim() && !(p.keyMoments || '').trim()) { toast('Write your brain dump in the Story map first.'); return false; }
+  if (!(p.premise || '').trim() && !(p.keyMoments || '').trim() && !p.layers?.concept?.trim()) { toast('Write your brain dump in the Story map first.'); return false; }
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return false; }
   const t = T();
   t.busy = 'extract'; t.found = 0; rerender?.();

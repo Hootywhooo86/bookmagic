@@ -28,9 +28,9 @@ import { startFolds } from './fold.js';
 
 const TABS = [
   { id: 'write', label: 'Write' },
-  { id: 'plan', label: 'Plan' },
   { id: 'love', label: 'Relationships' },
   { id: 'layers', label: 'Layers' },
+  { id: 'plan', label: 'Plan' },
   { id: 'codex', label: 'Codex' },
   { id: 'style', label: 'Style' },
   { id: 'memory', label: 'Memory' },

@@ -7,10 +7,10 @@
 // - The map: every layer down the side, chapters across. Click a chapter to see and edit what
 //   happens in every relationship in it. The AI gets this when it writes a scene in that chapter.
 import { state, $, esc, paras, touch, toast } from './app.js';
-import { uid, newChapter, newAct, newCodexEntry } from './store.js';
+import { chapterTarget, uid, newChapter, newAct, newCodexEntry } from './store.js';
 import { streamText, completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
-import { STAGES, PACES, lovers, leadOf, chaptersOf, stageAt, setupsForPlanning } from './relations.js';
+import { STAGES, PACES, leadOf, chaptersOf, stageAt, setupsForPlanning } from './relations.js';
 import { timelineForPlanning } from './timeline.js';
 import { calendarForPlanning } from './calendar.js';
 import { layoutForPlanning } from './layout.js';
@@ -18,7 +18,8 @@ import { relevant } from './focus.js';
 import { howBox, handleHowClick } from './help.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 import { dueSteps } from './ladder.js';
-import { KINDS, ensureLayers, layerRows, removeCouple } from './couples.js';
+import { KINDS, ensureLayers, layerRows, removeCouple, hasPlan } from './couples.js';
+import { stepsBar } from './guide.js';
 import { fold, foldAll, openFold } from './fold.js';
 
 const L = () => (state.ui.layers ||= {});
@@ -65,6 +66,32 @@ export function layersForPlanning(p) {
   }).join('\n');
 }
 
+const talkText = p => ensureLayers(p).chat.slice(-16).map(m => `${m.role === 'user' ? 'AUTHOR' : 'YOU'}: ${m.content}`).join('\n\n').slice(-12000);
+
+// For building the plan: everything the author decided in Relationships and Layers. What came out of an
+// earlier plan (its stages, notes, arcs and setups) is left out, so a new plan is not a copy of the old one.
+export function relationshipsForPlanning(p) {
+  const l = ensureLayers(p);
+  const lead = leadOf(p);
+  const rows = layerRows(p).filter(r => r.who.length > 1);
+  const fromPlan = r => (p.threads || []).some(t => t.arc && t.arc === r.arc && (t.who || []).length === r.who.length && r.who.every(id => t.who.includes(id)));
+  const inTimeline = new Set((p.timeline || []).map(e => e.secretId).filter(Boolean));
+  const setups = (p.setups || []).filter(s => !s.auto);
+  const secrets = (p.secrets || []).filter(s => !inTimeline.has(s.id));
+  const talk = talkText(p);
+  const parts = [
+    rows.length && `THE RELATIONSHIPS (the author chose these; the book is built around them${lead ? `, and ${lead.name} is the lead` : ''}):\n${rows.map(r => {
+      const pace = PACES.find(x => x.id === r.owner.pace);
+      return `- ${r.who.map(id => nameOf(p, id)).join(' & ')} (${r.kind.toLowerCase()})${r.dyn.length ? `; dynamic: ${dynText(r.dyn)}` : ''}${pace ? `; pace: ${pace.label.toLowerCase()}` : ''}${r.arc && !fromPlan(r) ? `; how it goes: ${r.arc}` : ''}`;
+    }).join('\n')}`,
+    l.concept.trim() && `HOW THE RELATIONSHIPS FIT TOGETHER (the author's words; they may be loose):\n"""\n${l.concept.trim()}\n"""`,
+    talk && `THE AUTHOR TALKED IT THROUGH WITH AN AI (follow what AUTHOR says or agrees to; what YOU says is only a suggestion):\n"""\n${talk}\n"""`,
+    setups.length && `BIG MOMENTS AND WHAT THEY LEAD TO (put each one in the book, and its consequences after it):\n${setups.map(s => `- ${s.cause}${s.effects.length ? ` -> ${s.effects.map(f => f.text).join('; ')}` : ' -> (you decide what follows)'}`).join('\n')}`,
+    secrets.length && `SECRETS:\n${secrets.map(s => `- ${s.text}`).join('\n')}`,
+  ].filter(Boolean);
+  return parts.length ? parts.join('\n\n') + '\n\nLet these relationships drive the plot: each one moves in its own way and at its own pace, and a move in one is felt in the others.' : '';
+}
+
 // ---------- the brainstorm partner ----------
 const ROLE = `You are a story architect and brainstorming partner for romance with several love interests (harem / reverse harem / why choose). In these books the relationships are layered: the heroine is with several partners, and the partners also get together with each other, compete, bond, or carry history. You help the author make sure every layer works.
 
@@ -91,7 +118,9 @@ function context(p) {
   const l = ensureLayers(p);
   const lead = leadOf(p);
   const outline = chaptersOf(p).map((c, i) => `C${i + 1} ${c.title}: ` + c.scenes.map(s => s.summary || s.title).filter(Boolean).join(' / ')).join('\n');
+  const story = [p.premise, p.keyMoments].map(x => (x || '').trim()).filter(Boolean).join('\n\n');
   return [
+    story ? `THE STORY (the author's words, from the Story map):\n"""\n${story.slice(0, 14000)}\n"""` : '',
     `CAST:\n${chars(p).map(e => `- ${e.name}${e.id === lead?.id ? ' (the heroine / lead)' : e.love ? ` (love interest${dynList(e.dynamics).length ? `; dynamic with her: ${dynList(e.dynamics).join(', ')}` : ''})` : ''}: ${(e.description || 'no notes').slice(0, 250)}`).join('\n') || '(no characters yet)'}`,
     l.concept.trim() ? `THE AUTHOR'S WHOLE CONCEPT (their own words, may be loose):\n"""\n${l.concept.trim().slice(0, 8000)}\n"""` : '',
     layersForPlanning(p),
@@ -140,16 +169,15 @@ async function send(p, text, rerender) {
 
 // ---------- map it: concept + talk -> layers and chapter notes ----------
 function mapPrompt(p) {
-  const l = ensureLayers(p);
   const chs = chaptersOf(p);
-  const talk = l.chat.slice(-16).map(m => `${m.role === 'user' ? 'AUTHOR' : 'YOU'}: ${m.content}`).join('\n\n');
+  const talk = talkText(p);
   return {
     system: bookSystem(p, ROLE + '\n\nRight now you are turning the brainstorm into a map. Reply with JSON only.'),
-    messages: [{ role: 'user', content: `${context(p)}\n\n${talk ? `THE BRAINSTORM SO FAR:\n"""\n${talk.slice(-12000)}\n"""\n\n` : ''}Turn everything the author has said into a map of the relationship layers.
+    messages: [{ role: 'user', content: `${context(p)}\n\n${talk ? `THE BRAINSTORM SO FAR:\n"""\n${talk}\n"""\n\n` : ''}Turn everything the author has said into a map of the relationship layers.
 
 1. List every layer: each pairing (heroine with each love interest, love interest with love interest, anyone with history) and any group of 3 or more that acts as one. Use the characters' names exactly. Kind is one of: ${KINDS.join(', ')}. Give each a one-line arc from where it starts to where it ends, and its dynamic (e.g. Enemies to lovers, Friends to lovers, Student / teacher, Father figure (not related), Rivals to lovers; keep the ones already set).
 2. For each layer, the chapters where something happens in it: the stage it reaches there (one of: ${STAGES.join(', ')}; leave it empty if it does not change) and one or two sentences on what happens between them in that chapter, including how it ripples to the others. ${SPARK}
-${chs.length ? `Use the chapter tags C1 to C${chs.length} from the plan. You may go past C${chs.length} only if the concept clearly needs more chapters.` : 'The book has no chapters yet: lay it out over 10 to 16 chapters, C1, C2…'}
+${hasPlan(p) ? `Use the chapter tags C1 to C${chs.length} from the plan. You may go past C${chs.length} only if the concept clearly needs more chapters.` : `The book is not planned yet, and its plan will be built from this map. It will have ${chapterTarget(p)} chapters: spread the moments over C1 to C${chapterTarget(p)}, from the beginning to the end of the story.`}
 3. Questions: up to 4 things you still need the author to decide, where the layers are unclear or might not work.
 
 Return JSON exactly like: {"layers":[{"who":["Rosa","Jax"],"kind":"Romance","dynamic":"Enemies to lovers","arc":"...","chapters":[{"chapter":"C2","stage":"Flirting","note":"..."}]}],"questions":["..."]}` }],
@@ -163,7 +191,8 @@ function findChar(p, name) {
 }
 
 // Applies the AI's map. Fills only what is empty, so the author's own notes and stages are kept.
-export function applyMap(p, j) {
+// auto: this was read out of the plan, so it is not something the author decided (see couples.js).
+export function applyMap(p, j, { auto = false } = {}) {
   const l = ensureLayers(p);
   const lead = leadOf(p);
   const out = { layers: 0, notes: 0, stages: 0, chapters: 0, people: [] };
@@ -208,8 +237,9 @@ export function applyMap(p, j) {
     for (const c of x.chapters || []) {
       const ch = chapterFor(c.chapter);
       if (!ch) continue;
-      if (c.note && !ch.layer?.[key]) { (ch.layer ||= {})[key] = String(c.note).trim(); out.notes++; }
-      if (STAGES.includes(c.stage) && !ch.rel?.[key]) { (ch.rel ||= {})[key] = c.stage; out.stages++; }
+      const put = (what, v) => { ((ch.relAuto ||= {})[key] ||= {})[what] = auto ? v : ''; };
+      if (c.note && !ch.layer?.[key]) { (ch.layer ||= {})[key] = String(c.note).trim(); put('note', ch.layer[key]); out.notes++; }
+      if (STAGES.includes(c.stage) && !ch.rel?.[key]) { (ch.rel ||= {})[key] = c.stage; put('stage', c.stage); out.stages++; }
     }
   }
   return out;
@@ -217,14 +247,18 @@ export function applyMap(p, j) {
 
 async function mapIt(p, rerender) {
   const l = ensureLayers(p);
-  if (!l.concept.trim() && !l.chat.length) { toast('Write your concept first, or talk it through below.'); return; }
+  if (!l.concept.trim() && !l.chat.length && !(p.premise || '').trim() && !(p.keyMoments || '').trim()) { toast('Write your concept first, or talk it through below.'); return; }
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
   L().busy = 'map'; rerender();
+  const target = chapterTarget(p);
   try {
     const { value: j, cut } = await completeJson({ settings: state.settings, task: 'chat', action: 'layers-map', maxTokens: 8000, ...mapPrompt(p) }, 'layers', 'your map');
     if (cut) throw new Error('The AI stopped before the map was finished, so nothing was changed. Press the button again.');
     if (!j?.layers) throw new Error('The AI did not send back a map. Try again, or try another model.');
-    const o = applyMap(p, j);
+    // With a plan, the map is partly read from it. Without one, it is what the plan gets built from.
+    const planned = hasPlan(p);
+    const o = applyMap(p, j, { auto: planned });
+    if (!planned) l.mapFor = Math.max(target, chaptersOf(p).length);
     const qs = (j.questions || []).filter(Boolean);
     l.chat.push({ role: 'assistant', content: `I mapped your layers: ${o.layers} new layer${o.layers === 1 ? '' : 's'}, ${o.notes} chapter note${o.notes === 1 ? '' : 's'}, ${o.stages} stage change${o.stages === 1 ? '' : 's'}${o.chapters ? `, and ${o.chapters} new chapter${o.chapters === 1 ? '' : 's'} in your plan` : ''}${o.people.length ? `. New in the Codex: ${o.people.join(', ')}` : ''}. Anything you had already written was kept.${qs.length ? `\n\nStill to decide:\n${qs.map((q, i) => `${i + 1}. ${q}`).join('\n')}` : ''}` });
     touch(p);
@@ -302,12 +336,14 @@ export function renderLayers(main, p) {
   <div class="relpage layerpage wrap-wide">
     <div class="eyebrow label"><span class="diamond"></span>Layers</div>
     <h1 class="display">Brainstorm the layers</h1>
+    ${stepsBar(p, 'layers')}
     ${howBox('layers', 'What is this page?', [
       'In a harem book the relationships stack up: she is with several of them, and <b>they get together with each other</b> too. This is where you work out every layer.',
       '<b>1. Pour it all out.</b> Type (or dictate) the whole concept in your head into the big box. Messy is fine.',
       '<b>2. Talk it through.</b> The AI asks you questions, finds holes, and checks that every layer works with the others. Use the quick buttons if you are not sure what to ask.',
       '<b>3. Map it.</b> Press <b>Map it into chapters</b>. The AI lays out every relationship and what happens in it in each chapter. It only fills empty spots; it never overwrites what you wrote.',
       '<b>4. Check each chapter.</b> Click a chapter in the map to see and edit what is happening in every relationship there. When the AI writes a scene in that chapter, it follows this.',
+      'The <b>Plan</b> is built from what you put here. If you build it again, what you wrote is used again, and steps you set yourself stay in place.',
       'Stages are shared with the <a href="#/b/' + p.id + '/love">Relationships</a> page. Change anything here or there any time.',
     ])}
 
@@ -319,7 +355,7 @@ export function renderLayers(main, p) {
         <textarea class="field" id="lay-concept" rows="16" placeholder="e.g. Rosa moves into the house with four guys. Jax and Rook were best friends until Rook slept with Jax's sister. Rosa hooks up with Jax first, then falls for Rook slowly. Halfway through, Jax and Rook start something of their own, and Rosa is into it. Callum is the quiet one who watches all of it…">${esc(l.concept)}</textarea>
         <div class="row-actions">
           <button class="btn btn-gold sm" data-lay="map" ${r.busy ? 'disabled' : ''}>${r.busy === 'map' ? 'Mapping your layers…' : '✦ Map it into chapters'}</button>
-          <span class="muted small">Uses your concept and everything said in the talk.</span>
+          <span class="muted small">Uses your concept, everything said in the talk, and what you wrote in the Story map.</span>
         </div>
       </section>
 
@@ -347,7 +383,7 @@ export function renderLayers(main, p) {
           ${chs.map(c => { const note = noteAt(c, row.key), st = c.rel?.[row.key];
             return `<td class="${note || st ? 'in' : ''} ${st ? 'moved' : ''} ${c === lens ? 'lens' : ''}" data-lay="lens" data-ch="${c.id}" title="${esc(note || 'Nothing planned yet')}">
               ${st ? `<div class="cell-st">${esc(st)}</div>` : ''}${note ? `<div class="cell-note">${esc(note.slice(0, 70))}${note.length > 70 ? '…' : ''}</div>` : '<div class="cell-n">–</div>'}</td>`; }).join('')}
-        </tr>`).join('')}</tbody></table></div>` : `<p class="empty">${!chs.length ? 'No chapters yet. Press Map it into chapters and the AI will lay them out, or build your Plan first.' : 'No layers yet. Map your concept, add a layer below, or mark love interests on the Relationships page.'}</p>`}
+        </tr>`).join('')}</tbody></table></div>` : `<p class="empty">${!chs.length ? 'No chapters yet. Press Map it into chapters and the AI will lay them out. Or go on to the Plan, and it is built from what you wrote here.' : 'No layers yet. Map your concept, add a layer below, or mark love interests on the Relationships page.'}</p>`}
 
       <div class="lay-add">
         <span class="label">Add a layer</span>

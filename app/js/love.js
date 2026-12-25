@@ -36,7 +36,7 @@ export function cleanStep(x) {
   return { who, stage, how: String(x.how || x.moment || '').trim(), item: Number(x.item) || 0 };
 }
 
-const rowOf = (p, who) => {
+export const rowOf = (p, who) => {
   const ids = who.map(n => {
     const t = n.toLowerCase();
     const cs = p.codex.filter(e => e.type === 'character');
@@ -49,8 +49,9 @@ const rowOf = (p, who) => {
  * Put love steps into the book: the stage and a note on the chapter, and a linked moment in the timeline.
  * steps: [{ who, stage, how, item, chapterId }]. tl: the timeline as it was numbered for the AI.
  * Stages the author has set are kept. Returns how many steps were placed.
+ * own: the author picked these steps, so a new plan keeps them.
  */
-export function applyLove(p, steps, tl = []) {
+export function applyLove(p, steps, tl = [], { own = false } = {}) {
   ensureTimeline(p);
   const chs = chaptersOf(p);
   const at = new Map(chs.map((c, i) => [c.id, i]));
@@ -63,7 +64,7 @@ export function applyLove(p, steps, tl = []) {
     last.set(k, prev ? { ...s, how: [prev.how, s.how].filter(Boolean).join(' Then: ') } : s);
   });
   const use = [...last.values()];
-  applyMap(p, { layers: use.map(s => ({ who: s.who, chapters: [{ chapter: at.get(s.chapterId) + 1, note: s.how, stage: s.stage }] })) });
+  applyMap(p, { layers: use.map(s => ({ who: s.who, chapters: [{ chapter: at.get(s.chapterId) + 1, note: s.how, stage: s.stage }] })) }, { auto: !own });
   let placed = 0;
   for (const s of use) {
     const row = rowOf(p, s.who);
@@ -271,7 +272,7 @@ async function previewChange(p, row, rerender) {
 // Replace this couple's steps everywhere they show: chapters, notes and timeline.
 function setSteps(p, row, steps) {
   ensureTimeline(p);
-  for (const c of chaptersOf(p)) if (c.rel?.[row.key]) { delete c.rel[row.key]; if (c.layer) delete c.layer[row.key]; }
+  for (const c of chaptersOf(p)) if (c.rel?.[row.key]) { delete c.rel[row.key]; if (c.layer) delete c.layer[row.key]; if (c.relAuto) delete c.relAuto[row.key]; }
   const mine = new Set(p.timeline.filter(e => e.love?.key === row.key).map(e => e.id));
   p.timeline = p.timeline.filter(e => !(mine.has(e.id) && e.loveAuto));
   const left = new Set(p.timeline.map(e => e.id));
@@ -280,7 +281,7 @@ function setSteps(p, row, steps) {
     if (mine.has(e.id)) delete e.love;
   });
   const names = row.who.map(id => p.codex.find(e => e.id === id)?.name || '?');
-  applyLove(p, steps.map(s => ({ ...s, who: names, item: 0 })));
+  applyLove(p, steps.map(s => ({ ...s, who: names, item: 0 })), [], { own: true });
 }
 
 const saveWish = (p, row, ed, steps) => {

@@ -76,6 +76,10 @@ export function newProject(title = 'Untitled book', author = '') {
   };
 }
 
+// ---------- how many chapters the book is planned to have ----------
+export const WORDS_PER_CHAPTER = 3000;
+export const chapterTarget = p => Math.max(3, Math.min(200, Number(p.chapterGoal) || Math.round((p.goals?.total || 80000) / WORDS_PER_CHAPTER)));
+
 // ---------- helpers over the manuscript tree ----------
 export function allScenes(p) {
   const out = [];

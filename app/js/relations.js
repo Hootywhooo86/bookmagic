@@ -12,7 +12,8 @@ import { relevant } from './focus.js';
 import { completeText, completeJson, parseJsonLoose, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { howBox, handleHowClick } from './help.js';
-import { KINDS, layerRows, addCouple, removeCouple, swapPerson, otherCouples } from './couples.js';
+import { KINDS, layerRows, addCouple, removeCouple, swapPerson, otherCouples, hasPlan } from './couples.js';
+import { stepsBar } from './guide.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 import { fold, foldAll, openFold } from './fold.js';
 
@@ -135,7 +136,7 @@ async function fillFromPlan(p, rerender) {
     let su = 0;
     for (const x of Array.isArray(j.setups) ? j.setups : []) {
       if (!x?.cause || p.setups.some(s => s.cause.toLowerCase() === x.cause.toLowerCase())) continue;
-      p.setups.push({ id: uid(), cause: x.cause, chapterId: chapterFromTag(p, x.chapter), effects: [].concat(x.effects || []).filter(f => f?.text).map(f => ({ id: uid(), text: f.text, chapterId: chapterFromTag(p, f.chapter) })) });
+      p.setups.push({ id: uid(), auto: true, cause: x.cause, chapterId: chapterFromTag(p, x.chapter), effects: [].concat(x.effects || []).filter(f => f?.text).map(f => ({ id: uid(), text: f.text, chapterId: chapterFromTag(p, f.chapter) })) });
       su++;
     }
     touch(p);
@@ -167,23 +168,26 @@ export function renderRelations(main, p) {
   const people = sel => chars.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const maxScenes = Math.max(1, ...totals.map(t => t.scenes));
   const open = p.setups.filter(s => !s.effects.some(f => f.chapterId));
+  const planned = hasPlan(p);
 
   main.innerHTML = `
   <div class="relpage wrap-wide">
     <div class="eyebrow label"><span class="diamond"></span>Relationships</div>
     <h1 class="display">Every relationship, at a glance</h1>
+    ${stepsBar(p, 'love')}
     ${howBox('rel', 'What is this page?', [
       'Each relationship gets a <b>lane</b>. Chapters run left to right. A filled square means they are in that chapter.',
       'Any two people can be together, not only the lead. Pick a name on each side under <b>Add a relationship</b>, or use the two menus in a lane to change who it is between.',
       'Set the <b>stage</b> each relationship reaches (Flirting, First kiss, Hooked up…). The AI follows it, so nobody acts closer than they have earned yet.',
       'Give each relationship its own <b>pace</b>, so one slow burn never turns into another one\'s fast burn.',
       '<b>Setups and payoffs</b>: log a big moment (a hookup, a lie) and what it leads to. Anything with no payoff yet is flagged, and the AI can suggest what follows.',
-      'Not how you want it? Press <b>Change their story</b> under their names, say what you want, and the plan changes to match.',
-      'Short on time? Press <b>Fill from my plan</b> and the AI reads your Plan and fills in stages and setups for you.',
+      'The <b>Plan</b> is built from this page: who is with whom, their dynamic, their pace and how their story goes. Fill those in first. You can set stages before the plan too, if you already know when something happens.',
+      'Already have a plan and it is not how you want it? Press <b>Change their story</b> under their names, say what you want, and the plan changes to match.',
+      'Wrote or changed the plan by hand? Press <b>Fill from my plan</b> and the AI reads it and fills in the stages and setups that are still empty. It never changes what you set yourself.',
     ])}
     ${foldAll()}
 
-    <section class="velvet card" ${fold('rel-who', { open: !rows.length })}>
+    <section class="velvet card" ${fold('rel-who', { open: !planned || !rows.length })}>
       <h2 class="display sm">Who is with whom?</h2>
       <p class="muted small">Click everyone who is with ${lead ? `<b>${esc(lead.name)}</b>, the lead` : 'the lead'}. Change the lead: <select class="field xs" data-rel="lead">${chars.map(c => `<option value="${c.id}" ${lead?.id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></p>
       <div class="chips-pick">${chars.filter(c => c.id !== lead?.id).map(c => `<button class="pick ${c.love ? 'on' : ''}" data-rel="love" data-id="${c.id}">${esc(c.name)}</button>`).join('') || '<p class="empty">Add characters in the Codex first.</p>'}</div>
@@ -199,8 +203,8 @@ export function renderRelations(main, p) {
     ${rows.length ? `
     <section class="velvet card corners glow" ${fold('rel-board')}>
       <div class="row-between"><h2 class="display sm">The board</h2>
-        <button class="btn btn-gold sm" data-rel="fill" ${r.busy ? 'disabled' : ''}>${r.busy === 'fill' ? 'Reading your plan…' : '✦ Fill from my plan'}</button></div>
-      ${rows.some(row => chs.some(c => c.rel?.[row.key])) ? '' : `<div class="tl-warn"><p class="small">Everyone shows as Strangers because no steps have been set yet. ${chs.some(c => c.scenes.some(s => (s.summary || '').trim())) ? 'Press <b>Fill from my plan</b> and the AI finds where each relationship moves.' : 'Build your plan in the Plan tab first, then press <b>Fill from my plan</b>.'}</p></div>`}
+        ${planned ? `<button class="btn btn-gold sm" data-rel="fill" ${r.busy ? 'disabled' : ''}>${r.busy === 'fill' ? 'Reading your plan…' : '✦ Fill from my plan'}</button>` : ''}</div>
+      ${rows.some(row => chs.some(c => c.rel?.[row.key])) ? '' : `<div class="tl-warn"><p class="small">${planned ? 'Everyone shows as Strangers because no steps have been set yet. Press <b>Fill from my plan</b> and the AI finds where each relationship moves.' : 'Everyone shows as Strangers for now. That is fine: building your plan works out when each relationship moves. If you already know a step, set it here and the plan keeps it.'}</p></div>`}
       <div class="board-wrap"><table class="board">
         <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th title="${esc(c.title)}"><span class="ch-n">${i + 1}</span><span class="ch-t">${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</span></th>`).join('')}</tr></thead>
         <tbody>${rows.map(row => {
@@ -223,9 +227,10 @@ export function renderRelations(main, p) {
               <div class="row-between"><span class="lane-name">${esc(row.label)}</span><button class="x" data-rel="del-couple" data-id="${row.key}" title="Take this relationship off the board">✕</button></div>
               ${row.who.length === 2 ? `<div class="couple-sel">${row.who.map((id, i) => `<select class="field xs" data-rel="who" data-id="${row.key}" data-side="${i}" aria-label="${i ? 'Second' : 'First'} person">${people(id)}</select>`).join('<span class="muted">&amp;</span>')}</div>` : ''}
               ${row.main ? '' : `<select class="field xs" data-rel="kind" data-id="${row.key}" aria-label="Kind of relationship">${KINDS.filter(k => k === row.kind || !k.startsWith('Group')).map(k => `<option ${k === row.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>`}
-              <button class="link-btn small" data-rel="change-love" data-id="${row.key}" title="Change how this love story goes, and the plan with it">✎ Change their story</button>
+              ${planned ? `<button class="link-btn small" data-rel="change-love" data-id="${row.key}" title="Change how this love story goes, and the plan with it">✎ Change their story</button>` : ''}
               ${dynInput(`data-rel="dyn" data-id="${row.key}"`, row.owner.dynamics)}
               <select class="field xs" data-rel="pace" data-id="${row.key}"><option value="">Pace…</option>${PACES.map(x => `<option value="${x.id}" ${row.owner.pace === x.id ? 'selected' : ''}>${x.label}</option>`).join('')}</select>
+              <textarea class="field xs lane-arc" rows="3" data-rel="arc" data-id="${row.key}" aria-label="How their story goes" placeholder="How does their story go? e.g. she can't stand him until he drives all night to find her">${esc(row.arc)}</textarea>
               <span class="bal" title="Scenes they appear in"><span style="width:${Math.round(t.scenes / maxScenes * 100)}%"></span></span>
               ${maxQuiet >= 3 ? `<span class="tgap" title="Missing for ${maxQuiet} chapters in a row">quiet ${maxQuiet} ch</span>` : ''}
             </th>${cells}</tr>`;
@@ -263,7 +268,7 @@ export function renderRelations(main, p) {
           </div>
           ${opts ? `<div class="follow-opts">${opts.map((o, i) => `<button class="follow-opt" data-rel="use-follow" data-s="${s.id}" data-i="${i}"><span>${esc(o.text)}</span><small class="muted">${esc(chs.find(c => c.id === o.chapterId)?.title || '')}</small></button>`).join('')}</div>` : ''}
         </div>`;
-      }).join('') || '<p class="empty">No setups yet. Add one above, or press Fill from my plan.</p>'}
+      }).join('') || `<p class="empty">No setups yet. Add one above${planned ? ', or press Fill from my plan' : ', and the plan will use it'}.</p>`}
     </section>
 
     ${secretsView(p, chs, chars)}
@@ -293,7 +298,7 @@ export function renderRelations(main, p) {
       if (x === y) { toast('Pick two different people.'); return; }
       if (rows.some(r => r.who.length === 2 && r.who.includes(x) && r.who.includes(y))) { toast('They already have a lane on the board.'); return; }
       const row = addCouple(p, x, y); openFold('rel-who'); touch(p); rerender();
-      toast(`${row.label} added. Press "Change their story" to put it in your plan.`);
+      toast(planned ? `${row.label} added. Press "Change their story" to put it in your plan.` : `${row.label} added. The plan will be built with them.`);
     } else if (op === 'del-couple') {
       const row = rowBy(b.dataset.id);
       if (!row || !confirm(row.main ? `Take ${row.label} off the board? You can add them again and their stages come back.` : `Take ${row.label} off the board, with their stages and chapter notes?`)) return;
@@ -307,6 +312,7 @@ export function renderRelations(main, p) {
     else if (op === 'add-effect') {
       const inp = main.querySelector(`[data-effect-in="${b.dataset.s}"]`); const v = inp.value.trim();
       if (!v) { toast('Type what it leads to.'); return; }
+      delete S(b.dataset.s).auto; // the author built on it, so it is theirs now
       S(b.dataset.s).effects.push({ id: uid(), text: v, chapterId: '' }); touch(p); rerender();
     } else if (op === 'del-effect') { const s = S(b.dataset.s); s.effects = s.effects.filter(f => f.id !== b.dataset.f); touch(p); rerender(); }
     else if (op === 'follow') suggestFollow(p, S(b.dataset.s), rerender);
@@ -319,6 +325,7 @@ export function renderRelations(main, p) {
     else if (op === 'spice-ai') spiceAi(p, rerender);
     else if (op === 'use-follow') {
       const o = r.options.list[Number(b.dataset.i)];
+      delete S(b.dataset.s).auto;
       S(b.dataset.s).effects.push({ id: uid(), text: o.text, chapterId: o.chapterId }); r.options = null; touch(p); rerender();
       toast('Added. Press "+ Add as scene" to put it in your plan.');
     } else if (op === 'effect-scene') {
@@ -337,14 +344,15 @@ export function renderRelations(main, p) {
       if (t.value === row.who[1 - side]) { toast('Pick two different people.'); rerender(); return; }
       if (rows.some(r => r !== row && r.key !== row.key && r.who.length === 2 && r.who.includes(t.value) && r.who.includes(row.who[1 - side]))) { toast('They already have a lane on the board.'); rerender(); return; }
       const steps = chs.some(c => c.rel?.[row.key]);
-      if (steps && !confirm(`Change ${old} to someone else?\n\nTheir stages move to the new couple. Next you can have the AI change the scenes in your plan to match, and you see every change before it happens.`)) { rerender(); return; }
+      if (steps && planned && !confirm(`Change ${old} to someone else?\n\nTheir stages move to the new couple. Next you can have the AI change the scenes in your plan to match, and you see every change before it happens.`)) { rerender(); return; }
       const now = swapPerson(p, row, side, t.value);
       touch(p); rerender();
-      if (now && steps) editStory(now.key, `This love story is now between ${now.label}, not ${old}. Change the scenes to match.`);
-      else if (now) toast(`Now ${now.label}. Press "Change their story" to put it in your plan.`);
+      if (now && steps && planned) editStory(now.key, `This love story is now between ${now.label}, not ${old}. Change the scenes to match.`);
+      else if (now) toast(planned ? `Now ${now.label}. Press "Change their story" to put it in your plan.` : `Now ${now.label}.`);
     }
     else if (op === 'kind') { rowBy(t.dataset.id).pair.kind = t.value; touch(p); }
     else if (op === 'dyn') { rowBy(t.dataset.id).owner.dynamics = dynList(t.value); touch(p); }
+    else if (op === 'arc') { const row = rowBy(t.dataset.id); row.owner[row.main ? 'loveNote' : 'arc'] = t.value.trim(); touch(p); }
     else if (op === 'pace') { rowBy(t.dataset.id).owner.pace = t.value; touch(p); }
     else if (op === 'stage') { const ch = chs.find(c => c.id === t.dataset.ch); ch.rel ||= {}; if (t.value) ch.rel[t.dataset.love] = t.value; else delete ch.rel[t.dataset.love]; touch(p); rerender(); }
     else if (op === 'knows') { const x = p.secrets.find(z => z.id === t.dataset.s); x.knows ||= {}; if (t.value) x.knows[t.dataset.c] = t.value; else delete x.knows[t.dataset.c]; touch(p); }

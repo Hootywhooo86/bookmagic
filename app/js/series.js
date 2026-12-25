@@ -89,7 +89,7 @@ hooks.onTouch = pushSeries;
 // Replace every reference to one Codex id with another inside a book.
 function remapId(p, from, to) {
   for (const a of p.acts) for (const c of a.chapters) {
-    if (c.rel?.[from]) { c.rel[to] = c.rel[from]; delete c.rel[from]; }
+    for (const o of [c.rel, c.layer, c.relAuto]) if (o?.[from]) { o[to] = o[from]; delete o[from]; }
     for (const sc of c.scenes) if (sc.pov === from) sc.pov = to;
   }
   for (const d of p.drafts || []) for (const a of d.acts) for (const c of a.chapters) for (const sc of c.scenes) if (sc.pov === from) sc.pov = to;

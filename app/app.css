@@ -1058,3 +1058,11 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .plan > section.card{margin-top:0; margin-bottom:14px;}
 .relpage section.card[data-folded]{padding-top:13px; padding-bottom:13px; margin-bottom:14px;}
 .pblock > div[data-fold]{margin-top:16px;}
+
+/* ---------- steps to the plan ---------- */
+.plan-steps{margin:0 0 22px;}
+.plan-steps .stepper{margin-bottom:12px;}
+.plan-steps .stepper a{display:flex; align-items:center; gap:8px; color:inherit; text-decoration:none;}
+.plan-steps .row-between p{margin:0; flex:1 1 320px;}
+.built-from{display:flex; flex-wrap:wrap; gap:4px 16px; margin-top:12px; padding-top:10px; border-top:1px solid var(--hair);}
+.lane-h .lane-arc{display:block; width:100%; margin-top:6px; resize:vertical; font-weight:400;}
