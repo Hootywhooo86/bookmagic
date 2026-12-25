@@ -21,6 +21,7 @@ import { dueSteps } from './ladder.js';
 import { KINDS, ensureLayers, layerRows, removeCouple, hasPlan } from './couples.js';
 import { stepsBar } from './guide.js';
 import { fold, foldAll, openFold } from './fold.js';
+import { arcsForPlanning, arcsView, hasArcs, handleArcClick, handleArcInput, handleArcChange, handleArcSubmit } from './arcs.js';
 
 const L = () => (state.ui.layers ||= {});
 const chars = p => p.codex.filter(e => e.type === 'character');
@@ -123,6 +124,7 @@ function context(p) {
     story ? `THE STORY (the author's words, from the Story map):\n"""\n${story.slice(0, 14000)}\n"""` : '',
     `CAST:\n${chars(p).map(e => `- ${e.name}${e.id === lead?.id ? ' (the heroine / lead)' : e.love ? ` (love interest${dynList(e.dynamics).length ? `; dynamic with her: ${dynList(e.dynamics).join(', ')}` : ''})` : ''}: ${(e.description || 'no notes').slice(0, 250)}`).join('\n') || '(no characters yet)'}`,
     l.concept.trim() ? `THE AUTHOR'S WHOLE CONCEPT (their own words, may be loose):\n"""\n${l.concept.trim().slice(0, 8000)}\n"""` : '',
+    arcsForPlanning(p),
     layersForPlanning(p),
     outline.trim() ? `THE PLAN SO FAR:\n${outline}` : '',
     setupsForPlanning(p), timelineForPlanning(p), layoutForPlanning(p), calendarForPlanning(p),
@@ -137,6 +139,7 @@ export const QUICK = [
   'Which layers ripple into which?',
   'Where does the connection feel thin or flat?',
   'What would make each of them a book boyfriend?',
+  'How does the villain put pressure on the couples?',
   'Is this flirting? Explain the signals to me',
 ];
 
@@ -247,7 +250,7 @@ export function applyMap(p, j, { auto = false } = {}) {
 
 async function mapIt(p, rerender) {
   const l = ensureLayers(p);
-  if (!l.concept.trim() && !l.chat.length && !(p.premise || '').trim() && !(p.keyMoments || '').trim()) { toast('Write your concept first, or talk it through below.'); return; }
+  if (!l.concept.trim() && !l.chat.length && !hasArcs(p) && !(p.premise || '').trim() && !(p.keyMoments || '').trim()) { toast('Write your concept first, or talk it through below.'); return; }
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
   L().busy = 'map'; rerender();
   const target = chapterTarget(p);
@@ -341,6 +344,7 @@ export function renderLayers(main, p) {
       'In a harem book the relationships stack up: she is with several of them, and <b>they get together with each other</b> too. This is where you work out every layer.',
       '<b>1. Pour it all out.</b> Type (or dictate) the whole concept in your head into the big box. Messy is fine.',
       '<b>2. Talk it through.</b> The AI asks you questions, finds holes, and checks that every layer works with the others. Use the quick buttons if you are not sure what to ask.',
+      '<b>Villains and the rest.</b> Under that, write your villain arcs and any other storyline that is not a love story. Keep a list of plot points for each, or let the AI suggest some.',
       '<b>3. Map it.</b> Press <b>Map it into chapters</b>. The AI lays out every relationship and what happens in it in each chapter. It only fills empty spots; it never overwrites what you wrote.',
       '<b>4. Check each chapter.</b> Click a chapter in the map to see and edit what is happening in every relationship there. When the AI writes a scene in that chapter, it follows this.',
       'The <b>Plan</b> is built from what you put here. If you build it again, what you wrote is used again, and steps you set yourself stay in place.',
@@ -355,7 +359,7 @@ export function renderLayers(main, p) {
         <textarea class="field" id="lay-concept" rows="16" placeholder="e.g. Rosa moves into the house with four guys. Jax and Rook were best friends until Rook slept with Jax's sister. Rosa hooks up with Jax first, then falls for Rook slowly. Halfway through, Jax and Rook start something of their own, and Rosa is into it. Callum is the quiet one who watches all of it…">${esc(l.concept)}</textarea>
         <div class="row-actions">
           <button class="btn btn-gold sm" data-lay="map" ${r.busy ? 'disabled' : ''}>${r.busy === 'map' ? 'Mapping your layers…' : '✦ Map it into chapters'}</button>
-          <span class="muted small">Uses your concept, everything said in the talk, and what you wrote in the Story map.</span>
+          <span class="muted small">Uses your concept, your storylines, everything said in the talk, and what you wrote in the Story map.</span>
         </div>
       </section>
 
@@ -372,6 +376,8 @@ export function renderLayers(main, p) {
         </form>
       </section>
     </div>
+
+    ${arcsView(p)}
 
     <section class="velvet card corners glow" ${fold('layers-map')}>
       <div class="row-between"><h2 class="display sm">The map</h2><span class="muted small">${rows.length} layer${rows.length === 1 ? '' : 's'} · ${chs.length} chapter${chs.length === 1 ? '' : 's'}</span></div>
@@ -428,6 +434,7 @@ export function renderLayers(main, p) {
 
   main.onclick = async e => {
     if (await handleHowClick(e, rerender)) return;
+    if (handleArcClick(e, p, context, rerender)) return;
     const b = e.target.closest('[data-lay]');
     if (!b || b.tagName === 'SELECT' || b.tagName === 'TEXTAREA') return;
     const op = b.dataset.lay;
@@ -464,6 +471,7 @@ export function renderLayers(main, p) {
     }
   };
   main.onchange = e => {
+    if (handleArcChange(e.target, p, rerender)) return;
     const t = e.target, op = t.dataset.lay;
     if (op === 'lens-sel') { r.lens = t.value; rerender(); }
     else if (op === 'dyn') { const row = layerRows(p).find(x => x.key === t.dataset.key); if (row) { row.owner.dynamics = dynList(t.value); touch(p); rerender(); } }
@@ -471,11 +479,13 @@ export function renderLayers(main, p) {
   };
   main.oninput = e => {
     const t = e.target;
+    if (handleArcInput(t, p)) return;
     if (t.id === 'lay-concept') { l.concept = t.value; touch(p); }
     else if (t.dataset.lay === 'note') { lens.layer ||= {}; const v = t.value; if (v.trim()) lens.layer[t.dataset.key] = v; else delete lens.layer[t.dataset.key]; touch(p); }
   };
   main.onsubmit = e => {
     e.preventDefault();
+    if (handleArcSubmit(e, p, rerender)) return;
     if (abort) { abort.abort(); return; }
     if (r.busy) return;
     send(p, $('#lay-in').value, rerender);

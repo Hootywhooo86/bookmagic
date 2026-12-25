@@ -3,10 +3,11 @@
 // each of those pages says where the author is and what comes next. Every step can be skipped.
 import { esc } from './app.js';
 import { hasPlan, layerRows, fixedSteps } from './couples.js';
+import { hasArcs } from './arcs.js';
 
 const STEPS = [
   { id: 'love', label: 'Who is with whom', text: 'Pick every couple, then their dynamic and how their story goes. Leave blank what you don\'t know yet.', next: 'Next: how it all fits together' },
-  { id: 'layers', label: 'How it all fits together', text: 'Pour out your concept, or talk it through with the AI. If you want to decide what happens in which chapter, press <b>Map it into chapters</b>. You can also skip this one.', next: 'Next: the plan' },
+  { id: 'layers', label: 'How it all fits together', text: 'Pour out your concept, or talk it through with the AI. Add your villain arcs and other storylines too. If you want to decide what happens in which chapter, press <b>Map it into chapters</b>. You can also skip this one.', next: 'Next: the plan' },
   { id: 'plan', label: 'The plan', text: 'Check the Story map below, then press <b>Build my plan</b>. It is built from everything you told Bookmagic in the first two steps.' },
 ];
 
@@ -25,11 +26,11 @@ export function stepsBar(p, at) {
 
 // On the Story map: what the plan will be built from, and what is still empty.
 export function builtFrom(p, chapters) {
-  if (!isLoveStory(p)) return '';
+  if (!isLoveStory(p) && !hasArcs(p)) return '';
   const rows = layerRows(p);
   const l = p.layers;
   const n = fixedSteps(p, chapters).length;
-  const told = [l.concept.trim() && 'your concept', l.chat.length && 'your talk with the AI'].filter(Boolean).join(' and ');
+  const told = [l.concept.trim() && 'your concept', hasArcs(p) && 'your villain arcs and storylines', l.chat.length && 'your talk with the AI'].filter(Boolean).join(', ');
   return `
     <div class="built-from small">
       <b>The plan is built from</b>

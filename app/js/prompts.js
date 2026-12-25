@@ -9,6 +9,7 @@ import { narrationText, genreText } from './setup.js';
 import { styleBlock, blendBlock } from './style.js';
 import { relationsBlock } from './relations.js';
 import { layersBlock, layersForPlanning } from './layers.js';
+import { arcsBlock, arcsForPlanning } from './arcs.js';
 import { earlierBooks } from './series.js';
 import { timelineBlock } from './timeline.js';
 import { calendarBlock } from './calendar.js';
@@ -147,6 +148,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
     threadsBlock(p, scene),
     relationsBlock(p, loc.chapter.id, focus),
     layersBlock(p, loc.chapter.id, focus),
+    arcsBlock(p, focus),
     timelineBlock(p, loc.chapter.id, focus),
     layoutBlock(p, loc.chapter.id),
     calendarBlock(p, loc.chapter.id),
@@ -263,6 +265,8 @@ export function chatSystem(p, { includeCodex, includeOutline, sceneId, talk = ''
     parts.push('OUTLINE OF THE BOOK:\n' + outline);
     const layers = layersForPlanning(p);
     if (layers) parts.push(layers);
+    const arcs = arcsForPlanning(p);
+    if (arcs) parts.push(arcs);
   }
   if (includeCodex && p.codex.length) parts.push(codexBlock(p.codex));
   else if (talk) {
