@@ -12,6 +12,7 @@ import { layersBlock, layersForPlanning } from './layers.js';
 import { earlierBooks } from './series.js';
 import { timelineBlock } from './timeline.js';
 import { calendarBlock } from './calendar.js';
+import { layoutBlock } from './layout.js';
 import { tensionBlock } from './ladder.js';
 import { makeFocus, relevant, involvesCast } from './focus.js';
 import { roleWords, roleGuide } from './roles.js';
@@ -147,6 +148,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
     relationsBlock(p, loc.chapter.id, focus),
     layersBlock(p, loc.chapter.id, focus),
     timelineBlock(p, loc.chapter.id, focus),
+    layoutBlock(p, loc.chapter.id),
     calendarBlock(p, loc.chapter.id),
     tensionBlock(p, loc.chapter.id, focus),
     correctionsBlock(p, scene.pov),

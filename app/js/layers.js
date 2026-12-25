@@ -13,6 +13,7 @@ import { bookSystem } from './prompts.js';
 import { STAGES, PACES, lovers, leadOf, chaptersOf, stageAt, setupsForPlanning } from './relations.js';
 import { timelineForPlanning } from './timeline.js';
 import { calendarForPlanning } from './calendar.js';
+import { layoutForPlanning } from './layout.js';
 import { relevant } from './focus.js';
 import { howBox, handleHowClick } from './help.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
@@ -94,7 +95,7 @@ function context(p) {
     l.concept.trim() ? `THE AUTHOR'S WHOLE CONCEPT (their own words, may be loose):\n"""\n${l.concept.trim().slice(0, 8000)}\n"""` : '',
     layersForPlanning(p),
     outline.trim() ? `THE PLAN SO FAR:\n${outline}` : '',
-    setupsForPlanning(p), timelineForPlanning(p), calendarForPlanning(p),
+    setupsForPlanning(p), timelineForPlanning(p), layoutForPlanning(p), calendarForPlanning(p),
   ].filter(Boolean).join('\n\n');
 }
 

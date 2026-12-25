@@ -9,6 +9,7 @@ import { allScenes, newAct, newChapter, newScene, newCodexEntry, uid, htmlToText
 import { completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { calendarForPlanning } from './calendar.js';
+import { layoutForPlanning } from './layout.js';
 import { extractTimeline, timelineForPlanning, rankedTimeline, syncKnows } from './timeline.js';
 import { laddersForPlanning } from './ladder.js';
 import { STAGES, setupsForPlanning, lovers, stageAt, chaptersOf } from './relations.js';
@@ -55,7 +56,7 @@ const PLAN_ROLE = 'You are a story architect for romance and fiction authors. Yo
 
 // ---------- how long the book is ----------
 export const WORDS_PER_PAGE = 275;      // a typical paperback page
-const WORDS_PER_CHAPTER = 3000;
+export const WORDS_PER_CHAPTER = 3000;
 const SECTION = 8;                      // chapters planned per AI request, so a long plan never has to fit in one reply
 export const pagesOf = p => Math.round((p.goals?.total || 0) / WORDS_PER_PAGE);
 export const chapterTarget = p => Math.max(3, Math.min(200, Number(p.chapterGoal) || Math.round((p.goals?.total || 80000) / WORDS_PER_CHAPTER)));
@@ -75,7 +76,7 @@ export function chapterOptions(current) {
 // Everything the planner needs to know about the book, the same for every section.
 function planFacts(p) {
   const tl = timelineForPlanning(p);
-  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\nCAST:\n${castList(p) || '(none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${peopleForLove(p) ? peopleForLove(p) + '\n\n' : ''}${wishesForPlanning(p)}`;
+  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\nCAST:\n${castList(p) || '(none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${peopleForLove(p) ? peopleForLove(p) + '\n\n' : ''}${wishesForPlanning(p)}`;
 }
 
 // Step 1: the threads, and the book cut into sections of a few chapters each.
@@ -114,7 +115,7 @@ function sectionPrompt(p, plan, k, first, count, done) {
 async function planBook(p, chapters, onStep) {
   const s = S();
   const tlCount = rankedTimeline(p).length;
-  const key = JSON.stringify([p.id, chapters, p.premise, p.keyMoments, p.timeline?.map(e => e.id)]);
+  const key = JSON.stringify([p.id, chapters, p.premise, p.keyMoments, p.timeline?.map(e => e.id), layoutForPlanning(p)]);
   const ask = (prompt, maxTokens, k, what) => completeJson({ settings: state.settings, task: 'chat', action: 'plan', maxTokens, ...prompt }, k, what);
   let plan = s.partial?.key === key ? s.partial : null;
   if (!plan) {
@@ -162,7 +163,7 @@ function gapPrompt(p, direction) {
   const threads = p.threads.map(t => `- ${t.name} [${t.kind}]: ${t.arc || ''}`).join('\n');
   return {
     system: bookSystem(p, PLAN_ROLE),
-    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT:\n"""\n${p.premise || '(not written yet)'}\n"""\n\nCAST:\n${castList(p)}\n\nTHREADS:\n${threads || '(none)'}\n\n${timelineForPlanning(p) ? timelineForPlanning(p) + '\n\n' : ''}${setupsForPlanning(p) ? setupsForPlanning(p) + '\n\n' : ''}${laddersForPlanning(p) ? laddersForPlanning(p) + '\n\n' : ''}${layersForPlanning(p) ? layersForPlanning(p) + '\n\nKeep every relationship layer alive, including the ones between the love interests. Where a chapter has plot but no connection or tension in any layer, that is a gap too: fill it with a scene that braids both.\n\n' : ''}${lovers(p).length ? 'WHERE EACH RELATIONSHIP ENDS UP: ' + lovers(p).map(e => `${e.name}: ${stageAt(p, e.id, chaptersOf(p).at(-1)?.id) || 'not set'}`).join('; ') + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}THE PLAN SO FAR, IN ORDER:\n${outline}\n\n${direction ? `THE AUTHOR WANTS THIS TO HAPPEN (work it in and follow its consequences):\n${direction}\n\n` : ''}${wishesForPlanning(p)}Find the gaps: setups marked NO PAYOFF YET first, then places where the story jumps, where a big moment has no fallout yet (e.g. a one-night stand that should make someone jealous a few days later), where a thread disappears for too long, or where a relationship moves too fast. Propose 4 to 10 new scenes to fill them. Keep every thread alive and let them collide: what one love interest does should ripple to the others.\n\nEach proposal says which scene it goes after (a tag like "S3"), a short title, a 2 to 3 sentence summary, the POV character's name, the thread names it moves, and one line on why it is needed.\n\nReturn JSON exactly like: {"proposals":[{"after":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}]}` }],
+    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT:\n"""\n${p.premise || '(not written yet)'}\n"""\n\nCAST:\n${castList(p)}\n\nTHREADS:\n${threads || '(none)'}\n\n${timelineForPlanning(p) ? timelineForPlanning(p) + '\n\n' : ''}${setupsForPlanning(p) ? setupsForPlanning(p) + '\n\n' : ''}${laddersForPlanning(p) ? laddersForPlanning(p) + '\n\n' : ''}${layersForPlanning(p) ? layersForPlanning(p) + '\n\nKeep every relationship layer alive, including the ones between the love interests. Where a chapter has plot but no connection or tension in any layer, that is a gap too: fill it with a scene that braids both.\n\n' : ''}${lovers(p).length ? 'WHERE EACH RELATIONSHIP ENDS UP: ' + lovers(p).map(e => `${e.name}: ${stageAt(p, e.id, chaptersOf(p).at(-1)?.id) || 'not set'}`).join('; ') + '\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}THE PLAN SO FAR, IN ORDER:\n${outline}\n\n${direction ? `THE AUTHOR WANTS THIS TO HAPPEN (work it in and follow its consequences):\n${direction}\n\n` : ''}${wishesForPlanning(p)}Find the gaps: setups marked NO PAYOFF YET first, then places where the story jumps, where a big moment has no fallout yet (e.g. a one-night stand that should make someone jealous a few days later), where a thread disappears for too long, or where a relationship moves too fast. Propose 4 to 10 new scenes to fill them. Keep every thread alive and let them collide: what one love interest does should ripple to the others.\n\nEach proposal says which scene it goes after (a tag like "S3"), a short title, a 2 to 3 sentence summary, the POV character's name, the thread names it moves, and one line on why it is needed.\n\nReturn JSON exactly like: {"proposals":[{"after":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}]}` }],
   };
 }
 
@@ -397,6 +398,14 @@ export function handleStoryClick(e, p, rerender) {
 }
 
 function syncChapterMenu(p) { const m = $('[data-plan="chapters"]'); if (m) m.innerHTML = chapterOptions(chapterTarget(p)); const g = $('#goal-ch'); if (g) g.textContent = chapterTarget(p); }
+
+// The length was changed somewhere else on the page (Book layout): show it here too.
+export function syncLengthFields(p) {
+  const a = $('[data-story-len="pages"]'), b = $('[data-story-len="chapters"]');
+  if (a) a.value = pagesOf(p);
+  if (b) b.value = chapterTarget(p);
+  syncChapterMenu(p);
+}
 
 export function handleStoryInput(e, p) {
   const t = e.target;

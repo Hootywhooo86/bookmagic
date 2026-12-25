@@ -997,3 +997,41 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .split-add label{flex:none;}
 .split-foot{margin-top:6px;}
 .split-foot .check{display:flex; gap:8px; align-items:center; margin:8px 0;}
+
+/* Book layout: groups of books, their lengths and the months they cover */
+.lay-pic{margin:14px 0 10px; overflow-x:auto;}
+.lay-row{display:grid; grid-template-columns:minmax(120px,190px) minmax(260px,1fr) minmax(260px,1.2fr); gap:14px; align-items:center; min-height:32px; min-width:680px;}
+.lay-pic.no-time .lay-row{grid-template-columns:minmax(120px,190px) minmax(260px,1fr); min-width:0;}
+.lay-row.here .lay-name{color:var(--gold);}
+.lay-name{overflow-wrap:anywhere; line-height:1.3;}
+.lay-g{border-top:1px solid var(--hair); margin-top:6px; padding-top:6px;}
+.lay-len{display:flex; align-items:center; gap:8px;}
+.lay-len > .small{flex:1; line-height:1.3;}
+.lay-bar{height:14px; min-width:2px; flex:none; background:rgba(176,136,72,.38); position:relative;}
+.lay-bar i{position:absolute; left:0; top:0; bottom:0; background:var(--gold);}
+.lay-bar.other{background:none; border:1px dashed var(--muted);}
+.lay-time{position:relative; align-self:stretch; min-height:32px; background:var(--char3);}
+.lay-line{position:absolute; top:0; bottom:0; border-left:1px solid var(--hair-strong);}
+.lay-span{position:absolute; top:5px; bottom:5px; background:var(--gold); color:var(--ink); font-size:12px; font-weight:600; display:flex; align-items:center; justify-content:center; overflow:hidden; white-space:nowrap; border-right:1px solid var(--char3);}
+.lay-none{position:absolute; left:8px; top:5px;}
+.lay-axis{display:block;}
+.lay-years{display:block; position:relative; height:20px;}
+.lay-years b{position:absolute; font-size:12px; white-space:nowrap; border-left:1px solid var(--hair-strong); padding-left:4px; overflow:hidden;}
+.lay-months{display:flex;}
+.lay-months i{flex:1 1 0; min-width:0; font-style:normal; font-size:11px; color:var(--muted); text-align:center;}
+.lay-hold{margin:8px 0;}
+.lay-hold .check{display:flex; gap:8px; align-items:center;}
+.lay-hold p, .layout > p .btn{margin-top:8px;}
+.lay-sub{margin-top:18px;}
+.lay-group{border:1px solid var(--hair); border-left:4px solid var(--gold); padding:12px 14px; margin:10px 0;}
+.lay-ghead, .lay-line1, .lay-line2, .lay-extra .setup-add{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center;}
+.layout .grow{flex:1 1 200px; min-width:0;}
+.layout .num{width:84px;}
+.lay-book{border-top:1px solid var(--hair); margin-top:12px; padding-top:12px;}
+.lay-line2{margin:8px 0;}
+.lay-line2 label{display:flex; flex-direction:column; gap:2px;}
+.lay-book textarea{width:100%;}
+.lay-out{position:absolute; top:6px; padding:0 6px; white-space:nowrap;}
+.layout .field{max-width:100%;}
+.lay-extra{margin-top:16px; display:grid; gap:12px;}
+@media (max-width:640px){.lay-line2 label{flex:1 1 40%;} .lay-line2 .field{width:100%;}}
