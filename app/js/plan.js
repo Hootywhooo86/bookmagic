@@ -4,6 +4,7 @@ import { newScene, newChapter, newAct, findScene, htmlToText, SCENE_STATUSES, pr
 import { completeText, pickModel } from './ai.js';
 import { summaryPrompt } from './prompts.js';
 import { NARRATION, genrePicker, genreClick } from './setup.js';
+import { stepsBar } from './guide.js';
 import { howBox, handleHowClick } from './help.js';
 import { draftsCard, startNewDraft, switchToDraft, renameDraft, deleteDraft } from './drafts.js';
 import { seriesOf, recapPrompt, bookLabel } from './series.js';
@@ -54,6 +55,7 @@ export function renderPlan(main, p) {
       ${draftsCard(p)}
       </div>
     </div>
+    ${stepsBar(p, 'plan')}
     ${howBox('plan', 'What is the Plan?', [
       'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
       '<b>Book layout</b> shows the whole set: singles, duets and trilogies, how long each book is, and which months it covers.',
@@ -63,7 +65,7 @@ export function renderPlan(main, p) {
       'Drag a card to move that scene, inside its chapter or into another one. Drag a chapter by its title to move the whole chapter. The gold line shows where it will land.',
       'Writing a whole series in one go? Press <b>⚑</b> beside a chapter to mark where a new book starts, then <b>Split into a series</b> to export each one to its own book.',
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
-      'New: write what your book is about in the <b>Story map</b> and press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
+      'Fill in <b>Relationships</b> and <b>Layers</b> first: the plan is built from them and from the <b>Story map</b>. Then press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
     ])}
     ${layoutView(p)}
     ${storyMap(p)}

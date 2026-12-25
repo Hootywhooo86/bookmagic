@@ -2,7 +2,11 @@
 // A couple with the lead lives on the love interest (entry.love) and its key is that character's id.
 // Every other couple lives in p.layers.pairs, shared with the Layers tab, and its key is the pair's id.
 // Stages (chapter.rel), notes (chapter.layer) and wishes (p.loveWishes) are stored under that key.
-import { uid } from './store.js';
+//
+// The plan is built from the relationships, and the relationships can be filled in from a plan. So that this
+// never goes in a circle, chapter.relAuto[key] = { stage, note } remembers what was read out of (or made with)
+// the plan. Once the author changes one it no longer matches, and counts as theirs. A new plan keeps only theirs.
+import { allScenes, htmlToText, uid } from './store.js';
 import { chaptersOf, leadOf, lovers } from './relations.js';
 import { dynList } from './dynamics.js';
 
@@ -53,11 +57,47 @@ export function addCouple(p, a, b, info = {}) {
   return findCouple(p, a, b);
 }
 
+export const hasPlan = p => !!p.planBuilt || allScenes(p).some(x => (x.scene.summary || '').trim());
+
+// What the author decided for a couple in one chapter, without what came from the plan itself.
+function authorStep(p, c, key) {
+  let stage = c.rel?.[key] || '', note = c.layer?.[key] || '';
+  const auto = c.relAuto?.[key];
+  if (auto) {
+    if (auto.stage === stage) stage = '';
+    if (auto.note === note) note = '';
+  } else if (stage && (p.timeline || []).some(e => e.love?.key === key && e.love.stage === stage && e.chapterId === c.id)) {
+    stage = note = ''; // from before relAuto: only the planner links a stage to a moment
+  }
+  return { stage, note };
+}
+
+// The author's own steps, each with the chapter it falls in when the book is planned with this many chapters.
+// Steps in chapters that already have writing are left out: those chapters stay as they are.
+export function fixedSteps(p, chapters) {
+  const chs = chaptersOf(p);
+  // A map made before the plan may stop short of the last chapter it was made for.
+  // Written chapters kept from before the last build sit in front of the plan (p.planStart is its first chapter).
+  const start = Math.max(0, chs.findIndex(c => c.id === p.planStart));
+  const from = hasPlan(p) ? chs.length - start : Math.max(chs.length, p.layers?.mapFor || 0);
+  const place = i => (from === chapters || from < 2 ? Math.min(i + 1, chapters) : 1 + Math.round(i / (from - 1) * (chapters - 1)));
+  const rows = layerRows(p).filter(r => r.who.length > 1);
+  const out = [];
+  chs.forEach((c, i) => {
+    if (c.scenes.some(s => htmlToText(s.html).trim())) return;
+    for (const r of rows) {
+      const x = authorStep(p, c, r.key);
+      if (x.stage || x.note) out.push({ key: r.key, who: r.who.map(id => nameOf(p, id)), n: place(Math.max(0, i - start)), ...x });
+    }
+  });
+  return out;
+}
+
 // Take a relationship off the board. A pair goes with its steps; a love interest is only unmarked.
 export function removeCouple(p, row) {
   if (row.main) { row.owner.love = false; return; }
   p.layers.pairs = p.layers.pairs.filter(x => x !== row.pair);
-  for (const c of chaptersOf(p)) { if (c.layer) delete c.layer[row.key]; if (c.rel) delete c.rel[row.key]; }
+  for (const c of chaptersOf(p)) { if (c.layer) delete c.layer[row.key]; if (c.rel) delete c.rel[row.key]; if (c.relAuto) delete c.relAuto[row.key]; }
   if (p.loveWishes) delete p.loveWishes[row.key];
   // Moments the planner made for them go; the author's own moments stay.
   p.timeline = (p.timeline || []).filter(e => !(e.loveAuto && e.love?.key === row.key));
@@ -77,7 +117,7 @@ export function swapPerson(p, row, side, id) {
     if (row.main) row.owner.love = false; else p.layers.pairs = p.layers.pairs.filter(x => x !== row.pair);
     now = addCouple(p, ...who, { dynamics: [...row.dyn], pace: row.owner.pace, arc: row.main ? '' : row.arc });
     const move = o => { if (o && row.key in o) { o[now.key] = o[row.key]; delete o[row.key]; } };
-    for (const c of chaptersOf(p)) { if (now.main) { delete c.rel?.[now.key]; delete c.layer?.[now.key]; } move(c.rel); move(c.layer); }
+    for (const c of chaptersOf(p)) { if (now.main) { delete c.rel?.[now.key]; delete c.layer?.[now.key]; delete c.relAuto?.[now.key]; } move(c.rel); move(c.layer); move(c.relAuto); }
     move(p.loveWishes);
   }
   for (const e of p.timeline || []) if (e.love?.key === row.key) { e.love.key = now.key; e.who = [...new Set((e.who || []).map(x => (x === gone ? id : x)))]; }

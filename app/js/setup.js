@@ -7,6 +7,7 @@ import { plannedBook } from './layout.js';
 import { seriesById, joinSeries, nextBookNo } from './series.js';
 import { idb } from './store.js';
 import { chapterOptions, setChapters, WORDS_PER_PAGE } from './storymap.js';
+import { isLoveStory } from './guide.js';
 import { dynChips, toggleDyn } from './dynamics.js';
 import { putKv, getKv, signedIn } from './sync.js';
 
@@ -245,7 +246,7 @@ function body() {
 
   if (W.step === 6) return `
     <h1 class="display">What's your book about?</h1>
-    <p class="lede">Tell it however it comes out: who she is, who the guys are, what goes wrong, how it ends. Bookmagic's AI turns this into your Plan, with the big moments laid out and a thread for every relationship. Optional: press Next to skip.</p>
+    <p class="lede">Tell it however it comes out: who she is, who the guys are, what goes wrong, how it ends. Bookmagic builds your Plan from this${romantic(W.genre.genres) || W.chars.some(c => c.love) ? ' and from your relationships, which come next' : ', with the big moments laid out'}. Optional: press Next to skip.</p>
     <label class="lbl">The story</label>
     <textarea class="field" id="w-premise" rows="7" placeholder="e.g. Rosa moves back to her hometown to run her late gran's bar and ends up tangled with five men who all want her, and all hate each other...">${esc(W.premise)}</textarea>
     <label class="lbl">Everything else in your head <span class="muted">(optional: order of events, secrets, who finds out what and when)</span></label>
@@ -268,7 +269,7 @@ function body() {
       <div class="velvet sum"><span class="label small gold">Story</span><p>${W.premise ? esc(W.premise.slice(0, 140)) + (W.premise.length > 140 ? '…' : '') : 'Not written yet'}</p><p class="edit-where">✎ Edit in <b>Plan</b>, under "Story map"</p></div>
       <div class="velvet sum"><span class="label small gold">Length</span><p>${W.chapters || 30} chapters</p><p class="edit-where">✎ Edit in <b>Plan</b>, under "Goals"</p></div>
     </div>
-    <p class="muted">${W.premise ? 'Press Start writing and Bookmagic builds your Plan from your story first.' : 'Your first chapter and scene are ready. Press Start writing.'}</p>`;
+    <p class="muted">${W.premise ? (romantic(W.genre.genres) || W.chars.some(c => c.love) ? 'Next: who is with whom and how it all fits together. Then Bookmagic builds your Plan from that.' : 'Press Start writing and Bookmagic builds your Plan from your story first.') : 'Your first chapter and scene are ready. Press Start writing.'}</p>`;
 }
 
 function draw(main) {
@@ -284,7 +285,7 @@ function draw(main) {
         ${W.step > 0 ? '<button class="btn btn-outline" data-w="back">Back</button>' : '<a class="btn btn-outline" href="#/">Cancel</a>'}
         <span class="grow"></span>
         ${[4, 5, 6].includes(W.step) ? '<button class="btn-ghost label" data-w="skip">Skip for now</button>' : ''}
-        <button class="btn btn-gold" data-w="${last ? 'finish' : 'next'}">${last ? 'Start writing' : 'Next'}</button>
+        <button class="btn btn-gold" data-w="${last ? 'finish' : 'next'}">${last ? (W.premise && (romantic(W.genre.genres) || W.chars.some(c => c.love)) ? 'On to relationships' : 'Start writing') : 'Next'}</button>
       </div>
     </div>
   </div>`;
@@ -408,6 +409,8 @@ async function finish() {
   const toPlan = !!W.premise;
   reset();
   W = null; await dropDraft();
-  if (toPlan) { state.ui.autoPlan = p.id; go(`#/b/${p.id}/plan`); }
+  // A love story is planned from its relationships, so those come first (guide.js leads on to the plan).
+  if (toPlan && isLoveStory(p)) go(`#/b/${p.id}/love`);
+  else if (toPlan) { state.ui.autoPlan = p.id; go(`#/b/${p.id}/plan`); }
   else go(`#/b/${p.id}/write`);
 }
