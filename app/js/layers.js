@@ -20,6 +20,7 @@ import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 import { dueSteps } from './ladder.js';
 import { KINDS, ensureLayers, layerRows, removeCouple, hasPlan } from './couples.js';
 import { stepsBar } from './guide.js';
+import { fold, foldAll, openFold } from './fold.js';
 
 const L = () => (state.ui.layers ||= {});
 const chars = p => p.codex.filter(e => e.type === 'character');
@@ -346,8 +347,9 @@ export function renderLayers(main, p) {
       'Stages are shared with the <a href="#/b/' + p.id + '/love">Relationships</a> page. Change anything here or there any time.',
     ])}
 
+    ${foldAll()}
     <div class="lay-top">
-      <section class="velvet card">
+      <section class="velvet card" ${fold('layers-concept')}>
         <h2 class="display sm">The whole concept</h2>
         <p class="muted small">Everything in your head: who is with whom, who gets together with each other later, the history, the jealousy, how it all ends. Saved as you type.</p>
         <textarea class="field" id="lay-concept" rows="16" placeholder="e.g. Rosa moves into the house with four guys. Jax and Rook were best friends until Rook slept with Jax's sister. Rosa hooks up with Jax first, then falls for Rook slowly. Halfway through, Jax and Rook start something of their own, and Rosa is into it. Callum is the quiet one who watches all of it…">${esc(l.concept)}</textarea>
@@ -357,7 +359,7 @@ export function renderLayers(main, p) {
         </div>
       </section>
 
-      <section class="velvet card dev lay-chat">
+      <section class="velvet card dev lay-chat" ${fold('layers-chat')}>
         <div class="dev-head"><span class="label gold">Talk it through</span>${l.chat.length ? '<button class="btn-ghost label" data-lay="clear">Start over</button>' : ''}</div>
         ${pick ? `<p class="muted small model-line">Using <b>${esc(pick.model)}</b> · <a href="#/settings">change</a></p>` : '<div class="hint velvet small"><span class="diamond"></span><div><a href="#/settings">Connect an AI</a> to brainstorm here.</div></div>'}
         <div class="dev-msgs" id="lay-msgs">
@@ -371,7 +373,7 @@ export function renderLayers(main, p) {
       </section>
     </div>
 
-    <section class="velvet card corners glow">
+    <section class="velvet card corners glow" ${fold('layers-map')}>
       <div class="row-between"><h2 class="display sm">The map</h2><span class="muted small">${rows.length} layer${rows.length === 1 ? '' : 's'} · ${chs.length} chapter${chs.length === 1 ? '' : 's'}</span></div>
       <p class="muted small">Every relationship down the side, chapters across. Click a square to see that chapter below.</p>
       ${rows.length && chs.length ? `<div class="board-wrap"><table class="board layers">
@@ -396,7 +398,7 @@ export function renderLayers(main, p) {
     </section>
 
     ${lens && rows.length ? `
-    <section class="velvet card lens-card">
+    <section class="velvet card lens-card" ${fold('layers-lens', { open: false })}>
       <div class="row-between"><h2 class="display sm">${esc(lens.title)}: every layer</h2>
         <select class="field sm" data-lay="lens-sel">${chs.map((c, i) => `<option value="${c.id}" ${c === lens ? 'selected' : ''}>${i + 1}. ${esc(short(c.title) || c.title)}</option>`).join('')}</select></div>
       <p class="muted small">What is happening in each relationship in this chapter. The AI follows this when it writes any scene here. Leave a box empty if nothing happens between them.</p>
@@ -442,7 +444,7 @@ export function renderLayers(main, p) {
       x.beats.splice(Number(b.dataset.bi), 1);
       touch(p); rerender(); toast(`Added to ${row.label} in this chapter.`);
     }
-    else if (op === 'lens') { r.lens = b.dataset.ch; rerender(); $('.lens-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else if (op === 'lens') { r.lens = b.dataset.ch; openFold('layers-lens'); rerender(); $('.lens-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (op === 'who') { r.newWho ||= []; const id = b.dataset.id; r.newWho = r.newWho.includes(id) ? r.newWho.filter(x => x !== id) : [...r.newWho, id]; rerender(); }
     else if (op === 'add') {
       const ids = r.newWho || [];

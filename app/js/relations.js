@@ -15,6 +15,7 @@ import { howBox, handleHowClick } from './help.js';
 import { KINDS, layerRows, addCouple, removeCouple, swapPerson, otherCouples, hasPlan } from './couples.js';
 import { stepsBar } from './guide.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
+import { fold, foldAll, openFold } from './fold.js';
 
 export const STAGES = ['Strangers', 'Noticing', 'Flirting', 'First kiss', 'Hooked up', 'Jealousy or conflict', 'Falling', 'Committed'];
 export const PACES = [
@@ -184,8 +185,9 @@ export function renderRelations(main, p) {
       'Already have a plan and it is not how you want it? Press <b>Change their story</b> under their names, say what you want, and the plan changes to match.',
       'Wrote or changed the plan by hand? Press <b>Fill from my plan</b> and the AI reads it and fills in the stages and setups that are still empty. It never changes what you set yourself.',
     ])}
+    ${foldAll()}
 
-    <section class="velvet card">
+    <section class="velvet card" ${fold('rel-who', { open: !planned || !rows.length })}>
       <h2 class="display sm">Who is with whom?</h2>
       <p class="muted small">Click everyone who is with ${lead ? `<b>${esc(lead.name)}</b>, the lead` : 'the lead'}. Change the lead: <select class="field xs" data-rel="lead">${chars.map(c => `<option value="${c.id}" ${lead?.id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></p>
       <div class="chips-pick">${chars.filter(c => c.id !== lead?.id).map(c => `<button class="pick ${c.love ? 'on' : ''}" data-rel="love" data-id="${c.id}">${esc(c.name)}</button>`).join('') || '<p class="empty">Add characters in the Codex first.</p>'}</div>
@@ -199,7 +201,7 @@ export function renderRelations(main, p) {
     </section>
 
     ${rows.length ? `
-    <section class="velvet card corners glow">
+    <section class="velvet card corners glow" ${fold('rel-board')}>
       <div class="row-between"><h2 class="display sm">The board</h2>
         ${planned ? `<button class="btn btn-gold sm" data-rel="fill" ${r.busy ? 'disabled' : ''}>${r.busy === 'fill' ? 'Reading your plan…' : '✦ Fill from my plan'}</button>` : ''}</div>
       ${rows.some(row => chs.some(c => c.rel?.[row.key])) ? '' : `<div class="tl-warn"><p class="small">${planned ? 'Everyone shows as Strangers because no steps have been set yet. Press <b>Fill from my plan</b> and the AI finds where each relationship moves.' : 'Everyone shows as Strangers for now. That is fine: building your plan works out when each relationship moves. If you already know a step, set it here and the plan keeps it.'}</p></div>`}
@@ -237,7 +239,7 @@ export function renderRelations(main, p) {
       <p class="muted small">Filled squares: they are in that chapter together. Gold edge: the relationship moves to a new stage there. The bar by each name shows how much of the book they get.</p>
     </section>
 
-    <section class="velvet card">
+    <section class="velvet card" ${fold('rel-setups', { open: false })}>
       <div class="row-between"><h2 class="display sm">Setups and payoffs</h2>${open.length ? `<span class="chip warn">${open.length} with no payoff yet</span>` : ''}</div>
       <p class="muted small">A big moment, and what it leads to. Example: "Rosa sleeps with Jax at the party" leads to "Rook sees the hickey and goes cold".</p>
       <div class="setup-add">
@@ -277,6 +279,7 @@ export function renderRelations(main, p) {
   const rowBy = key => layerRows(p).find(x => x.key === key);
   const editStory = async (key, text) => {
     (await import('./love.js')).openLoveEdit(p, key, text);
+    openFold('love-story');
     location.hash = `#/b/${p.id}/plan`;
     setTimeout(() => document.querySelector('.love-edit')?.scrollIntoView({ block: 'center' }), 150);
   };
@@ -286,7 +289,7 @@ export function renderRelations(main, p) {
     if (!b || b.tagName === 'SELECT') return;
     const op = b.dataset.rel;
     const S = id => p.setups.find(x => x.id === id);
-    if (op === 'love') { const c = p.codex.find(x => x.id === b.dataset.id); c.love = !c.love; touch(p); rerender(); }
+    if (op === 'love') { const c = p.codex.find(x => x.id === b.dataset.id); c.love = !c.love; openFold('rel-who'); touch(p); rerender(); }
     else if (op === 'fill') fillFromPlan(p, rerender);
     else if (op === 'change-love') editStory(b.dataset.id);
     else if (op === 'add-couple') {
@@ -294,7 +297,7 @@ export function renderRelations(main, p) {
       if (!x || !y) { toast('Pick a person on each side first.'); return; }
       if (x === y) { toast('Pick two different people.'); return; }
       if (rows.some(r => r.who.length === 2 && r.who.includes(x) && r.who.includes(y))) { toast('They already have a lane on the board.'); return; }
-      const row = addCouple(p, x, y); touch(p); rerender();
+      const row = addCouple(p, x, y); openFold('rel-who'); touch(p); rerender();
       toast(planned ? `${row.label} added. Press "Change their story" to put it in your plan.` : `${row.label} added. The plan will be built with them.`);
     } else if (op === 'del-couple') {
       const row = rowBy(b.dataset.id);
@@ -364,7 +367,7 @@ export function renderRelations(main, p) {
 function secretsView(p, chs, chars) {
   const opts = (sel, withAlways) => `<option value="">${withAlways ? "Doesn't know" : 'From the start'}</option>${withAlways ? `<option value="always" ${sel === 'always' ? 'selected' : ''}>Always knew</option>` : ''}${chs.map((c, i) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${withAlways ? 'Finds out in ' : ''}${i + 1}. ${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</option>`).join('')}`;
   return `
-    <section class="velvet card">
+    <section class="velvet card" ${fold('rel-secrets', { open: false })}>
       <h2 class="display sm">Who knows what</h2>
       <p class="muted small">Secrets, and when each person finds out. The AI never lets someone act on a secret before they know it.</p>
       <div class="setup-add">
@@ -437,7 +440,7 @@ function spiceView(p) {
   const r = R();
   const sp = r.spice, ai = r.spiceAi;
   return `
-    <section class="velvet card">
+    <section class="velvet card" ${fold('rel-spice', { open: false })}>
       <h2 class="display sm">Spice check</h2>
       <p class="muted small">With many partners, sex scenes start to repeat: the same moves, phrases and body beats. Mark scenes as "Steamy scene" in Write (Scene tab), then check them here.</p>
       <div class="row-actions">

@@ -8,6 +8,7 @@ import { mountDevelop } from './develop.js';
 import { rolesFor, ROLES, roleLabel } from './roles.js';
 import { extrasBox, extrasClick } from './coach.js';
 import { narrationById } from './setup.js';
+import { fold } from './fold.js';
 
 const povStyle = p => narrationById(p.narration?.style)?.pov || 'multi';
 
@@ -27,11 +28,11 @@ export function renderCodex(main, p, entryId) {
           <a class="cx-item t-${e.type} ${entry === e ? 'on' : ''}" href="#/b/${p.id}/codex/${e.id}">
             <span>${esc(e.name)}</span>${e.type === 'character' && e.role && e.role !== 'bg' ? `<span class="chip role-chip">${esc(roleLabel(e.role, povStyle(p)))}</span>` : ''}${e.type === 'character' && e.voiceSample ? '<span class="chip gold" title="Has a voice sample">voice</span>' : ''}
           </a>`;
-        if (t.id !== 'character') return `<div class="cx-group"><div class="label small muted">${t.plural}</div>${items.map(item).join('')}</div>`;
+        if (t.id !== 'character') return `<div class="cx-group" ${group(t.id)}><div class="label small muted">${t.plural}</div>${items.map(item).join('')}</div>`;
         const order = id => { const i = ROLES.findIndex(r => r.id === id); return i < 0 ? 4.5 : i; };
         items = [...items].sort((a, b) => order(a.role) - order(b.role));
         const bg = items.filter(e => e.role === 'bg'), rest = items.filter(e => e.role !== 'bg');
-        return `${rest.length ? `<div class="cx-group"><div class="label small muted">${t.plural}</div>${rest.map(item).join('')}</div>` : ''}${bg.length ? `<div class="cx-group"><div class="label small muted">Background characters</div>${bg.map(item).join('')}</div>` : ''}`;
+        return `${rest.length ? `<div class="cx-group" ${group('character')}><div class="label small muted">${t.plural}</div>${rest.map(item).join('')}</div>` : ''}${bg.length ? `<div class="cx-group" ${group('bg')}><div class="label small muted">Background characters</div>${bg.map(item).join('')}</div>` : ''}`;
       }).join('')}
       ${p.codex.length ? '' : '<p class="muted small">Your Codex is empty. Add the people, places and things in your story, and Bookmagic will spot them as you write.</p>'}
     </aside>
@@ -104,6 +105,9 @@ export function renderCodex(main, p, entryId) {
   };
 }
 
+// A search shows every match, also in a list that was closed.
+const group = id => (state.ui.codexFilter ? '' : fold(`codex-list-${id}`));
+
 function appearances(p, entry) {
   return allScenes(p).map(x => ({ ...x, n: countMentions(entry, htmlToText(x.scene.html) + ' ' + x.scene.summary), isPov: x.scene.pov === entry.id }))
     .filter(x => x.n || x.isPov);
@@ -128,12 +132,12 @@ function overview(p) {
       ${CODEX_TYPES.map(t => `<div class="velvet stat"><span class="display gold-text">${p.codex.filter(e => e.type === t.id).length}</span><span class="label small">${t.plural}</span></div>`).join('')}
     </div>
     ${chars.length ? extrasBox(p) : ''}
-    ${chars.length ? `<h2 class="display sm">Voices</h2><div class="voice-grid">${chars.map(c => `
+    ${chars.length ? `<section class="fold-group" ${fold('codex-voices')}><h2 class="display sm">Voices</h2><div class="voice-grid">${chars.map(c => `
       <a class="velvet voice-card" href="#/b/${p.id}/codex/${c.id}">
         <span class="label">${esc(c.name)}</span>
         <span class="small ${c.voiceSample ? 'gold' : 'muted'}">${c.voiceSample ? `Voice sample: ${countWords(c.voiceSample)} words` : 'No voice sample yet'}</span>
         <span class="small muted">${appearances(p, c).length} scene${appearances(p, c).length === 1 ? '' : 's'}</span>
-      </a>`).join('')}</div>` : ''}`;
+      </a>`).join('')}</div></section>` : ''}`;
 }
 
 function rolePicker(p, e) {
@@ -168,7 +172,7 @@ function entryEditor(p, e) {
       <label class="lbl">Notes</label>
       <textarea class="field" rows="6" data-f="description" placeholder="Who or what is this? Appearance, history, secrets. The AI reads this when ${esc(e.name)} is in a scene.">${esc(e.description)}</textarea>
       ${isChar ? `
-      <div class="velvet card corners glow voice-box">
+      <div class="velvet card corners glow voice-box" ${fold('entry-voice')}>
         <div class="eyebrow label"><span class="diamond"></span>Voice</div>
         <label class="lbl">Voice sample <span class="muted" id="vs-count">${countWords(e.voiceSample)} words</span></label>
         <textarea class="field" rows="8" data-f="voiceSample" placeholder="Paste a paragraph or two that sounds exactly like ${esc(e.name)}. 100 to 400 words works best.">${esc(e.voiceSample)}</textarea>
@@ -177,11 +181,11 @@ function entryEditor(p, e) {
         <a class="link-btn" href="#/b/${p.id}/voice">Check ${esc(e.name)}'s scenes on the Voice page</a>
       </div>` : ''}
       ${interviewBox(p, e)}
-      <h2 class="display sm">Appears in</h2>
+      <section class="fold-group" ${fold('entry-appears')}><h2 class="display sm">Appears in</h2>
       ${apps.length ? `<div class="apps">${apps.map(x => `
         <a class="app-row" href="#/b/${p.id}/write/${x.scene.id}">
           <span>${esc(x.chapter.title)} · ${esc(x.scene.title)}</span>
           <span class="muted small">${x.isPov ? '<span class="chip gold">POV</span> ' : ''}${x.n}×</span>
-        </a>`).join('')}</div>` : '<p class="muted">Not named in any scene yet.</p>'}
+        </a>`).join('')}</div>` : '<p class="muted">Not named in any scene yet.</p>'}</section>
     </div>`;
 }

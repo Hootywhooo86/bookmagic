@@ -8,6 +8,7 @@ import { completeText, parseJsonLoose, pickModel } from './ai.js';
 import { providerById } from './providers.js';
 import { bookSystem } from './prompts.js';
 import { fileToText } from './extract.js';
+import { fold as foldAttrs } from './fold.js';
 
 const IV = id => ((state.ui.iv ||= {})[id] ||= {});
 const MAX_IMAGES = 8;
@@ -20,7 +21,7 @@ export function interviewBox(p, e) {
   const fresh = done.filter(x => !x.folded);
   const imgs = e.images || [], docs = e.docs || [];
   return `
-    <div class="velvet card iv-box" id="iv-box">
+    <div class="velvet card iv-box" id="iv-box" ${foldAttrs('entry-interview')}>
       <div class="eyebrow label"><span class="diamond"></span>Interview me</div>
       <p class="muted small">The AI asks you about ${esc(e.name)}, one question at a time, to find what you haven't decided yet. Tap an answer or type your own.</p>
       ${s.q ? `
@@ -43,7 +44,7 @@ export function interviewBox(p, e) {
           <div class="row-actions"><button class="btn-ghost label" data-iv="angle-ask" data-i="${i}">Ask me about this</button><button class="btn-ghost label" data-iv="angle-add" data-i="${i}">Add as a new entry</button></div></div>`).join('')}
         <button class="btn-ghost label" data-iv="angles-close">Close ideas</button></div>` : ''}
     </div>
-    <div class="velvet card iv-files">
+    <div class="velvet card iv-files" ${foldAttrs('entry-files')}>
       <div class="eyebrow label"><span class="diamond"></span>Photos and documents</div>
       <p class="muted small">Add pictures (a face, an outfit, a room) and documents (backstory, research). The AI reads the documents whenever ${esc(e.name)} is in a scene, and can turn a photo into notes.</p>
       ${imgs.length ? `<div class="iv-imgs">${imgs.map(im => `<figure><img src="${im.data}" alt="${esc(im.name)}"><figcaption><button class="btn-ghost label" data-iv="describe" data-id="${im.id}" ${s.busy ? 'disabled' : ''}>${s.busy === 'photo:' + im.id ? 'Looking…' : '✦ Describe'}</button><button class="btn-ghost label danger" data-iv="rm-img" data-id="${im.id}" title="Remove">✕</button></figcaption></figure>`).join('')}</div>` : ''}

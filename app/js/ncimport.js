@@ -5,6 +5,7 @@
 import { state, esc, toast, addProject, touch, go } from './app.js';
 import { uid, newScene, newCodexEntry, newProject, htmlToText, countWords } from './store.js';
 import { loadZip } from './extract.js';
+import { fold } from './fold.js';
 
 // ---------- reading the files ----------
 const TEXT_EXT = /\.(md|markdown|txt|json)$/i;
@@ -225,7 +226,7 @@ let parsed = null;
 
 export function importCard() {
   return `
-    <section class="velvet card" id="nc-card">
+    <section class="velvet card" id="nc-card" ${fold('nc-import')}>
       <h2 class="display sm">Import from Novelcrafter</h2>
       <p>Bring a book over from Novelcrafter: its acts, chapters and scenes, and your whole Codex (characters, places, objects and lore).</p>
       <details class="nc-how"><summary class="label">How to export from Novelcrafter</summary>

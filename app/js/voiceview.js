@@ -4,6 +4,7 @@ import { $, esc, touch, go } from './app.js';
 import { allScenes, htmlToText, countWords, uid } from './store.js';
 import { quickCheck } from './voice.js';
 import { howBox, handleHowClick } from './help.js';
+import { fold, foldAll } from './fold.js';
 
 export function renderVoice(main, p) {
   const chars = p.codex.filter(e => e.type === 'character');
@@ -28,6 +29,8 @@ export function renderVoice(main, p) {
       'For line-by-line notes and fixes, open a scene and use the <b>Voice</b> tab on the right.',
     ])}
 
+    ${foldAll()}
+    <section class="fold-group" ${fold('voice-scores')}><h2 class="display sm">Scores</h2>
     <div class="voice-top">
       <div class="velvet card corners glow book-score">
         <span class="label small">Whole book</span>
@@ -47,7 +50,8 @@ export function renderVoice(main, p) {
       </div>
     </div>
 
-    <h2 class="display sm">Scene by scene</h2>
+    </section>
+    <section class="fold-group" ${fold('voice-scenes')}><h2 class="display sm">Scene by scene</h2>
     ${rows.length ? `<div class="vtable">${rows.map(r => `
       <a class="vrow" href="#/b/${p.id}/write/${r.scene.id}">
         <span class="vname"><span class="muted small">${esc(r.chapter.title)}</span><br>${esc(r.scene.title)}</span>
@@ -56,7 +60,8 @@ export function renderVoice(main, p) {
         <span class="small muted vnote">${r.q ? esc(r.q.hits.length ? `Pinned rule broken: "${r.q.hits[0].phrase}"` : (r.q.notes[0]?.text || r.q.verdict)) : ''}</span>
       </a>`).join('')}</div>` : `<p class="muted">Set a point of view on your scenes (Write → Scene tab) to check them here.</p>`}
 
-    <h2 class="display sm">Corrections that stick</h2>
+    </section>
+    <section class="fold-group" ${fold('voice-corrections')}><h2 class="display sm">Corrections that stick</h2>
     <p class="lede">Tell it once and it remembers. Put a word in quotes after "never" and the check flags it every time, e.g. <i>Mara never says "actually"</i>. The AI also follows these when it drafts.</p>
     <div class="velvet card">
       <div class="corr-row">
@@ -67,7 +72,7 @@ export function renderVoice(main, p) {
       ${p.corrections.length ? p.corrections.map(c => `
         <div class="corr"><span class="diamond"></span><div>${esc(c.text)} <span class="muted small">${c.characterId ? '· ' + esc(p.codex.find(e => e.id === c.characterId)?.name || '') : '· everyone'}</span></div><button class="x" data-v="unpin" data-id="${c.id}" title="Remove">✕</button></div>`).join('')
         : '<p class="empty">No corrections pinned yet.</p>'}
-    </div>
+    </div></section>
   </div>`;
 
   const pin = () => {

@@ -15,6 +15,7 @@ import { layoutView, refreshLayout, handleLayoutClick, handleLayoutChange, handl
 import { featureOn } from './app.js';
 import { enablePlanDrag, nameButton, handleRenameClick } from './plandrag.js';
 import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
+import { fold, foldAll } from './fold.js';
 
 export function renderPlan(main, p) {
   const povFilter = state.ui.povFilter || '';
@@ -45,7 +46,7 @@ export function renderPlan(main, p) {
         </details>
       </div>
       <div class="plan-side">
-      <div class="velvet goals-card">
+      <div class="velvet goals-card" ${fold('goals')}>
         <div class="label small">Goals</div>
         <label class="small">Words a day <input class="field sm" type="number" min="0" step="50" data-goal="daily" value="${p.goals.daily}"></label>
         <label class="small">How many chapters? <select class="field sm" data-plan="chapters">${chapterOptions(goalCh)}</select></label>
@@ -59,6 +60,7 @@ export function renderPlan(main, p) {
     ${howBox('plan', 'What is the Plan?', [
       'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
       '<b>Book layout</b> shows the whole set: singles, duets and trilogies, how long each book is, and which months it covers.',
+      'Too much at once? Press the <b>arrow</b> beside any heading, act or chapter to close it, and again to open it. Bookmagic remembers what you left open.',
       'Type in a card to write a short summary of what happens. It saves as you type.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
       'Click any act, chapter or scene name to change it.',
@@ -67,12 +69,13 @@ export function renderPlan(main, p) {
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
       'Fill in <b>Relationships</b> and <b>Layers</b> first: the plan is built from them and from the <b>Story map</b>. Then press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
     ])}
+    ${foldAll()}
     ${layoutView(p)}
     ${storyMap(p)}
     ${timelineView(p)}
     ${featureOn('calendar') ? calendarView(p) : ''}
     ${seriesOf(p) && !p.fullManuscript ? `
-    <section class="velvet card recap">
+    <section class="velvet card recap" ${fold('recap', { open: false })}>
       <div class="row-between"><h2 class="display sm">Recap for the next book</h2><span class="muted small">Book ${p.bookNo} of ${esc(seriesOf(p).name)}</span></div>
       <p class="muted small">What later books in the series need to remember: where every relationship stands, who knows what, open threads. The AI reads it whenever it writes the books that come after this one.</p>
       <textarea class="field" rows="6" data-book="recap" placeholder="Write it yourself, or press the button and the AI writes it from your scene summaries.">${esc(p.recap || '')}</textarea>
@@ -86,10 +89,10 @@ export function renderPlan(main, p) {
       <button class="btn btn-outline sm" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>
     </div>
     ${p.acts.map(a => `
-      <section class="plan-act" data-act="${a.id}">
+      <section class="plan-act" data-act="${a.id}" ${fold(`act:${a.id}`)}>
         <h2 class="display sm">${nameButton('act', a)}</h2>
         ${a.chapters.map(c => `
-          <div class="plan-ch" data-chapter="${c.id}">${markLine(p, c.id)}
+          <div class="plan-ch" data-chapter="${c.id}" ${fold(`ch:${c.id}`)}>${markLine(p, c.id)}
             <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${nameButton('chapter', c)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + s.words, 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span></div>
             <div class="cards">
               ${c.scenes.map(s => {

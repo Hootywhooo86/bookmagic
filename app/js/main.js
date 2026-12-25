@@ -24,6 +24,7 @@ import { exportBook } from './export.js';
 import { renderMemory } from './memory.js';
 import { seedPresets, presetForBook } from './presets.js';
 import { suggestedModel } from './providers.js';
+import { startFolds } from './fold.js';
 
 const TABS = [
   { id: 'write', label: 'Write' },
@@ -323,6 +324,7 @@ hooks.afterPull = changedOpen => {
   if (r === 'library' || r === 'account' || (changedOpen && r !== 'settings' && r !== 'new')) route();
 };
 
+startFolds($('#app'));
 boot().then(loadSeries).then(loadBackup).then(loadDrive).then(handleAuthRedirect).then(route).then(startSync).catch(err => {
   $('#app').innerHTML = `<div class="wrap-wide"><p>Bookmagic could not open its storage in this browser: ${esc(err.message)}. Private browsing windows can block it.</p></div>`;
 });

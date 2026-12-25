@@ -11,6 +11,7 @@ import { fileToText, ACCEPT } from './extract.js';
 import { genreText, narrationText } from './setup.js';
 import { styleBlock } from './style.js';
 import { roleWords } from './roles.js';
+import { fold } from './fold.js';
 
 const clip = (s, n) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
 const MAX_REFS = 3, KEEP = 20000;
@@ -270,7 +271,7 @@ export function extrasBox(p) {
   const bg = p.codex.filter(e => e.type === 'character' && e.role === 'bg');
   const list = s.book === p.id ? s.list || [] : null;
   return `
-    <div class="velvet card extras">
+    <div class="velvet card extras" ${fold('codex-extras')}>
       <div class="eyebrow label"><span class="diamond"></span>Background characters</div>
       <p class="muted small">Teammates, classmates, the bartender: anyone you named in passing. Bookmagic can find them in your chapters, so their names, looks and lines stay the same, and they're ready to use in a later book.${p.seriesId ? ' In a series they are shared with every book.' : ''}</p>
       ${bg.length ? `<p class="small">In your Codex: ${bg.map(e => `<a href="#/b/${p.id}/codex/${e.id}">${esc(e.name)}</a>`).join(', ')}</p>` : ''}

@@ -6,6 +6,7 @@ import { signedIn } from './sync.js';
 import { AUTO_MODES, autoMode, MOOD_WORD_MODES } from './mood.js';
 import { DEFAULT_INSTRUCTIONS, instructionsFor } from './instructions.js';
 import { presets, activePreset, savePreset, applyPreset, deletePreset, presetChanged } from './presets.js';
+import { fold } from './fold.js';
 
 const TASKS = [
   { id: 'draft', short: 'Banter, plot and everyday scenes.', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
@@ -148,7 +149,7 @@ export function renderSettings(main) {
         : '<p class="muted small"><span class="good">☁ Saved to your account</span>, keys included (stored encrypted). They load by themselves on any device where you sign in.</p>'}
     </div>
 
-    <section class="velvet card corners glow">
+    <section class="velvet card corners glow" ${fold('ai-tasks')}>
       <h2 class="display sm">Which AI does what</h2>
       ${connected.length ? '' : '<p class="muted" style="margin-top:8px">Connect a provider below first. New here? Groq has a free tier, and OpenRouter gives you every major model with one key.</p>'}
       <p class="muted small badge-legend" style="margin-top:8px">What each model is best at: ${Object.values(BADGES).map(b => `<span class="nowrap">${b.emoji} ${esc(b.label)}</span>`).join(' · ')}. In each list, ★ marks the models that are best for that job; they come first.</p>
@@ -175,8 +176,8 @@ export function renderSettings(main) {
       <p class="legend muted small">★ best for prose · ☆ recommended for something specific · "Check name" means press Load models to confirm the name with your account</p>
     </section>
 
-    <h2 class="display sm section-title">Providers</h2>
-    <div class="providers">${PROVIDERS.map(providerCard).join('')}</div>
+    <section ${fold('ai-providers')}><h2 class="display sm section-title">Providers</h2>
+    <div class="providers">${PROVIDERS.map(providerCard).join('')}</div></section>
 
     <p class="muted small fine">Running Ollama or LM Studio? Browsers only let a website talk to them when they allow it: start Ollama with <code>OLLAMA_ORIGINS=${esc(location.origin)}</code>, or turn on CORS in LM Studio's server settings.</p>
   </div>`;

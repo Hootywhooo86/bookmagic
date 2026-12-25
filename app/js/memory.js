@@ -6,6 +6,7 @@ import { state, $, $$, esc, touch, toast, persistSettings } from './app.js';
 import { allScenes, htmlToText, countWords, uid } from './store.js';
 import { completeText, pickModel } from './ai.js';
 import { howBox, handleHowClick } from './help.js';
+import { fold, foldAll } from './fold.js';
 
 const MIN_WORDS = 120;
 
@@ -72,14 +73,15 @@ export function renderMemory(main, p) {
       'When a scene changes a lot, its note is marked <b>Out of date</b>. With automatic refresh on, it is rewritten when you leave the scene (a fraction of a cent each).',
       'If you edit a note yourself, your words are kept.',
     ])}
+    ${foldAll()}
     <div class="row-actions" style="margin:14px 0">
       <button class="btn btn-gold sm" data-mem="all" ${need.length ? '' : 'disabled'}>Refresh ${need.length} out-of-date note${need.length === 1 ? '' : 's'}</button>
       <label class="small"><input type="checkbox" data-mem-auto ${autoMemoOn() ? 'checked' : ''}> Refresh automatically when I leave a scene</label>
     </div>
-    <section class="velvet card">
+    <section class="velvet card" ${fold('memory-scenes')}>
       <h2 class="display sm">Scene by scene</h2>
       ${scenes.map(({ chapter, scene }) => {
-        const head = chapter !== lastCh ? `<h3 class="label gold" style="margin-top:18px">${esc(chapter.title)}</h3>` : '';
+        const head = chapter !== lastCh ? `${lastCh ? '</div>' : ''}<div ${fold(`mem:${chapter.id}`)}><h3 class="label gold" style="margin-top:18px">${esc(chapter.title)}</h3>` : '';
         lastCh = chapter;
         const st = memoState(scene);
         return `${head}<div class="mem-row" data-scene="${scene.id}">
@@ -87,9 +89,9 @@ export function renderMemory(main, p) {
             ${st !== 'short' ? `<button class="link-btn" data-mem="one" data-id="${scene.id}">↻ Refresh</button>` : ''}</div>
           <textarea class="field" rows="3" data-mem-text="${scene.id}" placeholder="${st === 'short' ? 'Write more of the scene first.' : 'No note yet.'}">${esc(memoText(scene))}</textarea>
         </div>`;
-      }).join('')}
+      }).join('')}${scenes.length ? '</div>' : ''}
     </section>
-    <section class="velvet card" style="margin-top:18px">
+    <section class="velvet card" style="margin-top:18px" ${fold('memory-facts')}>
       <h2 class="display sm">Story facts</h2>
       <p class="muted small">Things that are always true. The AI gets the ones about the people in each scene, plus the general ones. Fixes made with "Fix everywhere" are saved here too.</p>
       ${p.facts.map(f => `<div class="mem-fact"><input class="field" data-fact="${f.id}" value="${esc(f.text)}"><button class="btn-ghost label" data-fact-del="${f.id}">Remove</button></div>`).join('')}

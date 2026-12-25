@@ -30,6 +30,7 @@ It ends on a hook, a question or heat.`;
 export function blendBlock(p) { return ensureStyle(p).blend === false ? '' : BLEND; }
 import { tasteBlock, marksForSheet, markCard, handleMarkClick, ensureMarks, renderReader } from './taste.js';
 import { laddersCard, handleLadderClick, handleLadderChange } from './ladder.js';
+import { fold, foldAll } from './fold.js';
 
 export function ensureStyle(p) {
   p.style ||= { houseRules: '', formula: '', writing: '', sources: [], sheet: '', sheetDate: 0 };
@@ -104,18 +105,19 @@ export function renderStyle(main, p, item = null) {
       'Press <b>Build my style sheet</b>. The AI studies everything and writes a precise style sheet. You can edit it.',
       '<b>Story facts</b> are things that are true in your story. Fixes you make with "Fix everywhere" are saved here too.',
     ])}
+    ${foldAll()}
     <div class="style-grid">
-      <section class="velvet card">
+      <section class="velvet card" ${fold('style-rules')}>
         <h2 class="display sm">House rules</h2>
         <p class="muted small">Always followed, whatever else happens. One per line.</p>
         <textarea class="field" rows="7" data-s="houseRules" placeholder="e.g.&#10;Explicit sex scenes are welcome: write them fully and on the page.&#10;Never use the words 'orbs', 'core' or 'member'.&#10;No head-hopping inside a scene.">${esc(s.houseRules)}</textarea>
       </section>
-      <section class="velvet card">
+      <section class="velvet card" ${fold('style-formula')}>
         <h2 class="display sm">Chapter formula</h2>
         <p class="muted small">How a chapter is built, if you have a pattern.</p>
         <textarea class="field" rows="7" data-s="formula" placeholder="e.g.&#10;2,500 to 3,500 words.&#10;Open in the middle of action.&#10;POV alternates between Rosa and Callum.&#10;End every chapter on a hook or a heated moment.">${esc(s.formula)}</textarea>
       </section>
-      <section class="velvet card wide corners">
+      <section class="velvet card wide corners" ${fold('style-musts', { open: false })}>
         <h2 class="display sm">Every chapter must…</h2>
         <p class="muted small">What every chapter needs, one per line. The AI works toward all of them whenever it writes, and you can check any chapter against them.</p>
         <textarea class="field" rows="6" data-s="musts" placeholder="e.g.&#10;The plot moves forward.&#10;At least one relationship layer moves.&#10;A small moment of connection with a love interest.&#10;Ends on a hook or heat.">${esc(s.musts || '')}</textarea>
@@ -129,12 +131,12 @@ export function renderStyle(main, p, item = null) {
         </div>
         ${mustCheckView(p)}
       </section>
-      <section class="velvet card wide">
+      <section class="velvet card wide" ${fold('style-words', { open: false })}>
         <h2 class="display sm">Your style, in your words</h2>
         <p class="muted small">Describe how you want it to read. Paste your old Novelcrafter style guide here if you have one.</p>
         <textarea class="field" rows="6" data-s="writing" placeholder="e.g. Close and steamy. Short punchy sentences in tense moments, longer flowing ones in intimate scenes. Lots of internal thought. Banter-heavy dialogue.">${esc(s.writing)}</textarea>
       </section>
-      <section class="velvet card wide">
+      <section class="velvet card wide" ${fold('style-examples', { open: false })}>
         <h2 class="display sm">Style examples</h2>
         <p class="muted small">Upload writing whose style, POV or chapter shape you want the AI to learn from. PDF, Word (.docx), text or Markdown. Files stay in your browser.</p>
         <div class="row-actions">
@@ -155,19 +157,19 @@ export function renderStyle(main, p, item = null) {
             <button class="x" data-sa="del-source" data-id="${x.id}" title="Remove">✕</button>
           </div>`).join('') : '<p class="empty">No examples yet.</p>'}</div>
       </section>
-      <section class="velvet card wide" id="loves">
+      <section class="velvet card wide" id="loves" ${fold('style-loves', { open: false })}>
         <h2 class="display sm">What you love, and why</h2>
         <p class="muted small">Moments you marked while reading. The AI names each one and turns it into a how-to it follows in every chapter, in your book's own words. Open a book with <b>📖 Read &amp; mark</b> to add more.</p>
         <div class="tmarks">${marks.length ? marks.slice().reverse().map(m => markCard(m)).join('') : '<p class="empty">Nothing marked yet.</p>'}</div>
       </section>
       ${laddersCard(p)}
-      <section class="velvet card wide corners glow">
+      <section class="velvet card wide corners glow" ${fold('style-sheet', { open: false })}>
         <div class="row-between"><h2 class="display sm">Style sheet</h2>
           <button class="btn btn-gold sm" data-sa="build">${s.sheet ? '✦ Rebuild from everything above' : '✦ Build my style sheet'}</button></div>
         <p class="muted small">${s.sheet ? `Built ${new Date(s.sheetDate).toLocaleDateString()}. The AI follows this in every request. Edit it freely.` : 'The AI studies your rules, your words and your examples, and writes a precise style sheet here. Until then, it follows "Your style, in your words".'}</p>
         <textarea class="field" rows="${s.sheet ? 16 : 4}" data-s="sheet" placeholder="Your style sheet will appear here.">${esc(s.sheet)}</textarea>
       </section>
-      <section class="velvet card wide">
+      <section class="velvet card wide" ${fold('style-facts', { open: false })}>
         <h2 class="display sm">Story facts</h2>
         <p class="muted small">Things that are true in your story. The AI never contradicts them. Fixes made with "Fix everywhere" land here.</p>
         <div class="corr-row"><input class="field" id="fact-in" placeholder="e.g. Callum's eyes are green. Rosa has a scar on her left wrist."><button class="btn btn-gold sm" data-sa="add-fact">Add fact</button></div>
