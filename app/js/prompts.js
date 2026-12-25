@@ -3,7 +3,7 @@
 //      It is identical for every request in a book, which is what stops style drift.
 //   2. The voice lock: the POV character's voice, plus how the other narrators sound so they don't leak in.
 //   3. The scene: story so far, Codex entries in play, the previous scene's ending, the beats.
-import { allScenes, findScene, htmlToText } from './store.js';
+import { allScenes, findScene, htmlToText, wordsPerScene } from './store.js';
 import { mentionsIn } from './codex.js';
 import { narrationText, genreText } from './setup.js';
 import { styleBlock, blendBlock } from './style.js';
@@ -187,9 +187,10 @@ export function continuePrompt(p, sceneId, { words = 250, instruction = '' } = {
   };
 }
 
-export function beatsPrompt(p, sceneId, { words = 900 } = {}) {
+export function beatsPrompt(p, sceneId, { words = wordsPerScene(p) } = {}) {
   const { context, focus } = sceneContext(p, sceneId);
   return {
+    maxTokens: Math.max(4000, words * 2 + 1000), // enough for the whole scene, also when the key can't take a bigger limit
     system: writerSystem(p, focus),
     messages: [{ role: 'user', content: `${context}\n\nWrite this whole scene from its beats, about ${words} words. Hit every beat, in order. Keep the narrator voice, tense, rhythm and vocabulary of the end of the previous scene, even if this scene's mood is different: one writer, start to finish.` }],
   };

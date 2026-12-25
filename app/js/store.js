@@ -80,6 +80,14 @@ export function newProject(title = 'Untitled book', author = '') {
 export const WORDS_PER_CHAPTER = 3000;
 export const chapterTarget = p => Math.max(3, Math.min(200, Number(p.chapterGoal) || Math.round((p.goals?.total || 80000) / WORDS_PER_CHAPTER)));
 
+// How long each scene should be for the finished book to reach the length it is planned at. A long scene is
+// still one AI reply, so it stays under 4,000 words. Until most of the book is planned, a scene is 900 words.
+export function wordsPerScene(p) {
+  const n = allScenes(p).length;
+  if (n < chapterTarget(p) * 0.6) return 900;
+  return Math.max(500, Math.min(4000, Math.round((p.goals?.total || 80000) / n / 100) * 100));
+}
+
 // ---------- helpers over the manuscript tree ----------
 export function allScenes(p) {
   const out = [];

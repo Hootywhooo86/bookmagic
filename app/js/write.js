@@ -34,6 +34,7 @@ export function leaveWrite() {
 // Show a scene in the editor (used by Autopilot as it moves from scene to scene).
 export const writeHost = {
   current: () => W?.sceneId,
+  picked: id => !!W?.manualMood?.[id], // the author chose this scene's mode by hand
   show(id) {
     if (!W || !findScene(W.p, id)) return;
     history.replaceState(null, '', `#/b/${W.p.id}/write/${id}`);
