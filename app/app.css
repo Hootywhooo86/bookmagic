@@ -1066,3 +1066,22 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .plan-steps .row-between p{margin:0; flex:1 1 320px;}
 .built-from{display:flex; flex-wrap:wrap; gap:4px 16px; margin-top:12px; padding-top:10px; border-top:1px solid var(--hair);}
 .lane-h .lane-arc{display:block; width:100%; margin-top:6px; resize:vertical; font-weight:400;}
+
+/* villain arcs and other storylines (arcs.js) */
+.arc{border:1px solid var(--hair); border-left:4px solid var(--gold); padding:14px 16px; margin:14px 0;}
+.arc-head{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+.arc-head .field{flex:1 1 240px; width:auto;}
+.arc-head .x, .arc-move .x{color:var(--rose);}
+.arc-grid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px 24px; margin-top:12px;}
+.arc-grid textarea.field{width:100%; font-family:var(--body); line-height:1.5;}
+.arc-grid .lbl{display:block; margin-top:10px;}
+.arc-meta{margin-top:10px;}
+.arc-redeem{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0;}
+.arc-points{list-style:decimal; padding-left:24px; margin:8px 0; display:grid; gap:8px;}
+.arc-points li > .field{width:calc(100% - 92px); vertical-align:top;}
+.arc-move{display:inline-flex; gap:2px; width:84px; justify-content:flex-end;}
+.arc-move button{padding:4px 7px;}
+.arc-move button:disabled{opacity:.3;}
+.arc-ideas{margin-top:12px;}
+.arc-redeem .seg button{padding:6px 12px; white-space:nowrap;}
+@media (max-width:1000px){.arc-grid{grid-template-columns:minmax(0,1fr);}}
