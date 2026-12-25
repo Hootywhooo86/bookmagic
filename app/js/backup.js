@@ -10,6 +10,7 @@ import { currentSetup } from './setup.js';
 import { state, hooks, esc, toast, download } from './app.js';
 import { idb } from './store.js';
 import { driveStatus, driveCard, driveClick } from './gdrive.js';
+import { fold } from './fold.js';
 
 export const canUseFolder = () => typeof window.showDirectoryPicker === 'function';
 const B = () => (state.backup ||= { lastAt: 0, handle: null, folderName: '', permission: '', persisted: null, usage: null });
@@ -185,7 +186,7 @@ export function renderBackup(main) {
 
     ${driveCard()}
 
-    <section class="velvet card ${b.handle && b.permission === 'granted' ? '' : 'corners glow'}">
+    <section class="velvet card ${b.handle && b.permission === 'granted' ? '' : 'corners glow'}" ${fold('bk-auto')}>
       <h2 class="display sm">Automatic backups to a folder</h2>
       ${canUseFolder() ? (b.handle ? `
         <p>${b.permission === 'granted' ? '<span class="good">✓ On.</span>' : '<span class="bad">Paused.</span> Your browser asks again after a restart.'} Saving to the folder <b>${esc(b.folderName)}</b>, one file per day, keeping the last 14 days.</p>
@@ -202,7 +203,7 @@ export function renderBackup(main) {
         <p class="muted small">${b.lastAt ? `Last backup ${new Date(b.lastAt).toLocaleString()}.` : 'No backup yet.'}</p>`}
     </section>
 
-    <section class="velvet card">
+    <section class="velvet card" ${fold('bk-hand')}>
       <h2 class="display sm">By hand</h2>
       <div class="row-actions">
         <button class="btn btn-outline sm" data-bk="download">Download a backup</button>
@@ -211,7 +212,7 @@ export function renderBackup(main) {
       <p class="muted small">A backup holds every book, every draft, your series, Codex, style guides and settings. Your AI keys are never put in a backup, so you'll paste them in again after restoring on a new computer.</p>
     </section>
 
-    <section class="velvet card">
+    <section class="velvet card" ${fold('bk-browser')}>
       <h2 class="display sm">This browser</h2>
       <p>${b.persisted ? '<span class="good">✓ Protected.</span> The browser has agreed not to clear Bookmagic\'s storage to free up space.' : b.persisted === false ? '<span class="bad">Not protected yet.</span> The browser may clear storage when space runs low. Keep automatic backups on. Installing Bookmagic as an app usually turns protection on.' : 'This browser does not say whether storage is protected. Keep backups on.'}</p>
       <p class="muted small">${state.projects.length} book${state.projects.length === 1 ? '' : 's'}, ${words.toLocaleString()} words${b.usage ? `, using ${mb(b.usage.usage || 0)} MB of ${Math.round((b.usage.quota || 0) / 1073741824)} GB available` : ''}.</p>

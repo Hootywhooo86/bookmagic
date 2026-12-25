@@ -9,6 +9,7 @@ import { completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { chaptersOf, ensureRel } from './relations.js';
 import { relevant } from './focus.js';
+import { fold } from './fold.js';
 
 const T = () => (state.ui.tl ||= { view: 'list', lane: '' });
 const COLORS = ['#c59a5c', '#d98c7f', '#7fa877', '#7f9fcf', '#b48ac6', '#cdb34f', '#66b5a8', '#d0875a', '#9a918a', '#e68aa8'];
@@ -368,8 +369,8 @@ export function timelineView(p) {
   };
   const addButton = '<button class="btn btn-outline sm" data-tl="new">+ Add a moment</button>';
   return `
-    <section class="velvet card timeline" id="timeline">
-      <div class="row-between"><h2 class="display sm">Timeline</h2>
+    <section class="velvet card timeline" id="timeline" ${fold('timeline', { open: false })}>
+      <div class="row-between"><h2 class="display sm">Timeline</h2>${bad.length ? `<span class="chip warn">${bad.length} to check</span>` : ''}
         <div class="seg">${['list', 'lanes'].map(v => `<button class="${t.view === v ? 'on' : ''}" data-tl="view" data-v="${v}">${v === 'list' ? 'In order' : 'Side by side'}</button>`).join('')}</div></div>
       <p class="muted small">Everything that happens, in order, across every layer: backstory, events, and who finds out what. The AI pulls it from your Story map and keeps it in the order you described. Drag a moment to put it in another chapter, press <b>Edit</b> to change it, or <b>Add a moment</b> of your own. When someone finds out something in a chapter, "Who knows what" updates too.</p>
       <div class="row-actions">

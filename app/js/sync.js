@@ -10,6 +10,7 @@ import { driveCard, driveClick } from './gdrive.js';
 import { importCard, wireImport } from './ncimport.js';
 import { featuresCard, wireFeatures } from './features.js';
 import { costsCard, fillCosts } from './costs.js';
+import { fold, foldAll } from './fold.js';
 
 export const SB_URL = 'https://egyyyirkunmbrqmxhcoc.supabase.co';
 export const SB_KEY = 'sb_publishable_NZqB3ApvM811yECUUIOcRA_6mOgsV0d';
@@ -510,7 +511,8 @@ export function renderAccount(main) {
       <div class="eyebrow label"><span class="diamond"></span>Account</div>
       <h1 class="display">Your books, on every device</h1>
       <p class="lede">You're signed in as <b>${esc(userEmail())}</b>. Every book, series and draft is saved to your private account and appears on any computer where you sign in.</p>
-      <section class="velvet card corners glow">
+      ${foldAll()}
+      <section class="velvet card corners glow" ${fold('acc-saving')}>
         <h2 class="display sm">Saving to your account</h2>
         <p id="sync-state">${stateLine()}</p>
         <p class="muted small">Bookmagic saves to your account by itself: 10 seconds after you stop typing, when you come back to the tab, and every couple of minutes. Without internet you keep writing as normal, and it catches up when you're back online.</p>
@@ -519,14 +521,14 @@ export function renderAccount(main) {
       ${costsCard()}
       ${featuresCard()}
       ${importCard()}
-      <section class="velvet card" id="keys-card"><h2 class="display sm">AI keys on every device</h2><p class="muted small">Checking…</p></section>
+      <section class="velvet card" id="keys-card" ${fold('acc-keys')}><h2 class="display sm">AI keys on every device</h2><p class="muted small">Checking…</p></section>
       ${driveCard()}
-      <section class="velvet card" id="cloud-card">
+      <section class="velvet card" id="cloud-card" ${fold('acc-cloud')}>
         <h2 class="display sm">Cloud backups</h2>
         <p>Besides the live copy, your account keeps <b>one copy of each book per day for the last ${KEEP_DAYS} days</b>. If something goes wrong, restore any of them as a separate copy, so your current book is never overwritten.</p>
         <div id="cloud-list"><button class="btn btn-outline sm" data-acc="cloud-list">Show my cloud backups</button></div>
       </section>
-      <section class="velvet card">
+      <section class="velvet card" ${fold('acc-know')}>
         <h2 class="display sm">Good to know</h2>
         <ul class="plain-list">
           <li><b>What's saved to your account:</b> every book with all its drafts, chapters and scenes, the Codex, your style guide and uploaded examples, the plan, timeline, relationships and secrets, AI chats, your series, your AI settings (providers, model choices, creativity, light or dark mode) and your AI keys.</li>

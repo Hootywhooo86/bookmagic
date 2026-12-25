@@ -2,6 +2,7 @@
 // so you can revise freely, switch back, or pull back an earlier version of any single scene.
 import { touch, toast } from './app.js';
 import { allScenes, uid, projectWords, htmlToText, countWords } from './store.js';
+import { fold } from './fold.js';
 
 export function ensureDrafts(p) {
   p.drafts ||= [];
@@ -56,7 +57,7 @@ export function sceneVersions(p, sceneId) {
 export function draftsCard(p) {
   ensureDrafts(p);
   return `
-    <div class="velvet drafts-card">
+    <div class="velvet drafts-card" ${fold('drafts')}>
       <div class="label small">Drafts</div>
       <div class="draft-now"><span class="chip gold">Writing</span> <input class="field xs draft-name" data-draft="name" value="${p.draftName}" title="Rename this draft"> <span class="muted small">${projectWords(p).toLocaleString()} words</span></div>
       ${p.drafts.slice().reverse().map(d => `

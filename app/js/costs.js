@@ -2,6 +2,7 @@
 // reports for the whole key (every device). Shown on the Account page, always.
 import { idb } from './store.js';
 import { state, esc } from './app.js';
+import { fold } from './fold.js';
 
 const KEY = 'costs';
 const MAX = 400;
@@ -39,7 +40,7 @@ async function openRouterKey() {
 }
 
 export function costsCard() {
-  return `<section class="velvet card" id="costs-card"><h2 class="display sm">Credits and costs</h2><p class="muted small">Loading…</p></section>`;
+  return `<section class="velvet card" id="costs-card" ${fold('costs')}><h2 class="display sm">Credits and costs</h2><p class="muted small">Loading…</p></section>`;
 }
 
 export async function fillCosts() {

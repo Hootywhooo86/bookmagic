@@ -6,6 +6,7 @@
 import { touch, toast, esc } from './app.js';
 import { findScene, findChapter } from './store.js';
 import { keepMark } from './split.js';
+import { openFold } from './fold.js';
 import { moveMoment, stepMoment, placeOf } from './timeline.js';
 
 const START = 6;    // pixels the pointer travels before a press becomes a drag
@@ -50,6 +51,7 @@ function dropSpot(main, kind, x, y) {
   if (kind === 'chapter') {
     const act = nearest([...main.querySelectorAll('.plan-act')]);
     if (!act) return null;
+    if ('folded' in act.el.dataset) return { toId: act.el.dataset.act, beforeId: '', mark: act.el.querySelector('h2'), after: true }; // closed: goes at its end
     const over = nearest([...act.el.querySelectorAll('.plan-ch')]);
     if (!over) return { toId: act.el.dataset.act, beforeId: '', mark: act.el.querySelector('h2'), after: true };
     const after = y > over.r.top + over.r.height / 2;
@@ -66,8 +68,9 @@ function dropSpot(main, kind, x, y) {
     const next = after ? items[items.indexOf(over.el) + 1] : over.el;
     return { toId: group.el.dataset.place, beforeId: next?.dataset.tlId || '', mark: over.el, after };
   }
-  const ch = nearest([...main.querySelectorAll('.plan-ch')]);
+  const ch = nearest([...main.querySelectorAll('.plan-act:not([data-folded]) .plan-ch')]);
   if (!ch) return null;
+  if ('folded' in ch.el.dataset) return { toId: ch.el.dataset.chapter, beforeId: '', mark: ch.el, after: true }; // closed: goes at its end
   const card = nearest([...ch.el.querySelectorAll('.scard')]);
   const isScene = !!card.el.dataset.scene;
   const after = isScene && x > card.r.left + card.r.width / 2;
@@ -195,6 +198,7 @@ export function enablePlanDrag(main, p, rerender) {
     const to = stays ? home : homes[homes.indexOf(home) + step];
     if (!to) return;
     const before = stays ? inside(home)[step < 0 ? i - 1 : i + 2] : step > 0 ? inside(to)[0] : null;
+    if (!stays) openFold(`${card ? 'ch' : 'act'}:${to.id}`); // so the moved one stays in view
     if (finish(kind, id, to.id, before?.id || '')) main.querySelector(`[data-${kind}="${id}"] .grip`)?.focus();
   };
 }

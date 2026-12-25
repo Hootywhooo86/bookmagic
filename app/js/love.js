@@ -13,6 +13,7 @@ import { applyMap } from './layers.js';
 import { layerRows, isLoveKind, otherCouples } from './couples.js';
 import { keepCopy } from './drafts.js';
 import { ensureTimeline, laneByName, rankedTimeline, timelineForPlanning } from './timeline.js';
+import { fold } from './fold.js';
 
 const V = () => (state.ui.lv ||= {});
 const ROLE = 'You are a story architect for romance and fiction authors. You make every couple fall in love on the page, one earned step at a time. Reply with JSON only.';
@@ -140,7 +141,7 @@ export function loveView(p) {
   const any = all.some(x => x.steps.length);
   const miss = any ? missing(p) : [];
   return `
-    <section class="velvet card love-card" id="love-story">
+    <section class="velvet card love-card" id="love-story" ${fold('love-story', { open: false })}>
       <h2 class="display sm">Falling in love</h2>
       <p class="muted small">Every step each couple takes, and the chapter where it happens. The same steps show in Relationships and in your timeline, and the AI follows them when it writes. Hover over a step to see what causes it. Not how you want it? Press <b>Change</b> next to a couple.</p>
       <div class="row-actions"><button class="btn btn-gold sm" data-love="connect" ${v.busy ? 'disabled' : ''}>${v.busy ? `Reading your plan… ${esc(v.step || '')}` : any ? '✦ Look for more love moments' : '✦ Connect the love story'}</button>

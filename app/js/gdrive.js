@@ -9,6 +9,7 @@ import { buildExport } from './export.js';
 import { buildDocx, DOCX_MIME } from './docx.js';
 import { signedIn, authToken, SB_URL, SB_KEY } from './sync.js';
 import { fullBackup, updatePill } from './backup.js';
+import { fold } from './fold.js';
 
 // The Google Cloud "OAuth client ID" for this site. It is public (not a secret). It can also be
 // pasted on the Backups page, which saves it in settings.
@@ -284,7 +285,7 @@ export function driveCard() {
   const d = D();
   const id = clientId();
   if (!id) return `
-    <section class="velvet card corners glow" id="drive-card">
+    <section class="velvet card corners glow" id="drive-card" ${fold('drive')}>
       <h2 class="display sm">Google Drive</h2>
       <p>Save every book straight into your Google Drive, automatically, 10 seconds after you stop typing.</p>
       <p class="muted small"><b>One-time setup:</b> Google needs a "client ID" for this website before it lets it save to Drive. Make one with the steps you were sent (it takes about 5 minutes), then paste it here.</p>
@@ -293,7 +294,7 @@ export function driveCard() {
       <div class="row-actions"><button class="btn btn-gold sm" data-gd="save-id">Save client ID</button></div>
     </section>`;
   if (!d.on) return `
-    <section class="velvet card corners glow" id="drive-card">
+    <section class="velvet card corners glow" id="drive-card" ${fold('drive')}>
       <h2 class="display sm">Google Drive</h2>
       <p>Connect once and Bookmagic saves to a <b>Bookmagic</b> folder in your Google Drive 10 seconds after you stop typing: each book as a Word file you can open in Google Docs, plus a backup file that can be restored here. The same files are updated each time, so they don't pile up.</p>
       <p class="muted small">Bookmagic only gets access to the files it creates. It can't see anything else in your Drive.</p>
@@ -301,7 +302,7 @@ export function driveCard() {
     </section>`;
   const st = driveStatus();
   return `
-    <section class="velvet card ${st.ok ? '' : 'corners glow'}" id="drive-card">
+    <section class="velvet card ${st.ok ? '' : 'corners glow'}" id="drive-card" ${fold('drive')}>
       <h2 class="display sm">Google Drive</h2>
       <p>${st.ok ? `<span class="good">✓ On${d.server ? ', and it stays connected' : ''}.</span> Saving to the <b>Bookmagic</b> folder in your Google Drive 10 seconds after you stop typing.${!d.server && signedIn() ? ' <b>Press Connect again once</b> and it stays connected for good, without asking every hour.' : !d.server ? ' Sign in to your Bookmagic account to keep it connected for good.' : ''}` : st.resume ? (signedIn() ? '<span class="bad">Paused.</span> Press Reconnect once and it stays connected from then on (any changes since are uploaded straight away).' : '<span class="bad">Paused.</span> Google signs you out after about an hour. Press Reconnect to carry on, or sign in to your Bookmagic account so it stays connected.') : `<span class="bad">Problem:</span> ${esc(d.error)}`}</p>
       <p class="muted small">${d.lastAt ? `Last saved ${new Date(d.lastAt).toLocaleString()}.` : 'Nothing saved yet.'} Each book is there as a Word file (.docx) and a .json backup, plus one full backup. The same files are updated each time, so they don't pile up. The day-by-day history is in your account.</p>

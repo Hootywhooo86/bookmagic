@@ -14,6 +14,7 @@ import { genreText, narrationText } from './setup.js';
 import { ensureStyle } from './style.js';
 import { lovers, chaptersOf } from './relations.js';
 import { ensureMarks } from './taste.js';
+import { fold } from './fold.js';
 
 export function ensureLadders(p) { const s = ensureStyle(p); s.ladders ||= []; return s.ladders; }
 
@@ -108,7 +109,7 @@ export function laddersCard(p) {
   const chs = chaptersOf(p);
   const ls = lovers(p);
   return `
-  <section class="velvet card wide" id="ladders">
+  <section class="velvet card wide" id="ladders" ${fold('style-ladders', { open: false })}>
     <h2 class="display sm">Tension ladders</h2>
     <p class="muted small">How a book you love builds tension, step by step: the look, the excuse to be close, the touch that lingers, the line crossed. The AI maps the steps (never the author's sentences). Then lay them over your chapters for one love interest, and the AI knows which step each chapter needs.</p>
     ${s.sources.length ? `<div class="corr-row">

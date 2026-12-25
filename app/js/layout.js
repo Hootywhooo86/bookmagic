@@ -14,6 +14,7 @@ import { bookParts } from './split.js';
 import { chaptersOf } from './relations.js';
 import { pagesOf, chapterTarget, setChapters, syncLengthFields, WORDS_PER_PAGE, WORDS_PER_CHAPTER } from './storymap.js';
 import { calendarOn } from './calendar.js';
+import { fold } from './fold.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const mon = m => MONTHS[m - 1].slice(0, 3);
@@ -235,7 +236,7 @@ export function layoutView(p) {
   const { L, real } = ensure(p);
   const ser = seriesOf(p);
   if (!L.groups.length) return `
-    <section class="velvet card layout" id="layout">
+    <section class="velvet card layout" id="layout" ${fold('book-layout', { open: false })}>
       <h2 class="display sm">Book layout</h2>
       <p class="muted small">See the shape of everything you plan to write: which books are singles, duets or trilogies, how long each one is, and which months of the story it covers. The AI follows it when it plans and writes.</p>
       <p class="small">What is ${ser ? `the series ${esc(ser.name)} made of` : `"${esc(p.title)}" part of`}? You can add more groups after this.</p>
@@ -288,7 +289,7 @@ export function layoutView(p) {
   const own = rows[base - 1];
   const calMonth = calendarOn(p) && own?.from && p.calendar.start ? Number(p.calendar.start.slice(5, 7)) : 0;
   return `
-    <section class="velvet card layout" id="layout">
+    <section class="velvet card layout" id="layout" ${fold('book-layout', { open: false })}>
       <div class="row-between"><h2 class="display sm">Book layout</h2><span class="muted small">${ser ? `Shared by every book in ${esc(ser.name)}` : 'Saves as you type'}</span></div>
       <p class="muted small">How long each book is, and which months of the story it covers. The AI follows it when it plans and writes.</p>
       <div id="lay-picture">${picture(p)}</div>

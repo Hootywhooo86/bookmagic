@@ -1035,3 +1035,26 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .layout .field{max-width:100%;}
 .lay-extra{margin-top:16px; display:grid; gap:12px;}
 @media (max-width:640px){.lay-line2 label{flex:1 1 40%;} .lay-line2 .field{width:100%;}}
+
+/* sections that open and close (fold.js) */
+[data-folded] > :not(:first-child){display:none !important;}
+.plan-ch[data-folded] > .plan-ch-title{display:flex !important;}
+/* closed: only the name and its notes stay in the heading, not its buttons */
+[data-folded] > .row-between:first-child > button, [data-folded] > .row-between:first-child > select, [data-folded] > .row-between:first-child > .seg, [data-folded] > .dev-head > button{display:none;}
+[data-folded]{align-self:start;}
+.card[data-folded]{padding-top:13px; padding-bottom:13px; height:auto; min-height:0;}
+.card[data-folded] > :first-child{margin-bottom:0;}
+.plan-act[data-folded]{margin-bottom:14px;}
+.fold-head:not(.plan-ch-title, .t-row){cursor:pointer;}
+.fold-head.lbl{justify-content:flex-start;}
+.fold-btn{flex:none; display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; margin-right:10px; vertical-align:middle; font:400 15px/1 var(--sans); letter-spacing:0; color:var(--gold); border:1px solid var(--hair-strong);}
+.fold-btn:hover{border-color:var(--gold); background:rgba(215,181,140,.14);}
+.eyebrow .fold-btn{margin-right:0;}
+.plan-ch-title .fold-btn{align-self:center;}
+.lbl .fold-btn, .label.small .fold-btn, .plan-ch-title .fold-btn{width:22px; height:22px; font-size:13px; margin-right:6px;}
+.t-row .fold-btn{width:18px; height:18px; font-size:11px; margin-right:4px; border-color:transparent;}
+.fold-group{margin-bottom:22px;}
+.fold-all{display:flex; gap:14px; justify-content:flex-end; margin:0 0 10px;}
+.plan > section.card{margin-top:0; margin-bottom:14px;}
+.relpage section.card[data-folded]{padding-top:13px; padding-bottom:13px; margin-bottom:14px;}
+.pblock > div[data-fold]{margin-top:16px;}

@@ -18,6 +18,7 @@ import { roleWords, rolesForPlanning } from './roles.js';
 import { keepCopy } from './drafts.js';
 import { addCouple } from './couples.js';
 import { LOVE_RULES, applyLove, cleanStep, connectLove, handleLoveClick, handleLoveInput, loveView, wishesForPlanning, missingLoveAsk, peopleForLove } from './love.js';
+import { fold, openFold } from './fold.js';
 
 const COLORS = ['#d7b58c', '#e3a99b', '#a9c3a0', '#9fb4d6', '#c9a3d4', '#e0c872', '#8fd0c4', '#d99a6c', '#b8b0a6', '#f0a0b8', '#a8c8e8', '#c8d890'];
 const S = () => (state.ui.story ||= {});
@@ -289,7 +290,7 @@ export function storyMap(p) {
   const s = S();
   const built = p.planBuilt || allScenes(p).some(x => x.scene.summary.trim());
   return `
-    <section class="velvet card storymap corners glow">
+    <section class="velvet card storymap corners glow" ${fold('story-map')}>
       <div class="row-between"><h2 class="display sm">Story map</h2>${p.planBuilt ? '<span class="muted small">✎ Edit anything below; it saves as you type</span>' : ''}</div>
       <div class="sm-grid">
         <div>
@@ -322,7 +323,7 @@ function threadsView(p) {
   const last = {};
   scenes.forEach((x, i) => (x.scene.threads || []).forEach(id => { last[id] = i; }));
   return `
-    <section class="velvet card threads">
+    <section class="velvet card threads" ${fold('threads', { open: false })}>
       <div class="row-between"><h2 class="display sm">Threads</h2><span class="muted small">Each row is a relationship or plot line. Each column is a scene, in order.</span></div>
       <div class="tgrid-wrap"><table class="tgrid">
         <thead><tr><th></th>${scenes.map((x, i) => `<th title="${esc(x.chapter.title + ' / ' + x.scene.title)}">${i + 1}</th>`).join('')}</tr></thead>
@@ -344,7 +345,7 @@ function gapsView(p) {
   if (!allScenes(p).some(x => x.scene.summary.trim())) return '';
   const props = s.proposals;
   return `
-    <section class="velvet card gaps">
+    <section class="velvet card gaps" ${fold('gaps', { open: false })}>
       <h2 class="display sm">Fill the gaps</h2>
       <p class="muted small">The AI reads your whole plan and suggests the scenes in between: fallout, jealousy, make-ups, the slow build. You pick which ones to keep.</p>
       <div class="ai-row"><input class="field" id="gap-dir" value="${esc(s.direction || '')}" placeholder="Optional: something that should happen, e.g. the one-night stand with Jax makes Rook jealous a few days later"><button class="btn btn-gold sm" data-story="gaps" ${s.busy ? 'disabled' : ''}>${s.busy === 'gaps' ? 'Reading your plan…' : '✦ Fill the gaps'}</button></div>
@@ -370,7 +371,7 @@ export function handleStoryClick(e, p, rerender) {
   if (handleLoveClick(e, p, rerender)) return true;
   const lb = e.target.closest('[data-love]');
   if (lb?.dataset.love === 'connect') { connectLove(p, rerender); return true; }
-  if (lb?.dataset.love === 'fill') { const d = $('#gap-dir'); if (d) d.value = missingLoveAsk(p); fillGaps(p, rerender).then(() => document.querySelector('.gaps')?.scrollIntoView({ behavior: 'smooth' })); return true; }
+  if (lb?.dataset.love === 'fill') { openFold('gaps'); const d = $('#gap-dir'); if (d) d.value = missingLoveAsk(p); fillGaps(p, rerender).then(() => document.querySelector('.gaps')?.scrollIntoView({ behavior: 'smooth' })); return true; }
   const b = e.target.closest('[data-story]');
   if (!b) return false;
   const op = b.dataset.story;

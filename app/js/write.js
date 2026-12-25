@@ -17,6 +17,7 @@ import { sceneVersions } from './drafts.js';
 import { autoMemo } from './memory.js';
 import { chapterDateLabel } from './calendar.js';
 import { markLine, markButton, handleSplitClick, passMark, keepMark } from './split.js';
+import { fold, openFold } from './fold.js';
 
 let W = null; // the current write session
 
@@ -125,7 +126,7 @@ function renderTree() {
   $('#tree').innerHTML = `
     <div class="tree-head label">Manuscript</div>
     ${p.acts.map((a, ai) => `
-      <div class="t-act" data-act-id="${a.id}">
+      <div class="t-act" data-act-id="${a.id}" ${fold(`tree:${a.id}`)}>
         <div class="t-row t-act-row">
           <span class="t-title" data-rename="act" data-id="${a.id}" title="Double-click to rename">${esc(a.title)}</span>
           <span class="t-tools">
@@ -135,7 +136,7 @@ function renderTree() {
           </span>
         </div>
         ${a.chapters.map((c, ci) => `${markLine(p, c.id)}
-          <div class="t-chapter">
+          <div class="t-chapter" ${fold(`tree:${c.id}`)}>
             <div class="t-row t-ch-row">
               <span class="t-title" data-rename="chapter" data-id="${c.id}" title="Double-click to rename">${esc(c.title)}</span>
               <span class="t-tools">
@@ -530,16 +531,16 @@ function aiPanel() {
       </div>
       <input class="field" id="ai-direction" placeholder="Optional direction, e.g. 'she lies about the lantern'">
       ${empty ? `<button class="btn btn-outline sm wide" data-ai="beats" ${scene.summary ? '' : 'disabled title="Add a summary in the Scene tab first"'}>✦ Write this scene from its beats</button>` : ''}
-      <label class="lbl">Rewrite a passage</label>
+      <div ${fold('ai-rewrite')}><label class="lbl">Rewrite a passage</label>
       <p class="muted small">Select text in the editor, then pick how to rewrite it. If the AI barely changes it, Bookmagic makes it try again.</p>
       <div class="chips-row">${Object.entries(REWRITE_MODES).map(([m, v]) => `<button class="chip-btn" data-ai="rewrite" data-mode="${m}">${v.label}</button>`).join('')}</div>
       <div class="ai-row"><input class="field" id="ai-custom" placeholder="Or say what to do, e.g. make her flirt back"><button class="btn btn-outline sm" data-ai="rewrite" data-mode="custom">Go</button></div>
-      <label class="lbl">[Bracket] notes</label>
+      </div><div ${fold('ai-brackets')}><label class="lbl">[Bracket] notes</label>
       <p class="muted small">Type notes like <code>[make him angrier]</code> right after any line in the scene. Then press one button and every note is carried out at once, keeping the whole scene consistent.</p>
       <button class="btn btn-outline sm" data-ai="brackets">✦ Do all [notes] in this scene</button>
-      <label class="lbl">✏ Final polish</label>
+      </div><div ${fold('ai-polish')}><label class="lbl">✏ Final polish</label>
       <p class="muted small">When a scene is finished: a light line edit for word choice, rhythm and repeated words, using your Final polish model. What happens and how it sounds stay the same. To polish one passage, select it and press ✏ Final polish above.</p>
-      <button class="btn btn-outline sm" data-ai="polish-scene">✏ Polish this scene</button>
+      <button class="btn btn-outline sm" data-ai="polish-scene">✏ Polish this scene</button></div>
     </div>
     ${fixPanel()}
     <div class="pblock ai-out ${W.output || W.busy ? '' : 'hidden'}" id="ai-out">
@@ -585,7 +586,7 @@ function sayPanel() {
   const s = W.say || {};
   const qs = s.questions || [];
   return `
-    <div class="pblock say">
+    <div class="pblock say" ${fold('ai-say')}>
       <label class="lbl">Say it for me</label>
       <p class="muted small">Describe the moment however it comes out. "He does the thing with her hair and she gets all flustered" is fine. The AI asks a couple of quick questions with answers to tap, then writes it in your style.</p>
       <textarea class="field" id="say-in" rows="3" placeholder="What do you see happening?">${esc(s.idea || '')}</textarea>
@@ -855,10 +856,10 @@ async function aiAction(el) {
 const fixStats = f => f.stats ? `<p class="small muted">Looked through ${f.stats.scenes} scene${f.stats.scenes === 1 ? '' : 's'}. Only the ${f.stats.sent} that mention it went to the AI, in ${f.stats.requests} request${f.stats.requests === 1 ? '' : 's'}, to save your credits.</p>` : '';
 function fixPanel() {
   const f = W.fix;
-  if (!f) return `<div class="pblock"><label class="lbl">Fix everywhere</label><p class="muted small">Spotted a mistake the AI made, or changed your mind about a detail? Correct it once and Bookmagic finds every place it shows up.</p><button class="btn btn-outline sm" data-cmd="ai-fix">✦ Fix everywhere</button></div>`;
+  if (!f) return `<div class="pblock" ${fold('ai-fix')}><label class="lbl">Fix everywhere</label><p class="muted small">Spotted a mistake the AI made, or changed your mind about a detail? Correct it once and Bookmagic finds every place it shows up.</p><button class="btn btn-outline sm" data-cmd="ai-fix">✦ Fix everywhere</button></div>`;
   const on = f.items.filter(i => i.on).length;
   return `
-    <div class="pblock fix" id="fix">
+    <div class="pblock fix" id="fix" ${fold('ai-fix')}>
       <div class="row-between"><label class="lbl">Fix everywhere</label><button class="btn-ghost label" data-ai="fix-close">Close</button></div>
       <textarea class="field" id="fix-in" rows="3" placeholder="What's true now? e.g. Callum's eyes are green, not blue. Or: Rosa has never been to the bar before chapter 5.">${esc(f.correction || '')}</textarea>
       <div class="ai-row">
@@ -1031,10 +1032,10 @@ function bindWrite(main) {
       else if (cmd === 'read-aloud') { startReading(p, cur().scene, ed); }
       else if (cmd === 'autopilot') { openAutopilot(p, W.sceneId, writeHost); }
       else if (cmd === 'ai-continue') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'continue' } }); }
-      else if (cmd === 'ai-rewrite') { state.ui.rightTab = 'ai'; renderPanel(); toast('Pick how to rewrite it on the right.'); }
+      else if (cmd === 'ai-rewrite') { openFold('ai-rewrite'); state.ui.rightTab = 'ai'; renderPanel(); toast('Pick how to rewrite it on the right.'); }
       else if (cmd === 'ai-word') { findWord(); }
       else if (cmd === 'ai-brackets') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'brackets' } }); }
-      else if (cmd === 'ai-fix') { state.ui.rightTab = 'ai'; W.fix ||= { items: [], remember: true, scope: 'chapter' }; renderPanel(); setTimeout(() => { $('#fix-in')?.focus(); $('#fix-in')?.scrollIntoView({ block: 'center' }); }, 50); }
+      else if (cmd === 'ai-fix') { openFold('ai-fix'); state.ui.rightTab = 'ai'; W.fix ||= { items: [], remember: true, scope: 'chapter' }; renderPanel(); setTimeout(() => { $('#fix-in')?.focus(); $('#fix-in')?.scrollIntoView({ block: 'center' }); }, 50); }
       return;
     }
     if (t.closest('[data-welcome-done]')) { p.welcome = false; touch(p); renderWelcome(); return; }
@@ -1114,8 +1115,8 @@ function bindWrite(main) {
       const id = tree.dataset.id;
       const op = tree.dataset.tree;
       if (op === 'add-act') { const a = newAct(`Act ${p.acts.length + 1}`); p.acts.push(a); touch(p); return go(`#/b/${p.id}/write/${a.chapters[0].scenes[0].id}`); }
-      if (op === 'add-chapter') { const a = p.acts.find(a => a.id === id); const n = p.acts.reduce((k, a) => k + a.chapters.length, 0) + 1; const c = newChapter(`Chapter ${n}`); a.chapters.push(c); touch(p); return go(`#/b/${p.id}/write/${c.scenes[0].id}`); }
-      if (op === 'add-scene') { const { chapter } = findChapter(p, id); const s = newScene(`Scene ${chapter.scenes.length + 1}`); chapter.scenes.push(s); touch(p); return go(`#/b/${p.id}/write/${s.id}`); }
+      if (op === 'add-chapter') { openFold(`tree:${id}`); const a = p.acts.find(a => a.id === id); const n = p.acts.reduce((k, a) => k + a.chapters.length, 0) + 1; const c = newChapter(`Chapter ${n}`); a.chapters.push(c); touch(p); return go(`#/b/${p.id}/write/${c.scenes[0].id}`); }
+      if (op === 'add-scene') { openFold(`tree:${id}`); const { chapter } = findChapter(p, id); const s = newScene(`Scene ${chapter.scenes.length + 1}`); chapter.scenes.push(s); touch(p); return go(`#/b/${p.id}/write/${s.id}`); }
       if (op === 'up-act') { const i = p.acts.findIndex(a => a.id === id); [p.acts[i - 1], p.acts[i]] = [p.acts[i], p.acts[i - 1]]; touch(p); return renderTree(); }
       if (op === 'up-chapter') { const { act, chapter } = findChapter(p, id); keepMark(p, chapter); const i = act.chapters.indexOf(chapter); [act.chapters[i - 1], act.chapters[i]] = [act.chapters[i], act.chapters[i - 1]]; touch(p); return renderTree(); }
       if (op === 'del-act') {

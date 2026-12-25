@@ -1,5 +1,6 @@
 // The on/off switches for optional features, on the Account page. All start switched on.
 import { state, esc, persistSettings, toast } from './app.js';
+import { fold } from './fold.js';
 
 export const FEATURES = [
   { id: 'balance', label: 'Balance check', what: 'A ⚖ Balance button under the page that shows how much of the book each love interest gets, one column per POV character.' },
@@ -13,7 +14,7 @@ export const FEATURES = [
 export function featuresCard() {
   const f = state.settings?.features || {};
   return `
-    <section class="velvet card" id="features-card">
+    <section class="velvet card" id="features-card" ${fold('features')}>
       <h2 class="display sm">Features</h2>
       <p class="muted small">Switch extras on or off. Switching one off just hides it; nothing is deleted.</p>
       <ul class="feature-list">${FEATURES.map(x => `
