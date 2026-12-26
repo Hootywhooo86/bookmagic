@@ -1085,3 +1085,17 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .arc-ideas{margin-top:12px;}
 .arc-redeem .seg button{padding:6px 12px; white-space:nowrap;}
 @media (max-width:1000px){.arc-grid{grid-template-columns:minmax(0,1fr);}}
+
+/* ---------- Write my book, and writing a highlighted part again ---------- */
+.write-book{display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin:0 0 22px;}
+.write-book .grow{flex:1 1 320px;}
+.write-book p{margin:6px 0 0;}
+.ap-more{margin:12px 0;}
+.ap-more summary{cursor:pointer;}
+.modal.ap select.field.sm{max-width:260px;}
+.redo-box{z-index:20;}
+.redo-box .ai-row{margin:0;}
+.redo-box .ai-row .field{flex:1; min-width:0;}
+.redo-new{max-height:min(46vh,380px); overflow:auto; margin:8px 0;}
+.redo-box .row-actions{margin:8px 0;}
+::highlight(redo-part){background-color:rgba(215,181,140,.35);}
