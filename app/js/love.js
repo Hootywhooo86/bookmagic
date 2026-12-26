@@ -7,10 +7,10 @@
 import { state, esc, touch, toast } from './app.js';
 import { uid, allScenes, newScene, htmlToText } from './store.js';
 import { completeJson, pickModel } from './ai.js';
-import { bookSystem } from './prompts.js';
+import { bookSystem, codexForPlanning } from './prompts.js';
 import { STAGES, chaptersOf, lovers, leadOf, stageAt } from './relations.js';
 import { applyMap } from './layers.js';
-import { layerRows, isLoveKind, otherCouples } from './couples.js';
+import { layerRows, isLoveKind, otherCouples, wishLines } from './couples.js';
 import { keepCopy } from './drafts.js';
 import { ensureTimeline, laneByName, rankedTimeline, timelineForPlanning } from './timeline.js';
 import { fold } from './fold.js';
@@ -163,9 +163,8 @@ export const missingLoveAsk = p => `Show the moment these couples fall in love, 
 // ---------- change a couple's story, and the plan with it ----------
 // What the author decided for each couple. Kept with the book, so a later rebuild follows it too.
 export function wishesForPlanning(p) {
-  const rows = layerRows(p).filter(r => p.loveWishes?.[r.key]);
-  if (!rows.length) return '';
-  return `HOW THE AUTHOR WANTS THESE LOVE STORIES TO GO (this wins over everything else above, including the timeline):\n${rows.map(r => { const w = p.loveWishes[r.key]; return `- ${r.label}: ${[w.text, w.steps?.length ? `steps in order: ${w.steps.map(s => `${s.stage}${s.how ? ` (${s.how})` : ''}`).join(' > ')}` : 'no love story steps'].filter(Boolean).join('. ')}`; }).join('\n')}\n\n`;
+  const lines = wishLines(p);
+  return lines ? `HOW THE AUTHOR WANTS THESE LOVE STORIES TO GO (this wins over everything else above, including the timeline):\n${lines}\n\n` : '';
 }
 
 export function openLoveEdit(p, key, text = '') {
@@ -235,7 +234,7 @@ function changePrompt(p, row, ed) {
   const tl = timelineForPlanning(p);
   return {
     system: bookSystem(p, ROLE),
-    messages: [{ role: 'user', content: `${peopleForLove(p)}\n\n${wishesForPlanning(p)}${tl ? tl + '\n\n' : ''}THE PLAN:\n${plan}\n\n${others ? `THE OTHER LOVE STORIES (leave them as they are unless this change forces something):\n${others}\n\n` : ''}THE AUTHOR IS CHANGING THE LOVE STORY OF ${names.join(' & ')}.\nThe steps in the plan now:\n${show(loveSteps(p).find(x => x.row.key === row.key).steps.map(s => ({ stage: s.stage, chapterId: s.ch.id, how: s.how })))}\n\nThe steps the author wants:\n${show(ed.steps)}\n${ed.text.trim() ? `\nIn the author's own words (this wins over the steps):\n"""\n${ed.text.trim()}\n"""\n` : ''}\nThe author's wish wins over the timeline and the old plan. Stages: ${STAGES.join(', ')}.\n\n1. "steps": the full new list of steps for this couple, in order, each with its chapter. Keep the chapters the author picked unless their own words say otherwise.\n2. "changes": the smallest set of scene changes that makes the plan tell this new version, start to end. Check every scene: take out or rewrite moments that now come too early, too late or not at all, show each new step on the page with a cause, and fix later scenes that lean on what changed (jealousy, secrets, who knows what). Leave every other scene alone.\n- "edit": an existing scene tag, with its complete new title and summary (2 to 3 sentences; keep what still holds).\n- "add": a new scene after the given scene tag, with a title, summary and POV name.\n- "remove": only when a scene has no purpose left.\nGive each a short "why". For scenes marked ALREADY WRITTEN, say what should change with "edit"; the author will do it.\n3. "arc": one line on how this relationship goes now.\n\nReturn JSON exactly like: {"steps":[{"stage":"First kiss","chapter":"C5","how":"..."}],"arc":"...","changes":[{"type":"edit","scene":"S3","title":"...","summary":"...","why":"..."},{"type":"add","scene":"S7","title":"...","summary":"...","pov":"name","why":"..."},{"type":"remove","scene":"S9","why":"..."}]}` }],
+    messages: [{ role: 'user', content: `${peopleForLove(p)}\n\n${codexForPlanning(p)}\n\n${wishesForPlanning(p)}${tl ? tl + '\n\n' : ''}THE PLAN:\n${plan}\n\n${others ? `THE OTHER LOVE STORIES (leave them as they are unless this change forces something):\n${others}\n\n` : ''}THE AUTHOR IS CHANGING THE LOVE STORY OF ${names.join(' & ')}.\nThe steps in the plan now:\n${show(loveSteps(p).find(x => x.row.key === row.key).steps.map(s => ({ stage: s.stage, chapterId: s.ch.id, how: s.how })))}\n\nThe steps the author wants:\n${show(ed.steps)}\n${ed.text.trim() ? `\nIn the author's own words (this wins over the steps):\n"""\n${ed.text.trim()}\n"""\n` : ''}\nThe author's wish wins over the timeline and the old plan. Stages: ${STAGES.join(', ')}.\n\n1. "steps": the full new list of steps for this couple, in order, each with its chapter. Keep the chapters the author picked unless their own words say otherwise.\n2. "changes": the smallest set of scene changes that makes the plan tell this new version, start to end. Check every scene: take out or rewrite moments that now come too early, too late or not at all, show each new step on the page with a cause, and fix later scenes that lean on what changed (jealousy, secrets, who knows what). Leave every other scene alone.\n- "edit": an existing scene tag, with its complete new title and summary (2 to 3 sentences; keep what still holds).\n- "add": a new scene after the given scene tag, with a title, summary and POV name.\n- "remove": only when a scene has no purpose left.\nGive each a short "why". For scenes marked ALREADY WRITTEN, say what should change with "edit"; the author will do it.\n3. "arc": one line on how this relationship goes now.\n\nReturn JSON exactly like: {"steps":[{"stage":"First kiss","chapter":"C5","how":"..."}],"arc":"...","changes":[{"type":"edit","scene":"S3","title":"...","summary":"...","why":"..."},{"type":"add","scene":"S7","title":"...","summary":"...","pov":"name","why":"..."},{"type":"remove","scene":"S9","why":"..."}]}` }],
   };
 }
 

@@ -7,16 +7,17 @@ import { allScenes, findScene, htmlToText, wordsPerScene } from './store.js';
 import { mentionsIn } from './codex.js';
 import { narrationText, genreText } from './setup.js';
 import { styleBlock, blendBlock } from './style.js';
-import { relationsBlock } from './relations.js';
-import { layersBlock, layersForPlanning } from './layers.js';
-import { arcsBlock, arcsForPlanning } from './arcs.js';
+import { relationsBlock, setupsForPlanning, secretsForPlanning, sceneLine } from './relations.js';
+import { layersBlock, layersForPlanning, relationshipsForPlanning, talkText } from './layers.js';
+import { wishLines } from './couples.js';
+import { arcsBlock, arcsForPlanning, looseArcs } from './arcs.js';
 import { earlierBooks } from './series.js';
-import { timelineBlock } from './timeline.js';
+import { timelineBlock, timelineForPlanning } from './timeline.js';
 import { calendarBlock } from './calendar.js';
 import { layoutBlock } from './layout.js';
 import { tensionBlock } from './ladder.js';
 import { makeFocus, relevant, involvesCast } from './focus.js';
-import { roleWords, roleGuide } from './roles.js';
+import { roleWords, roleGuide, rolesForPlanning } from './roles.js';
 import { refsLine } from './coach.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
@@ -24,13 +25,39 @@ const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
 const clip = (s, n) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
 function codexLine(e, { short = false } = {}) {
   const tags = [e.type, roleWords(e), e.love ? 'love interest' : ''].filter(Boolean).join(', ');
-  const lines = [`- ${e.name}${e.aliases?.length ? ` (also called: ${e.aliases.join(', ')})` : ''} [${tags}]: ${clip(e.description, short ? 400 : 1800) || 'no notes yet'}`];
-  if (!short && e.type === 'character' && e.voiceNotes) lines.push(`  How they talk: ${clip(e.voiceNotes, 400)}`);
-  if (!short && e.docs?.length) lines.push(`  From the author's documents: ${clip(e.docs.map(d => d.text).join(' / ').replace(/\s+/g, ' '), 1200)}`);
+  const lines = [`- ${e.name}${e.aliases?.length ? ` (also called: ${e.aliases.join(', ')})` : ''} [${tags}]: ${clip(e.description, short ? 600 : 5000) || 'no notes yet'}`];
+  if (!short && e.type === 'character' && e.voiceNotes) lines.push(`  How they talk: ${clip(e.voiceNotes, 1000)}`);
+  if (!short && e.docs?.length) lines.push(`  From the author's documents: ${clip(e.docs.map(d => d.text).join(' / ').replace(/\s+/g, ' '), 4000)}`);
+  const told = short ? [] : (e.interview || []).filter(x => !x.folded && x.a); // answers not yet added to the notes
+  if (told.length) lines.push(`  What the author answered about them: ${clip(told.map(x => `${x.q} ${x.a}`).join(' / '), 2500)}`);
   if (!short && roleGuide(e)) lines.push(`  ${roleGuide(e)}`);
   if (!short && refsLine(e)) lines.push(`  ${refsLine(e)}`);
   return lines.join('\n');
 }
+// The whole Codex for the planning AIs: every person, place, object and bit of lore, so nothing they plan contradicts it.
+// People who carry the book get the most room. A very big Codex is shortened evenly to stay under max characters.
+export function codexForPlanning(p, { max = 40000 } = {}) {
+  const lead = p.lead;
+  const room = e => (e.type !== 'character' ? 1500 : e.role === 'bg' ? 250 : e.role === 'side' || !(e.role || e.love || e.id === lead) ? 1200 : 5000);
+  const about = e => [e.description, (e.interview || []).filter(x => !x.folded && x.a).map(x => `${x.q} ${x.a}`).join(' / '), (e.docs || []).map(d => d.text.replace(/\s+/g, ' ')).join(' / ')].map(x => (x || '').trim()).filter(Boolean).join('\n  ');
+  const all = p.codex.map(e => ({ e, text: clip(about(e), room(e)) }));
+  const size = all.reduce((n, x) => n + x.text.length, 0);
+  const line = ({ e, text }) => {
+    const tags = [roleWords(e), e.id === lead ? 'the lead' : e.love ? 'love interest' : '', e.type === 'character' ? '' : e.type].filter(Boolean).join(', ');
+    return `- ${e.name}${e.aliases?.length ? ` (also called: ${e.aliases.join(', ')})` : ''}${tags ? ` [${tags}]` : ''}: ${(size > max ? clip(text, Math.max(120, Math.floor(text.length * max / size))) : text) || 'no notes yet'}`;
+  };
+  const cast = all.filter(x => x.e.type === 'character'), rest = all.filter(x => x.e.type !== 'character');
+  return [cast.length && `CAST (from the Codex; these notes are canon, so nothing you suggest may contradict them):\n${cast.map(line).join('\n')}`,
+    rolesForPlanning(p), rest.length && `PLACES, OBJECTS AND LORE (from the Codex, also canon; use them by name where they fit):\n${rest.map(line).join('\n')}`].filter(Boolean).join('\n\n');
+}
+
+// The story around one Codex entry, for the AIs that help fill the Codex in: they build on the plan and the relationships.
+export function storyForCodex(p) {
+  const moments = p.keyMoments?.trim(), rel = relationshipsForPlanning(p), arcs = arcsForPlanning(p);
+  const parts = [p.premise?.trim() && `What the book is about: ${clip(p.premise, 6000)}`, moments && `Moments the author already knows happen: ${clip(moments, 6000)}`, rel && clip(rel, 8000), arcs && clip(arcs, 5000)].filter(Boolean);
+  return parts.length ? `THE STORY THIS BELONGS TO (stay true to it):\n${parts.join('\n\n')}` : '';
+}
+
 // Everyone and everything named in the text, plus whoever their notes mention (their connections).
 export function codexFor(p, text) {
   const found = mentionsIn(p.codex, text);
@@ -97,7 +124,7 @@ function voiceLock(p, pov) {
 
 // The last few scenes always (they lead straight into this one); earlier scenes only when they
 // involve someone in this scene. The rest of the book is left out to keep the AI on topic.
-const RECENT = 6, EARLIER_MAX = 15;
+const RECENT = 6, EARLIER_MAX = 40;
 function storySoFar(p, idx, focus) {
   // What happened (the Memory note) when there is one, otherwise the beats.
   const said = x => x.scene.memo?.text || x.scene.summary;
@@ -196,8 +223,12 @@ function planningNotes(p) {
     (p.premise || '').length > 1500 && `What the book is about, in full:\n${p.premise.trim()}`, // shorter ones are already in the system prompt
     p.keyMoments?.trim() && `Everything else in the author's head:\n${p.keyMoments.trim()}`,
     l.concept?.trim() && `How the relationships fit together:\n${l.concept.trim()}`,
+    wishLines(p) && `How each love story should go:\n${wishLines(p)}`,
+    looseArcs(p) && `Storylines:\n${looseArcs(p)}`,
   ].filter(Boolean).join('\n\n');
-  return parts ? `THE AUTHOR'S PLANNING NOTES FOR THE WHOLE BOOK (background. Use whatever belongs to this scene: details, reasons, how people are with each other. Most of it happens in other scenes: do not bring it forward, hint at it or explain it. Where the notes and this scene's beats differ, the beats are right):\n"""\n${clip(parts, NOTES_MAX)}\n"""` : '';
+  const talk = l.chat?.length ? talkText(p) : '';
+  return [parts && `THE AUTHOR'S PLANNING NOTES FOR THE WHOLE BOOK (background. Use whatever belongs to this scene: details, reasons, how people are with each other. Most of it happens in other scenes: do not bring it forward, hint at it or explain it. Where the notes and this scene's beats differ, the beats are right):\n"""\n${clip(parts, NOTES_MAX)}\n"""`,
+    talk && `THE AUTHOR TALKED THE RELATIONSHIPS THROUGH WITH AN AI (background, used the same way. What AUTHOR says or agrees to counts; what YOU says is only a suggestion; anything the plan or the beats say differently was changed later):\n"""\n${talk}\n"""`].filter(Boolean).join('\n\n');
 }
 // The next few scenes, so this one leads into them and does not use them up.
 function comingNext(p, sceneId) {
@@ -292,12 +323,13 @@ export function chatSystem(p, { includeCodex, includeOutline, sceneId, talk = ''
   const parts = [bookSystem(p, `You are a creative partner for a novelist. Be specific and honest. Brainstorm, question, and help them think. Keep answers focused. Respect the house rules and story facts.`)];
   if (includeOutline) {
     const outline = p.acts.map(a => `${a.title}\n` + a.chapters.map(c => `  ${c.title}\n` + c.scenes.map(s =>
-      `    - ${s.title}${s.pov ? ` (POV ${p.codex.find(e => e.id === s.pov)?.name || '?'})` : ''}: ${s.summary || 'no summary'}`).join('\n')).join('\n')).join('\n');
+      `    - ${s.title}${s.pov ? ` (POV ${p.codex.find(e => e.id === s.pov)?.name || '?'})` : ''}: ${sceneLine(s) || 'no summary'}`).join('\n')).join('\n')).join('\n');
     parts.push('OUTLINE OF THE BOOK:\n' + outline);
     const layers = layersForPlanning(p);
     if (layers) parts.push(layers);
     const arcs = arcsForPlanning(p);
     if (arcs) parts.push(arcs);
+    parts.push(...[(p.keyMoments || '').trim() && `MOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n${p.keyMoments.trim()}`, (p.premise || '').length > 1500 && `WHAT THE BOOK IS ABOUT, IN FULL:\n${p.premise.trim()}`, p.layers?.concept?.trim() && `HOW THE RELATIONSHIPS FIT TOGETHER:\n${p.layers.concept.trim()}`, wishLines(p) && `HOW EACH LOVE STORY SHOULD GO:\n${wishLines(p)}`, setupsForPlanning(p), secretsForPlanning(p), timelineForPlanning(p)].filter(Boolean));
   }
   if (includeCodex && p.codex.length) parts.push(codexBlock(p.codex));
   else if (talk) {

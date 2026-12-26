@@ -27,13 +27,13 @@ function memoPrompt(p, scene) {
   const text = htmlToText(scene.html || '');
   const pov = p.codex.find(e => e.id === scene.pov);
   return {
-    system: 'You keep the memory of a novel for the AIs that write it. From one scene, write what actually happened, so later scenes stay consistent. Plain, short, past tense, use names. Include who is there, what happens, and anything that changes: relationships, secrets revealed or kept, injuries, promises, what people now know. No preamble.',
+    system: 'You keep the memory of a novel for the AIs that write it. From one scene, write what actually happened, so later scenes stay consistent. Plain, short, past tense, use names. Include who is there, what happens, and anything that changes: relationships, secrets revealed or kept, injuries, promises, what people now know. Also keep any new fact later scenes must not contradict: looks, ages, jobs, family, objects, how a place is laid out, what day or season it is. No preamble.',
     messages: [{ role: 'user', content: `Scene: "${scene.title}"${pov ? ` (point of view: ${pov.name})` : ''}\n\n"""\n${text.slice(0, 24000)}\n"""\n\nWrite what happened in this scene: a short paragraph, or a few short bullet points if a lot happens.` }],
   };
 }
 
 export async function refreshMemo(p, scene) {
-  const out = (await completeText({ settings: state.settings, task: 'memory', maxTokens: 400, ...memoPrompt(p, scene) })).trim();
+  const out = (await completeText({ settings: state.settings, task: 'memory', maxTokens: 700, ...memoPrompt(p, scene) })).trim();
   if (!out) return false;
   scene.memo = { text: out, words: countWords(htmlToText(scene.html || '')), at: Date.now() };
   touch(p);

@@ -57,6 +57,12 @@ export function addCouple(p, a, b, info = {}) {
   return findCouple(p, a, b);
 }
 
+// How the author said each couple's story should go ("Change my plan to match"), one line per couple.
+export const wishLines = p => layerRows(p).filter(r => p.loveWishes?.[r.key]).map(r => {
+  const w = p.loveWishes[r.key];
+  return `- ${r.label}: ${[w.text, w.steps?.length ? `steps in order: ${w.steps.map(s => `${s.stage}${s.how ? ` (${s.how})` : ''}`).join(' > ')}` : 'no love story steps'].filter(Boolean).join('. ')}`;
+}).join('\n');
+
 export const hasPlan = p => !!p.planBuilt || allScenes(p).some(x => (x.scene.summary || '').trim());
 
 // What the author decided for a couple in one chapter, without what came from the plan itself.

@@ -8,16 +8,15 @@ import { state, $, esc, touch, toast } from './app.js';
 import { WORDS_PER_CHAPTER, chapterTarget, allScenes, newAct, newChapter, newScene, newCodexEntry, uid, htmlToText } from './store.js';
 export { WORDS_PER_CHAPTER, chapterTarget };
 import { completeJson, pickModel } from './ai.js';
-import { bookSystem } from './prompts.js';
+import { bookSystem, codexForPlanning } from './prompts.js';
 import { calendarForPlanning } from './calendar.js';
 import { layoutForPlanning } from './layout.js';
 import { extractTimeline, timelineForPlanning, rankedTimeline, syncKnows } from './timeline.js';
 import { laddersForPlanning } from './ladder.js';
-import { STAGES, setupsForPlanning, lovers, stageAt, chaptersOf } from './relations.js';
+import { STAGES, setupsForPlanning, secretsForPlanning, sceneLine, lovers, stageAt, chaptersOf } from './relations.js';
 import { layersForPlanning, relationshipsForPlanning } from './layers.js';
 import { arcsForPlanning, hasArcs } from './arcs.js';
 import { builtFrom } from './guide.js';
-import { roleWords, rolesForPlanning } from './roles.js';
 import { keepCopy } from './drafts.js';
 import { addCouple, fixedSteps, hasPlan } from './couples.js';
 import { LOVE_RULES, applyLove, cleanStep, connectLove, handleLoveClick, handleLoveInput, loveView, wishesForPlanning, missingLoveAsk, rowOf } from './love.js';
@@ -36,12 +35,6 @@ export function ensureStory(p) {
 const charName = (p, id) => p.codex.find(e => e.id === id)?.name || '';
 const isWritten = s => !!htmlToText(s.html).trim();
 const isEmptyScene = s => !htmlToText(s.html).trim() && !s.summary.trim();
-
-function castList(p) {
-  const list = p.codex.filter(e => e.type === 'character').map(e => `- ${e.name}${roleWords(e) ? ` (${roleWords(e)})` : ''}: ${(e.description || 'no notes').slice(0, e.role === 'bg' ? 120 : 300)}`).join('\n');
-  const roles = rolesForPlanning(p);
-  return list && roles ? `${list}\n\n${roles}` : list;
-}
 
 function findChar(p, name, create) {
   if (!name) return null;
@@ -79,7 +72,7 @@ export function chapterOptions(current) {
 function planFacts(p, fixed) {
   const tl = timelineForPlanning(p);
   const rel = [relationshipsForPlanning(p), arcsForPlanning(p)].filter(Boolean).join('\n\n');
-  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise.trim() || '(see how the relationships fit together, below)'}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\nCAST:\n${castList(p) || '(none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${rel ? rel + '\n\n' : ''}${fixed.length ? `THE AUTHOR ALREADY DECIDED WHAT HAPPENS IN THESE CHAPTERS (keep each one in its chapter; plan everything else around them):\n${fixed.map(fixedLine).join('\n')}\n\n` : ''}${wishesForPlanning(p)}`;
+  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise.trim() || '(see how the relationships fit together, below)'}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\n${codexForPlanning(p) || 'CAST: (none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${rel ? rel + '\n\n' : ''}${fixed.length ? `THE AUTHOR ALREADY DECIDED WHAT HAPPENS IN THESE CHAPTERS (keep each one in its chapter; plan everything else around them):\n${fixed.map(fixedLine).join('\n')}\n\n` : ''}${wishesForPlanning(p)}`;
 }
 const fixedLine = x => `- Chapter ${x.n}, ${x.who.join(' & ')}${x.stage ? `: ${x.stage}` : ''}${x.note ? `. ${x.note}` : ''}`;
 
@@ -124,7 +117,7 @@ const isFixed = (p, x, fixed) => { const key = rowOf(p, x.who)?.key; return !!ke
 async function planBook(p, chapters, fixed, onStep) {
   const s = S();
   const tlCount = rankedTimeline(p).length;
-  const key = JSON.stringify([p.id, chapters, p.premise, p.keyMoments, p.timeline?.map(e => e.id), layoutForPlanning(p), relationshipsForPlanning(p), arcsForPlanning(p), wishesForPlanning(p), fixed]);
+  const key = JSON.stringify([p.id, chapters, p.premise, p.keyMoments, p.timeline?.map(e => e.id), layoutForPlanning(p), relationshipsForPlanning(p), arcsForPlanning(p), wishesForPlanning(p), codexForPlanning(p), fixed]);
   const ask = (prompt, maxTokens, k, what) => completeJson({ settings: state.settings, task: 'chat', action: 'plan', maxTokens, ...prompt }, k, what);
   let plan = s.partial?.key === key ? s.partial : null;
   if (!plan) {
@@ -168,11 +161,11 @@ async function planBook(p, chapters, fixed, onStep) {
 
 function gapPrompt(p, direction) {
   const scenes = allScenes(p);
-  const outline = scenes.map((x, i) => `[S${i + 1}] ${x.chapter.title} / ${x.scene.title}${x.scene.major ? ' (MAJOR)' : ''} · POV ${charName(p, x.scene.pov) || 'none'} · threads: ${(x.scene.threads || []).map(id => p.threads.find(t => t.id === id)?.name).filter(Boolean).join(', ') || 'none'}\n    ${x.scene.summary || '(no summary)'}`).join('\n');
+  const outline = scenes.map((x, i) => `[S${i + 1}] ${x.chapter.title} / ${x.scene.title}${x.scene.major ? ' (MAJOR)' : ''} · POV ${charName(p, x.scene.pov) || 'none'} · threads: ${(x.scene.threads || []).map(id => p.threads.find(t => t.id === id)?.name).filter(Boolean).join(', ') || 'none'}\n    ${sceneLine(x.scene) || '(no summary)'}`).join('\n');
   const threads = p.threads.map(t => `- ${t.name} [${t.kind}]: ${t.arc || ''}`).join('\n');
   return {
     system: bookSystem(p, PLAN_ROLE),
-    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT:\n"""\n${p.premise || '(not written yet)'}\n"""\n\nCAST:\n${castList(p)}\n\nTHREADS:\n${threads || '(none)'}\n\n${timelineForPlanning(p) ? timelineForPlanning(p) + '\n\n' : ''}${setupsForPlanning(p) ? setupsForPlanning(p) + '\n\n' : ''}${laddersForPlanning(p) ? laddersForPlanning(p) + '\n\n' : ''}${layersForPlanning(p) ? layersForPlanning(p) + '\n\nKeep every relationship layer alive, including the ones between the love interests. Where a chapter has plot but no connection or tension in any layer, that is a gap too: fill it with a scene that braids both.\n\n' : ''}${hasArcs(p) ? arcsForPlanning(p) + '\n\nA plot point above that no scene shows yet is a gap: propose a scene for it, in its order.\n\n' : ''}${lovers(p).length ? 'WHERE EACH RELATIONSHIP ENDS UP: ' + lovers(p).map(e => `${e.name}: ${stageAt(p, e.id, chaptersOf(p).at(-1)?.id) || 'not set'}`).join('; ') + '\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}THE PLAN SO FAR, IN ORDER:\n${outline}\n\n${direction ? `THE AUTHOR WANTS THIS TO HAPPEN (work it in and follow its consequences):\n${direction}\n\n` : ''}${wishesForPlanning(p)}Find the gaps: setups marked NO PAYOFF YET first, then places where the story jumps, where a big moment has no fallout yet (e.g. a one-night stand that should make someone jealous a few days later), where a thread disappears for too long, or where a relationship moves too fast. Propose 4 to 10 new scenes to fill them. Keep every thread alive and let them collide: what one love interest does should ripple to the others.\n\nEach proposal says which scene it goes after (a tag like "S3"), a short title, a 2 to 3 sentence summary, the POV character's name, the thread names it moves, and one line on why it is needed.\n\nReturn JSON exactly like: {"proposals":[{"after":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}]}` }],
+    messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT:\n"""\n${p.premise || '(not written yet)'}\n"""\n${(p.keyMoments || '').trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments.trim()}\n"""\n` : ''}${p.layers?.concept?.trim() ? `\nHOW THE RELATIONSHIPS FIT TOGETHER (the author's words):\n"""\n${p.layers.concept.trim()}\n"""\n` : ''}\n${codexForPlanning(p)}\n\nTHREADS:\n${threads || '(none)'}\n\n${timelineForPlanning(p) ? timelineForPlanning(p) + '\n\n' : ''}${setupsForPlanning(p) ? setupsForPlanning(p) + '\n\n' : ''}${secretsForPlanning(p) ? secretsForPlanning(p) + '\n\n' : ''}${laddersForPlanning(p) ? laddersForPlanning(p) + '\n\n' : ''}${layersForPlanning(p) ? layersForPlanning(p) + '\n\nKeep every relationship layer alive, including the ones between the love interests. Where a chapter has plot but no connection or tension in any layer, that is a gap too: fill it with a scene that braids both.\n\n' : ''}${hasArcs(p) ? arcsForPlanning(p) + '\n\nA plot point above that no scene shows yet is a gap: propose a scene for it, in its order.\n\n' : ''}${lovers(p).length ? 'WHERE EACH RELATIONSHIP ENDS UP: ' + lovers(p).map(e => `${e.name}: ${stageAt(p, e.id, chaptersOf(p).at(-1)?.id) || 'not set'}`).join('; ') + '\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}THE PLAN SO FAR, IN ORDER:\n${outline}\n\n${direction ? `THE AUTHOR WANTS THIS TO HAPPEN (work it in and follow its consequences):\n${direction}\n\n` : ''}${wishesForPlanning(p)}Find the gaps: setups marked NO PAYOFF YET first, then places where the story jumps, where a big moment has no fallout yet (e.g. a one-night stand that should make someone jealous a few days later), where a thread disappears for too long, or where a relationship moves too fast. Propose 4 to 10 new scenes to fill them. Keep every thread alive and let them collide: what one love interest does should ripple to the others.\n\nEach proposal says which scene it goes after (a tag like "S3"), a short title, a 2 to 3 sentence summary, the POV character's name, the thread names it moves, and one line on why it is needed.\n\nReturn JSON exactly like: {"proposals":[{"after":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}]}` }],
   };
 }
 

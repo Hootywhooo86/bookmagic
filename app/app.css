@@ -1099,3 +1099,7 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .redo-new{max-height:min(46vh,380px); overflow:auto; margin:8px 0;}
 .redo-box .row-actions{margin:8px 0;}
 ::highlight(redo-part){background-color:rgba(215,181,140,.35);}
+.plan-check{list-style:none; margin:12px 0; padding:0; display:grid; gap:8px;}
+.plan-check li{display:flex; gap:10px;}
+.plan-check li>span{color:var(--gold);}
+.plan-check .bad{margin-top:2px;}

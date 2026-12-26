@@ -2,8 +2,12 @@
 // (Layers), then the Plan, which is built from both. Until the plan exists, a strip at the top of
 // each of those pages says where the author is and what comes next. Every step can be skipped.
 import { esc } from './app.js';
-import { hasPlan, layerRows, fixedSteps } from './couples.js';
-import { hasArcs } from './arcs.js';
+import { ensureLayers, hasPlan, layerRows, fixedSteps } from './couples.js';
+import { hasArcs, looseArcs } from './arcs.js';
+import { mentionsIn } from './codex.js';
+import { allScenes } from './store.js';
+import { chaptersOf } from './relations.js';
+import { ensureStyle } from './style.js';
 
 const STEPS = [
   { id: 'love', label: 'Who is with whom', text: 'Pick every couple, then their dynamic and how their story goes. Leave blank what you don\'t know yet.', next: 'Next: how it all fits together' },
@@ -39,4 +43,43 @@ export function builtFrom(p, chapters) {
       <span>${told ? `✓ <a href="#/b/${p.id}/layers">Layers</a>: ${told}` : `○ <a href="#/b/${p.id}/layers">Layers</a>: nothing yet (optional)`}</span>
       ${n ? `<span>✓ ${n} step${n === 1 ? '' : 's'} already set in ${n === 1 ? 'a chapter' : 'chapters'}</span>` : ''}
     </div>`;
+}
+
+// Before "Write my book": every part of the planning, what is in it and what is still missing.
+// The book is written from these, so an empty one is something the AI will have to make up.
+const some = (names, n = 4) => esc(names.slice(0, n).join(', ')) + (names.length > n ? ` and ${names.length - n} more` : '');
+const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+export function planCheck(p) {
+  const l = ensureLayers(p), st = ensureStyle(p);
+  const scenes = allScenes(p), chs = chaptersOf(p);
+  const planned = scenes.filter(x => (x.scene.summary || '').trim());
+  const empty = scenes.filter(x => !(x.scene.summary || '').trim() && !x.scene.words);
+  const people = p.codex.filter(e => e.type === 'character'), rest = p.codex.length - people.length;
+  const bare = e => !(e.description || '').trim() && !e.docs?.length && !e.interview?.length;
+  const noNotes = people.filter(e => e.role !== 'bg' && bare(e)).map(e => e.name);
+  // The AI reads somebody's notes in the scenes that name them. Nobody names them: nobody reads them.
+  const text = planned.map(x => x.scene.summary).join('\n');
+  const inPlan = new Set(mentionsIn(p.codex, text));
+  const unused = people.filter(e => e.role !== 'bg' && !inPlan.has(e) && !scenes.some(x => x.scene.pov === e.id)).map(e => e.name);
+  const rows = layerRows(p), noDyn = rows.filter(r => !r.dyn.length && !r.arc && !p.loveWishes?.[r.key]).map(r => r.label);
+  const notes = chs.filter(c => Object.values(c.layer || {}).some(Boolean)).length;
+  const layers = [l.concept.trim() && 'your concept', hasArcs(p) && 'villain arcs and storylines', l.chat.length && 'your talk with the AI', notes && `notes for ${count(notes, 'chapter')}`].filter(Boolean);
+  const time = p.timeline || [], loose = time.filter(e => !e.backstory && !chs.some(c => c.id === e.chapterId)).length;
+  const style = [st.houseRules.trim() && 'house rules', (st.sheet.trim() || st.writing.trim()) && 'your style', st.formula.trim() && 'chapter formula', st.musts?.trim() && 'what every chapter must have'].filter(Boolean);
+  const row = (page, name, has, missing = '') => ({ page, name, has, missing });
+  return [
+    row('plan', 'Scenes', planned.length && `${count(planned.length, 'scene')} planned in ${count(chs.length, 'chapter')}`, empty.length ? `${count(empty.length, 'scene has', 'scenes have')} nothing planned and will be skipped: ${some(empty.map(x => x.scene.title), 3)}` : ''),
+    row('plan', 'Story map', ((p.premise || '').trim() || (p.keyMoments || '').trim()) && 'what your book is about'),
+    row('codex', 'Codex', p.codex.length && [people.length && count(people.length, 'character'), rest && count(rest, 'place or other note', 'places and other notes')].filter(Boolean).join(', '),
+      [noNotes.length && `nothing written about ${some(noNotes)}`, unused.length && `not in any planned scene: ${some(unused)}`].filter(Boolean).join('; ')),
+    (rows.length || isLoveStory(p)) && row('love', 'Relationships', rows.length && some(rows.map(r => r.label), 6), noDyn.length ? `no dynamic or story yet for ${some(noDyn)}` : ''),
+    row('layers', 'Layers', layers.length && layers.join(', '), looseArcs(p) ? 'a storyline has nobody picked for it' : ''),
+    row('plan', 'Timeline', time.length && count(time.length, 'moment'), loose ? `${count(loose, 'moment has', 'moments have')} no chapter yet, so the AI won't know when to use ${loose === 1 ? 'it' : 'them'}` : ''),
+    row('style', 'Style', style.length && style.join(', ')),
+  ].filter(Boolean);
+}
+
+export function planCheckList(p) {
+  return `<ul class="plan-check">${planCheck(p).map(r => `<li class="${r.has && !r.missing ? 'ok' : 'gap'}"><span aria-hidden="true">${r.has ? '✓' : '○'}</span><div><a href="#/b/${p.id}/${r.page}">${r.name}</a>: ${r.has || 'nothing yet'}${r.missing ? `<div class="bad small">${r.missing[0].toUpperCase() + r.missing.slice(1)}</div>` : ''}</div></li>`).join('')}</ul>`;
 }
