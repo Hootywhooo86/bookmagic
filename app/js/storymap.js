@@ -249,7 +249,7 @@ export async function buildPlan(p, rerender) {
     p.planBuilt = true;
     s.partial = null;
     touch(p);
-    toast(`Your plan is ready: ${plan.done.length} chapters, ${made} scenes, ${p.threads.length} threads${loved ? ` and ${loved} falling-in-love moments` : ''}. Next, press Fill the gaps.`);
+    toast(`Your plan is ready: ${plan.done.length} chapters, ${made} scenes, ${p.threads.length} threads${loved ? ` and ${loved} falling-in-love moments` : ''}. Read it over, then press Write my book. Fill the gaps can add scenes in between first.`);
   } catch (e) { toast(e.message, 'error'); }
   s.busy = null; s.step = ''; rerender();
 }

@@ -5,6 +5,7 @@ import { completeText, pickModel } from './ai.js';
 import { summaryPrompt } from './prompts.js';
 import { NARRATION, genrePicker, genreClick } from './setup.js';
 import { stepsBar } from './guide.js';
+import { bookProgress } from './autopilot.js';
 import { howBox, handleHowClick } from './help.js';
 import { draftsCard, startNewDraft, switchToDraft, renameDraft, deleteDraft } from './drafts.js';
 import { seriesOf, recapPrompt, bookLabel } from './series.js';
@@ -16,6 +17,20 @@ import { featureOn } from './app.js';
 import { enablePlanDrag, nameButton, handleRenameClick } from './plandrag.js';
 import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 import { fold, foldAll } from './fold.js';
+
+// The way from the plan to the book: one button that starts at the first unwritten scene.
+function writeCard(p) {
+  if (!featureOn('autopilot')) return '';
+  const b = bookProgress(p);
+  if (!b.todo) return '';
+  const all = b.written + b.todo;
+  return `
+    <section class="velvet card write-book">
+      <div class="grow"><h2 class="display sm">${b.written ? 'Carry on with your book' : 'Ready to write your book?'}</h2>
+        <p class="small">${b.written ? `${fmt(b.written)} of ${fmt(all)} scenes are written. The AI picks up at the first one that isn't.` : 'The AI reads all your planning and writes the book for you, scene by scene. Then you edit it, or highlight any part to have it written again.'}</p></div>
+      <button class="btn btn-gold" data-plan="write-book">✦ ${b.written ? 'Keep writing my book' : 'Write my book'}</button>
+    </section>`;
+}
 
 export function renderPlan(main, p) {
   const povFilter = state.ui.povFilter || '';
@@ -57,6 +72,7 @@ export function renderPlan(main, p) {
       </div>
     </div>
     ${stepsBar(p, 'plan')}
+    ${writeCard(p)}
     ${howBox('plan', 'What is the Plan?', [
       'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
       '<b>Book layout</b> shows the whole set: singles, duets and trilogies, how long each book is, and which months it covers.',
@@ -68,6 +84,7 @@ export function renderPlan(main, p) {
       'Writing a whole series in one go? Press <b>⚑</b> beside a chapter to mark where a new book starts, then <b>Split into a series</b> to export each one to its own book.',
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
       'Fill in <b>Relationships</b> and <b>Layers</b> first: the plan is built from them and from the <b>Story map</b>. Then press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
+      'Happy with the plan? Press <b>Write my book</b> at the top.',
     ])}
     ${foldAll()}
     ${layoutView(p)}
@@ -174,7 +191,12 @@ export function renderPlan(main, p) {
     const b = e.target.closest('[data-plan]');
     if (!b) return;
     const op = b.dataset.plan;
-    if (op === 'add-scene') {
+    if (op === 'write-book') {
+      const { next } = bookProgress(p);
+      if (!next) return;
+      state.ui.writeBook = p.id;
+      go(`#/b/${p.id}/write/${next}`);
+    } else if (op === 'add-scene') {
       const ch = p.acts.flatMap(a => a.chapters).find(c => c.id === b.dataset.id);
       ch.scenes.push(newScene(`Scene ${ch.scenes.length + 1}`)); touch(p); renderPlan(main, p);
     } else if (op === 'add-chapter') {

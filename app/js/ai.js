@@ -1,6 +1,7 @@
 // Talks to AI providers straight from the browser, with the writer's own key.
 import { providerById, baseUrlFor, suggestedModel, PROVIDERS, isConnected, modelsFor } from './providers.js';
 import { recordCost } from './costs.js';
+import { countWords } from './store.js';
 
 export class AiError extends Error {}
 
@@ -242,6 +243,33 @@ export async function completeText(opts) {
   let out = '';
   for await (const t of streamText(opts)) out += t;
   return out;
+}
+
+/**
+ * Write prose, and if the AI refuses, let the backup model write it instead.
+ * words: about how long the text should be (a short reply that sounds like a refusal is one; a character may well say "I can't").
+ * Returns { out, cut, refused, pick }: cut means it ran out of room, refused means nobody would write it.
+ */
+export async function writeOrBackup(opts, { words = 300, onText, onSwitch } = {}) {
+  const run = async pick => {
+    let out = '', cut = false;
+    for await (const t of streamText({ ...opts, ...(pick ? { pick } : {}), onStop: r => { if (r === 'length') cut = true; } })) { out += t; onText?.(out); }
+    return { out, cut };
+  };
+  const refused = out => !opts.signal?.aborted && countWords(out) < Math.max(40, Math.min(150, words / 3)) && looksLikeRefusal(out);
+  const first = pickModel(opts.settings, opts.task);
+  try {
+    const r = await run();
+    if (!refused(r.out)) return { ...r, refused: false, pick: first };
+  } catch (e) {
+    if (!(e instanceof AiError) || !/declined|refus/i.test(e.message)) throw e;
+  }
+  onText?.('');
+  const backup = backupPick(opts.settings, first);
+  if (!backup) return { out: '', cut: false, refused: true, pick: first };
+  onSwitch?.(first, backup);
+  const r = await run(backup);
+  return refused(r.out) ? { out: '', cut: false, refused: true, pick: backup } : { ...r, refused: false, pick: backup };
 }
 
 // Ask the provider which models this key can use.

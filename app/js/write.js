@@ -3,7 +3,8 @@ import { readMood, autoMode, MOOD_NAMES } from './mood.js';
 import { state, $, $$, esc, paras, touch, recordWords, go, toast, fmt, featureOn } from './app.js';
 import { balanceButton, openBalance } from './balance.js';
 import { startReading, stopReading, canSpeak } from './readaloud.js';
-import { openAutopilot, stopAutopilot } from './autopilot.js';
+import { openAutopilot, leaveAutopilot } from './autopilot.js';
+import { watchSelection, closeRedo, tighten } from './redo.js';
 import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
@@ -27,7 +28,8 @@ export function leaveWrite() {
   W.abort?.abort();
   clearHighlights();
   stopReading();
-  stopAutopilot();
+  closeRedo();
+  leaveAutopilot();
   W = null;
 }
 
@@ -41,6 +43,15 @@ export const writeHost = {
     renderTree();
     openScene(id);
   },
+};
+
+// What the "Write this again" box on a highlighted part needs from this page.
+const redoHost = {
+  book: () => W.p,
+  current: () => W?.sceneId,
+  task: () => sceneTask(),
+  replace: (range, text) => { replaceRange(range, text); refreshMarks(); },
+  moreRewrites(range) { W.selRange = range; openFold('ai-rewrite'); state.ui.rightTab = 'ai'; renderPanel(); $('[data-ai="rewrite"]')?.scrollIntoView({ block: 'center' }); toast('Pick how to rewrite it on the right.'); },
 };
 
 export function renderWrite(main, p, sceneId) {
@@ -90,6 +101,8 @@ export function renderWrite(main, p, sceneId) {
   openScene(sceneId);
   renderWelcome();
   bindWrite(main);
+  watchSelection(redoHost);
+  if (state.ui.writeBook === p.id) { state.ui.writeBook = null; openAutopilot(p, sceneId, writeHost, { book: true }); }
 }
 
 const cur = () => findScene(W.p, W.sceneId);
@@ -163,6 +176,7 @@ function renderTree() {
 
 // ---------- editor ----------
 function openScene(id) {
+  if (W.sceneId !== id) closeRedo();
   if (W.sceneId && W.sceneId !== id) { try { autoMemo(W.p, cur()?.scene); } catch (e) { /* best effort */ } }
   W.sceneId = id;
   const { act, chapter, scene } = cur();
@@ -317,10 +331,16 @@ function insertAtEnd(text) {
 function replaceRange(range, text) {
   const ed = $('#editor');
   if (!range || !ed.contains(range.commonAncestorContainer)) return insertAtEnd(text);
+  // Without the paragraph edge a triple-click also takes, or the next paragraph would be pulled into this one.
+  range = tighten(range, ed) || range;
+  ed.focus();
   const sel = getSelection();
   sel.removeAllRanges();
   sel.addRange(range);
-  document.execCommand('insertText', false, text.trim());
+  const lines = text.trim().split(/\n+/).map(x => x.trim()).filter(Boolean);
+  // One step for Ctrl+Z, whatever the number of paragraphs.
+  if (lines.length > 1) document.execCommand('insertHTML', false, lines.map(x => `<p>${esc(x)}</p>`).join(''));
+  else document.execCommand('insertText', false, lines[0] || '');
   onEditorInput();
 }
 
@@ -1008,7 +1028,7 @@ function bindWrite(main) {
     const pos = document.caretPositionFromPoint ? document.caretPositionFromPoint(e.clientX, e.clientY) : null;
     const caret = pos ? { node: pos.offsetNode, offset: pos.offset } : (() => { const r = document.caretRangeFromPoint?.(e.clientX, e.clientY); return r ? { node: r.startContainer, offset: r.startOffset } : null; })();
     const hit = caret && W.ranges.find(x => x.range.startContainer === caret.node && caret.offset >= x.range.startOffset && caret.offset <= x.range.endOffset);
-    if (!hit) { pop.hidden = true; return; }
+    if (!hit || !getSelection().isCollapsed) { pop.hidden = true; return; }
     const rect = hit.range.getBoundingClientRect();
     const col = $('.editor-col').getBoundingClientRect();
     const e2 = hit.entry;

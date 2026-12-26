@@ -187,12 +187,31 @@ export function continuePrompt(p, sceneId, { words = 250, instruction = '' } = {
   };
 }
 
+// The author's own planning notes, whole, for drafting: what they wrote in the Story map and in Layers. The plan was
+// made from these, but details that never reached a scene card (a look, a line, a reason) live only here.
+const NOTES_MAX = 24000;
+function planningNotes(p) {
+  const l = p.layers || {};
+  const parts = [
+    (p.premise || '').length > 1500 && `What the book is about, in full:\n${p.premise.trim()}`, // shorter ones are already in the system prompt
+    p.keyMoments?.trim() && `Everything else in the author's head:\n${p.keyMoments.trim()}`,
+    l.concept?.trim() && `How the relationships fit together:\n${l.concept.trim()}`,
+  ].filter(Boolean).join('\n\n');
+  return parts ? `THE AUTHOR'S PLANNING NOTES FOR THE WHOLE BOOK (background. Use whatever belongs to this scene: details, reasons, how people are with each other. Most of it happens in other scenes: do not bring it forward, hint at it or explain it. Where the notes and this scene's beats differ, the beats are right):\n"""\n${clip(parts, NOTES_MAX)}\n"""` : '';
+}
+// The next few scenes, so this one leads into them and does not use them up.
+function comingNext(p, sceneId) {
+  const list = allScenes(p);
+  const next = list.slice(list.findIndex(x => x.scene.id === sceneId) + 1).filter(x => x.scene.summary?.trim()).slice(0, 3);
+  return next.length ? `WHAT COMES AFTER THIS SCENE (do not write any of it; end this scene so it can follow):\n${next.map(x => `- ${x.chapter.title} / ${x.scene.title}: ${x.scene.summary.trim()}`).join('\n')}` : '';
+}
+
 export function beatsPrompt(p, sceneId, { words = wordsPerScene(p) } = {}) {
   const { context, focus } = sceneContext(p, sceneId);
   return {
     maxTokens: Math.max(4000, words * 2 + 1000), // enough for the whole scene, also when the key can't take a bigger limit
     system: writerSystem(p, focus),
-    messages: [{ role: 'user', content: `${context}\n\nWrite this whole scene from its beats, about ${words} words. Hit every beat, in order. Keep the narrator voice, tense, rhythm and vocabulary of the end of the previous scene, even if this scene's mood is different: one writer, start to finish.` }],
+    messages: [{ role: 'user', content: `${[planningNotes(p), context, comingNext(p, sceneId)].filter(Boolean).join('\n\n')}\n\nWrite this whole scene from its beats, about ${words} words. Hit every beat, in order. Keep the narrator voice, tense, rhythm and vocabulary of the end of the previous scene, even if this scene's mood is different: one writer, start to finish.` }],
   };
 }
 
@@ -219,6 +238,17 @@ export function rewritePrompt(p, sceneId, selection, mode, custom, { retry = fal
   return {
     system: writerSystem(p, focus),
     messages: [{ role: 'user', content: `${context}\n\nPASSAGE TO REWRITE:\n"""\n${selection}\n"""\n\nTASK: ${ask}${retry ? '\n\nYour previous attempt was almost identical to the original. That is not acceptable: make the changes the task asks for, clearly and throughout.' : ''}\n\n${REWRITE_ONLY}\n\nOutput only the new passage.` }],
+  };
+}
+
+// The author highlighted a part they don't like: write only that part again, so it still fits what is around it.
+export function redoPartPrompt(p, sceneId, { before, text, after, note = '', tried = '' }) {
+  const { context, focus } = sceneContext(p, sceneId, { upToText: `${before.slice(-3000)}\n${text}`, extra: note });
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return {
+    system: writerSystem(p, focus),
+    maxTokens: Math.max(4000, words * 3 + 1000),
+    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE JUST BEFORE THE PART:\n"""\n${tail(before, 3000) || '(the part opens the scene)'}\n"""\n\nTHE PART TO WRITE AGAIN:\n"""\n${text}\n"""\n\nTHE SCENE JUST AFTER IT:\n"""\n${after.length > 1500 ? after.slice(0, 1500) + '…' : after || '(the part ends the scene)'}\n"""\n${tried ? `\nA NEW VERSION THE AUTHOR DID NOT TAKE (do something different):\n"""\n${tried}\n"""\n` : ''}\nTASK: The author does not like how this part reads. Write it again from scratch: fresh sentences, a different way in, no reused phrases. ${note ? `What the author wants changed (this comes first): ${note}\nKeep everything else that happens in it` : 'Keep what happens in it'}, the point of view, the tense and the heat level, and stay close to its length (about ${words} words)${note ? ' unless the author asks for more or less' : ''}. It must follow on from the text before it and lead into the text after it without a seam. This replaces only this part: do not repeat or rewrite the text around it, and do not go past where the part ends.\n\nOutput only the new version of the part.` }],
   };
 }
 
