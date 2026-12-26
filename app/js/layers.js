@@ -9,8 +9,8 @@
 import { state, $, esc, paras, touch, toast } from './app.js';
 import { chapterTarget, uid, newChapter, newAct, newCodexEntry } from './store.js';
 import { streamText, completeJson, pickModel } from './ai.js';
-import { bookSystem } from './prompts.js';
-import { STAGES, PACES, leadOf, chaptersOf, stageAt, setupsForPlanning } from './relations.js';
+import { bookSystem, codexForPlanning } from './prompts.js';
+import { STAGES, PACES, leadOf, chaptersOf, stageAt, setupsForPlanning, secretsForPlanning, sceneLine } from './relations.js';
 import { timelineForPlanning } from './timeline.js';
 import { calendarForPlanning } from './calendar.js';
 import { layoutForPlanning } from './layout.js';
@@ -18,7 +18,7 @@ import { relevant } from './focus.js';
 import { howBox, handleHowClick } from './help.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 import { dueSteps } from './ladder.js';
-import { KINDS, ensureLayers, layerRows, removeCouple, hasPlan } from './couples.js';
+import { KINDS, ensureLayers, layerRows, removeCouple, hasPlan, wishLines } from './couples.js';
 import { stepsBar } from './guide.js';
 import { fold, foldAll, openFold } from './fold.js';
 import { arcsForPlanning, arcsView, hasArcs, handleArcClick, handleArcInput, handleArcChange, handleArcSubmit } from './arcs.js';
@@ -44,9 +44,11 @@ export function layersBlock(p, chapterId, focus = null) {
     const note = noteAt(ch, r.key);
     const st = stageAt(p, r.key, chapterId);
     if (r.main && !note) continue; // the Relationships block already gives these stages
-    if (!r.main && !note && !st && !r.arc) continue;
+    // Nothing planned but a dynamic or a pace: worth saying only when they are all here.
+    const together = !castIds || r.who.every(id => castIds.includes(id));
+    if (!r.main && !note && !st && !r.arc && !(together && (r.dyn.length || r.owner.pace))) continue;
     const names = r.who.map(id => nameOf(p, id)).join(' & ');
-    const offPage = castIds && !r.who.every(id => castIds.includes(id)) ? ' [not all of them are in this scene: let it show in looks, thoughts, how they talk about each other]' : '';
+    const offPage = !together ? ' [not all of them are in this scene: let it show in looks, thoughts, how they talk about each other]' : '';
     lines.push(`- ${names}${r.main ? '' : ` (${r.kind.toLowerCase()}${r.dyn.length ? `; dynamic: ${dynText(r.dyn)}` : ''})`}${st && !r.main ? `: ${st}` : ''}${paceOf(r)}${r.arc && !r.main ? `. Arc: ${r.arc}` : ''}${note ? `. IN THIS CHAPTER: ${note}` : ''}${offPage}`);
   }
   if (!lines.length) return '';
@@ -67,7 +69,7 @@ export function layersForPlanning(p) {
   }).join('\n');
 }
 
-const talkText = p => ensureLayers(p).chat.slice(-16).map(m => `${m.role === 'user' ? 'AUTHOR' : 'YOU'}: ${m.content}`).join('\n\n').slice(-12000);
+export const talkText = p => ensureLayers(p).chat.slice(-16).map(m => `${m.role === 'user' ? 'AUTHOR' : 'YOU'}: ${m.content}`).join('\n\n').slice(-12000);
 
 // For building the plan: everything the author decided in Relationships and Layers. What came out of an
 // earlier plan (its stages, notes, arcs and setups) is left out, so a new plan is not a copy of the old one.
@@ -118,16 +120,18 @@ const SPARK = `For each chapter moment, include the small connection beat that s
 function context(p) {
   const l = ensureLayers(p);
   const lead = leadOf(p);
-  const outline = chaptersOf(p).map((c, i) => `C${i + 1} ${c.title}: ` + c.scenes.map(s => s.summary || s.title).filter(Boolean).join(' / ')).join('\n');
+  const outline = chaptersOf(p).map((c, i) => `C${i + 1} ${c.title}: ` + c.scenes.map(s => sceneLine(s) || s.title).filter(Boolean).join(' / ')).join('\n');
   const story = [p.premise, p.keyMoments].map(x => (x || '').trim()).filter(Boolean).join('\n\n');
   return [
-    story ? `THE STORY (the author's words, from the Story map):\n"""\n${story.slice(0, 14000)}\n"""` : '',
-    `CAST:\n${chars(p).map(e => `- ${e.name}${e.id === lead?.id ? ' (the heroine / lead)' : e.love ? ` (love interest${dynList(e.dynamics).length ? `; dynamic with her: ${dynList(e.dynamics).join(', ')}` : ''})` : ''}: ${(e.description || 'no notes').slice(0, 250)}`).join('\n') || '(no characters yet)'}`,
-    l.concept.trim() ? `THE AUTHOR'S WHOLE CONCEPT (their own words, may be loose):\n"""\n${l.concept.trim().slice(0, 8000)}\n"""` : '',
+    story ? `THE STORY (the author's words, from the Story map):\n"""\n${story.slice(0, 24000)}\n"""` : '',
+    codexForPlanning(p) || 'CAST: (no characters yet)',
+    layerRows(p).length ? `THE LEAD: ${lead?.name || '(not chosen)'}` : '',
+    l.concept.trim() ? `THE AUTHOR'S WHOLE CONCEPT (their own words, may be loose):\n"""\n${l.concept.trim().slice(0, 16000)}\n"""` : '',
     arcsForPlanning(p),
     layersForPlanning(p),
     outline.trim() ? `THE PLAN SO FAR:\n${outline}` : '',
-    setupsForPlanning(p), timelineForPlanning(p), layoutForPlanning(p), calendarForPlanning(p),
+    wishLines(p) && `HOW EACH LOVE STORY SHOULD GO (the author decided this):\n${wishLines(p)}`,
+    setupsForPlanning(p), secretsForPlanning(p), timelineForPlanning(p), layoutForPlanning(p), calendarForPlanning(p),
   ].filter(Boolean).join('\n\n');
 }
 

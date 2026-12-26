@@ -49,13 +49,17 @@ const carriers = (p, a) => {
   const own = people(p, a).filter(e => !e.love && e.role !== 'pov' && e.role !== 'main');
   return own.length ? own : people(p, a);
 };
+// Storylines with nobody picked for them, which no scene can bring along. Drafting gets these with the planning notes.
+export const looseArcs = p => arcsOf(p).filter(a => filled(a) && !people(p, a).length)
+  .map(a => `- ${nameLine(p, a)}: ${[a.text.trim(), pointList(a) && `its steps across the whole book:\n${pointList(a)}`].filter(Boolean).join('\n    ')}`).join('\n');
+
 export function arcsBlock(p, focus) {
   const cast = new Set((focus?.cast || []).map(e => e.id));
   const list = arcsOf(p).filter(a => filled(a) && carriers(p, a).some(e => cast.has(e.id)));
   if (!list.length) return '';
   return `STORYLINES THESE PEOPLE ARE IN (background for you: keep motives and behaviour true to it, but do not reveal, explain or jump ahead to anything this scene's beats and the story so far have not reached):\n${list.map(a => {
     const pts = pointList(a);
-    return `- ${nameLine(p, a)}${a.text.trim() ? `: ${a.text.trim().slice(0, 1500)}` : ''}${pts ? `\n    Its steps across the whole book:\n${pts.slice(0, 1200)}` : ''}`;
+    return `- ${nameLine(p, a)}${a.text.trim() ? `: ${a.text.trim().slice(0, 4000)}` : ''}${pts ? `\n    Its steps across the whole book:\n${pts.slice(0, 3000)}` : ''}`;
   }).join('\n')}`;
 }
 

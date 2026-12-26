@@ -6,7 +6,7 @@ import { state, $, esc, touch, toast, plain, featureOn } from './app.js';
 import { uid, newCodexEntry, CODEX_TYPES } from './store.js';
 import { completeText, parseJsonLoose, pickModel } from './ai.js';
 import { providerById } from './providers.js';
-import { bookSystem } from './prompts.js';
+import { bookSystem, storyForCodex } from './prompts.js';
 import { fileToText } from './extract.js';
 import { fold as foldAttrs } from './fold.js';
 
@@ -62,10 +62,12 @@ const entryText = (e, n = 4000) => [
 ].filter(Boolean).join('\n\n');
 const otherNames = (p, e) => p.codex.filter(x => x !== e).map(x => `${x.name} (${x.type})`).slice(0, 60).join(', ');
 
+const storyPart = p => { const x = storyForCodex(p); return x ? `\n\n${x}` : ''; };
+
 async function ask(p, e, focus = '') {
   const out = await completeText({
     settings: state.settings, task: 'chat', action: 'interview', temperature: 0.9,
-    system: bookSystem(p, 'You help an author build their story world by interviewing them about one Codex entry. You ask sharp, specific, fun questions that uncover what the author has not decided yet and that will matter in scenes.'),
+    system: bookSystem(p, 'You help an author build their story world by interviewing them about one Codex entry. You ask sharp, specific, fun questions that uncover what the author has not decided yet and that will matter in scenes.') + storyPart(p),
     messages: [{ role: 'user', content: `${entryText(e)}\n\nOther entries in the Codex: ${otherNames(p, e) || 'none'}\n\n${focus ? `Focus the question on: ${focus}\n\n` : ''}Ask ONE new question about ${e.name} that has not been answered yet. Explore a fresh angle: sensory details, history, secrets, habits, how it connects to other entries${e.type === 'location' ? ', or a part of the place that scenes could use (rooms, corners, the back, the bathrooms, the view)' : e.type === 'character' ? ', what they want, what they hide, how they flirt, what they notice about the main character' : ''}. Offer 3 or 4 short, vivid possible answers that fit the book, for the author to tap.\nReply only with JSON: {"question":"...","options":["...","..."],"angle":"two or three words"}` }],
   });
   const j = parseJsonLoose(out);
@@ -85,7 +87,7 @@ async function fold(p, e) {
 async function angles(p, e) {
   const out = await completeText({
     settings: state.settings, task: 'chat', action: 'angles', temperature: 0.9,
-    system: bookSystem(p, 'You help an author find new, useful corners of their story world.'),
+    system: bookSystem(p, 'You help an author find new, useful corners of their story world.') + storyPart(p),
     messages: [{ role: 'user', content: `${entryText(e)}\n\nOther entries already in the Codex: ${otherNames(p, e) || 'none'}\n\nSuggest 5 new angles worth exploring around ${e.name} that scenes could use and that are not already covered: ${e.type === 'location' ? 'parts of the place (e.g. "' + e.name + ': back booths", "' + e.name + ': staff bathroom"), regulars, rituals, what happens there after hours' : e.type === 'character' ? 'people from their past, a place that matters to them, an object they keep, a secret, a habit' : 'related people, places, objects or history'}.\nReply only with JSON: {"angles":[{"name":"short entry name","type":"character|location|object|lore|faction","why":"one sentence on what it adds","seed":"two or three sentences of starting notes"}]}` }],
   });
   const j = parseJsonLoose(out);

@@ -8,6 +8,7 @@ import { writeOrBackup, pickModel } from './ai.js';
 import { readMood, autoMode } from './mood.js';
 import { refreshMemo, memoState, autoMemoOn } from './memory.js';
 import { beatsPrompt, isGroupScene } from './prompts.js';
+import { planCheckList } from './guide.js';
 
 let AP = null;
 
@@ -65,12 +66,13 @@ function panel() {
   if (!a.running) {
     const t = targets(a.p, a.sceneId, a.scope);
     el.innerHTML = `
-      <div class="modal velvet ap" role="dialog" aria-label="${name.slice(2)}">
-        <div class="row-between"><h2 class="display sm">${name}</h2><button class="btn-ghost label" data-ap="close">Close</button></div>
-        <p>${a.book ? 'The AI reads all your planning, then writes your book scene by scene, in order. Then it is yours: type over anything, or highlight a part you don\'t like and have just that part written again.' : 'Writes your scenes one after another from their beats (the summary in each scene\'s Scene tab), remembering everything before them: your plan and planning notes, Codex, style guide, relationships, secrets and the story so far.'}</p>
+      <div class="modal velvet ap" role="dialog" aria-label="${a.book ? 'Is your full plan done?' : name.slice(2)}">
+        <div class="row-between"><h2 class="display sm">${a.book ? 'Is your full plan done?' : name}</h2><button class="btn-ghost label" data-ap="close">Close</button></div>
+        <p>${a.book ? 'Your book is written from your plan: everything below. Whatever is missing, the AI has to make up.' : 'Writes your scenes one after another from their beats (the summary in each scene\'s Scene tab), remembering everything before them: your plan and planning notes, Codex, style guide, relationships, secrets and the story so far.'}</p>
         ${a.book ? '' : `<label class="lbl">Which scenes</label>
         <div class="seg">${[['chapter', 'This chapter'], ['act', 'To the end of this act'], ['book', 'To the end of the book']].map(([v, l]) => `<button class="${a.scope === v ? 'on' : ''}" data-ap="scope" data-v="${v}">${l}</button>`).join('')}</div>`}
-        <p class="small"><b>${t.todo.length} scene${t.todo.length === 1 ? '' : 's'}</b> will be written.${t.written.length ? ` ${t.written.length} already have text and are left alone.` : ''}${t.noBeats.length ? ` <span class="bad">${t.noBeats.length} have no beats yet and are skipped:</span> ${t.noBeats.slice(0, 4).map(x => esc(x.scene.title)).join(', ')}${t.noBeats.length > 4 ? '…' : ''}` : ''}</p>
+        ${a.book ? planCheckList(a.p) : ''}
+        <p class="small"><b>${t.todo.length} scene${t.todo.length === 1 ? '' : 's'}</b> will be written.${t.written.length ? ` ${t.written.length} already have text and are left alone.` : ''}${t.noBeats.length && !a.book ? ` <span class="bad">${t.noBeats.length} have no beats yet and are skipped:</span> ${t.noBeats.slice(0, 4).map(x => esc(x.scene.title)).join(', ')}${t.noBeats.length > 4 ? '…' : ''}` : ''}</p>
         <label class="lbl" for="ap-pause">Stop so I can read and change things</label>
         <select class="field sm" id="ap-pause">${[['chapter', 'After each chapter'], ['scene', 'After each scene'], ['', 'Don\'t stop, write it all']].map(([v, l]) => `<option value="${v}" ${v === a.pause ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <details class="ap-more" ${a.book && !a.more ? '' : 'open'}><summary class="small">Length and mode</summary>
@@ -80,7 +82,7 @@ function panel() {
         <label class="check"><input type="checkbox" id="ap-moods" ${a.moods ? 'checked' : ''}> Pick each scene's mode from its beats (Steamy, Slow burn, Action and so on). A mode you set yourself stays.</label>
         </details>
         <p class="muted small">Keep this page open while it writes. Uses AI credits for each scene: see Account for what it costs.</p>
-        <div class="row-actions"><button class="btn btn-gold" data-ap="start" ${t.todo.length ? '' : 'disabled'}>Start writing</button></div>
+        <div class="row-actions"><button class="btn btn-gold" data-ap="start" ${t.todo.length ? '' : 'disabled'}>${a.book ? (t.written.length ? 'Yes, keep writing' : 'Yes, write my book') : 'Start writing'}</button>${a.book ? '<button class="btn btn-outline" data-ap="plan">Not yet, back to my plan</button>' : ''}</div>
       </div>`;
     return;
   }
@@ -123,10 +125,12 @@ async function onClick(e) {
   const el = document.getElementById('ap-panel');
   if (!a) return;
   if (e.target === el && !a.running) { AP = null; return panel(); }
+  if (e.target.closest('.plan-check a')) { AP = null; return panel(); } // the link itself opens the page
   const b = e.target.closest('[data-ap]');
   if (!b) return;
   const op = b.dataset.ap;
-  if (op === 'close') { AP = null; return panel(); }
+  if (op === 'plan') location.hash = `#/b/${a.p.id}/plan`;
+  if (op === 'close' || op === 'plan') { AP = null; return panel(); }
   if (op === 'scope') { a.scope = b.dataset.v; return panel(); }
   if (op === 'start') {
     if (!pickModel(state.settings, 'draft')) return toast('Connect an AI first, in AI settings.', 'error');
