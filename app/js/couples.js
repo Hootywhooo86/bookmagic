@@ -6,7 +6,7 @@
 // The plan is built from the relationships, and the relationships can be filled in from a plan. So that this
 // never goes in a circle, chapter.relAuto[key] = { stage, note } remembers what was read out of (or made with)
 // the plan. Once the author changes one it no longer matches, and counts as theirs. A new plan keeps only theirs.
-import { allScenes, htmlToText, uid } from './store.js';
+import { allScenes, htmlToText, uid, regulars } from './store.js';
 import { chaptersOf, leadOf, lovers } from './relations.js';
 import { dynList } from './dynamics.js';
 import { hasWish, wishText } from './chapterwish.js';
@@ -82,7 +82,7 @@ function authorStep(p, c, key) {
 // The author's own steps, and what they decided for a whole chapter (wish), each with the chapter it falls in when the book is planned with this many chapters.
 // Steps in chapters that already have writing are left out: those chapters stay as they are.
 export function fixedSteps(p, chapters) {
-  const chs = chaptersOf(p);
+  const chs = regulars(chaptersOf(p)); // the prologue and epilogue are planned on their own (endWishes)
   // A map made before the plan may stop short of the last chapter it was made for.
   // Written chapters kept from before the last build sit in front of the plan (p.planStart is its first chapter).
   const start = Math.max(0, chs.findIndex(c => c.id === p.planStart));
@@ -99,6 +99,21 @@ export function fixedSteps(p, chapters) {
     if (hasWish(c)) out.push({ key: '', who: [], stage: '', note: wishText(c.wish), wish: c.wish, n: place(Math.max(0, i - start)) });
   });
   return out;
+}
+
+// What the author decided for a prologue or epilogue, as lines for the planner.
+export function endWishes(p, c) {
+  const steps = layerRows(p).filter(r => r.who.length > 1).map(r => ({ r, ...authorStep(p, c, r.key) })).filter(x => x.stage || x.note);
+  return [hasWish(c) && wishText(c.wish), ...steps.map(x => `${x.r.who.map(id => nameOf(p, id)).join(' & ')}${x.stage ? `: ${x.stage}` : ''}${x.note ? `. ${x.note}` : ''}`)].filter(Boolean);
+}
+// Before it is planned again: keep only what the author decided about the couples in it.
+export function dropAutoSteps(p, c) {
+  for (const r of layerRows(p)) {
+    const x = authorStep(p, c, r.key);
+    if (c.rel?.[r.key] && !x.stage) delete c.rel[r.key];
+    if (c.layer?.[r.key] && !x.note) delete c.layer[r.key];
+    if (c.relAuto) delete c.relAuto[r.key];
+  }
 }
 
 // Take a relationship off the board. A pair goes with its steps; a love interest is only unmarked.

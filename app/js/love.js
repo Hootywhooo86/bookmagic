@@ -5,7 +5,7 @@
 // Stages live on the chapter (chapter.rel), like the Relationships board and Layers tab, so an edit in one
 // place shows everywhere, and the AI knows how close two people are when it writes a scene.
 import { state, esc, touch, toast } from './app.js';
-import { uid } from './store.js';
+import { uid, chapterNo } from './store.js';
 import { completeJson, pickModel } from './ai.js';
 import { bookSystem, codexForPlanning, wholeBook } from './prompts.js';
 import { STAGES, chaptersOf, lovers, leadOf, stageAt } from './relations.js';
@@ -151,7 +151,7 @@ export function loveView(p) {
         <a class="link-btn small" href="#/b/${p.id}/love">Change who is with whom, or a step, in Relationships</a></div>
       ${all.map(({ row, steps }) => `
         <div class="love-row"><b>${esc(row.label)}</b>
-          <span class="love-steps">${steps.map(s => `<a class="love-step ${s.stage === 'Falling' ? 'falling' : ''}" href="#/b/${p.id}/write/${s.ch.scenes[0]?.id || ''}" title="${esc(s.how || s.ch.title)}">${s.stage === 'Falling' ? '💕 ' : ''}${esc(s.stage)} <span class="muted">ch ${s.n}</span></a>`).join('<span class="muted">→</span>') || '<span class="muted small">No steps yet</span>'}</span>
+          <span class="love-steps">${steps.map(s => `<a class="love-step ${s.stage === 'Falling' ? 'falling' : ''}" href="#/b/${p.id}/write/${s.ch.scenes[0]?.id || ''}" title="${esc(s.how || s.ch.title)}">${s.stage === 'Falling' ? '💕 ' : ''}${esc(s.stage)} <span class="muted">${chapterNo(chaptersOf(p), s.ch) ? `ch ${chapterNo(chaptersOf(p), s.ch)}` : esc(s.ch.title)}</span></a>`).join('<span class="muted">→</span>') || '<span class="muted small">No steps yet</span>'}</span>
           <button class="link-btn small" data-love-edit="open" data-key="${row.key}" ${v.busy ? 'disabled' : ''}>✎ Change</button>
         </div>${v.edit?.key === row.key && v.edit.book === p.id ? editView(p, row) : ''}`).join('')}
       ${miss.length ? `<div class="tl-warn"><p class="small">No falling-in-love moment yet for ${esc(miss.map(r => r.label).join(', '))}.</p><button class="btn btn-outline sm" data-love="fill" ${v.busy ? 'disabled' : ''}>Suggest scenes for them</button></div>` : ''}

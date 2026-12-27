@@ -24,7 +24,7 @@ const ROLE = 'You are a story architect and brainstorming partner helping a nove
 const list = v => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
 const num = t => Number(String(t || '').replace(/\D/g, '')) - 1;
 const threadIds = (p, names) => list(names).map(n => (p.threads || []).find(t => t.name.toLowerCase() === String(n).toLowerCase())?.id).filter(Boolean);
-const PREFIX = /^\s*chapter\s+\d+\s*[:.\-–]?\s*/i;
+const PREFIX = /^\s*(?:chapter\s+\d+|prologue|epilogue)\s*[:.\-–]?\s*/i;
 const wishOf = ch => (ch.wish ||= { text: '', points: [] });
 
 // ---------- what the AI sees ----------
@@ -204,6 +204,8 @@ export function chapterCue(ch) {
   const open = C().open === ch.id;
   return `<button class="link-btn small work-btn" data-chp="toggle" data-id="${ch.id}" aria-expanded="${open}">${open ? 'Close' : 'Open and change'}</button>`;
 }
+/** Open a chapter from elsewhere on the page. Draw the page again afterwards. */
+export function showChapter(p, id) { C().open = id; openFold(`ch:${id}`); openFold(`act:${findChapter(p, id).act.id}`); }
 export const chapterPanel = (p, ch) => (C().open === ch.id ? panel(p, ch) : '');
 
 const PAGES = { 'story map': 'plan', layers: 'layers', relationships: 'love', codex: 'codex', calendar: 'plan' };

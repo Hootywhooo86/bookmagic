@@ -4,7 +4,7 @@
 // The author adds and edits moments, drags them into another chapter (plandrag.js), and is asked about
 // the ones that look out of order (someone finds out before the thing happened). Discoveries feed "Who knows what".
 import { state, $, esc, touch, toast } from './app.js';
-import { uid, newCodexEntry } from './store.js';
+import { uid, newCodexEntry, chapterName, chapterNo } from './store.js';
 import { completeJson, pickModel } from './ai.js';
 import { arcsText, hasArcs } from './arcs.js';
 import { bookSystem, codexForPlanning, authorTalk } from './prompts.js';
@@ -237,8 +237,7 @@ export function timelineForPlanning(p, { where = false } = {}) {
 }
 
 // ---------- view ----------
-const shortTitle = c => c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, '');
-const placeOptions = (chs, sel) => `<option value="" ${sel ? '' : 'selected'}>No chapter yet</option><option value="__back" ${sel === '__back' ? 'selected' : ''}>Backstory (before chapter 1)</option>${chs.map((c, i) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${i + 1}. ${esc(shortTitle(c))}</option>`).join('')}`;
+const placeOptions = (chs, sel) => `<option value="" ${sel ? '' : 'selected'}>No chapter yet</option><option value="__back" ${sel === '__back' ? 'selected' : ''}>Backstory (before chapter 1)</option>${chs.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(chapterName(chs, c))}</option>`).join('')}`;
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 // The box for a new moment or for changing one. The answers are kept in T().form until Save.
@@ -317,7 +316,7 @@ function saveForm(p) {
 function checksView(p, bad) {
   if (!bad.length) return '';
   const chs = chaptersOf(p);
-  const where = e => { const pl = placeOf(p, e, chs); return pl === '__back' ? 'Backstory' : pl ? `Chapter ${chs.findIndex(c => c.id === pl) + 1}` : 'No chapter yet'; };
+  const where = e => { const pl = placeOf(p, e, chs); return pl === '__back' ? 'Backstory' : pl ? (c => (chapterNo(chs, c) ? `Chapter ${chapterNo(chs, c)}` : c.title))(chs.find(c => c.id === pl)) : 'No chapter yet'; };
   return `
     <div class="tl-warn tl-checks">
       <div class="row-between"><b>${bad.length === 1 ? 'One thing to check' : `${bad.length} things to check`}</b>${bad.length > 1 ? '<button class="link-btn small" data-tl="fix-all">They are all fine as they are</button>' : ''}</div>
@@ -371,7 +370,7 @@ export function timelineView(p) {
       </div>${inList && !f.id && f.afterId === e.id ? formView(p) : ''}`;
   };
   // The list: backstory, every chapter (empty ones too, so there is somewhere to drop a moment), then not placed.
-  const groups = [['__back', 'Backstory, before the book starts'], ...chs.map((c, i) => [c.id, `${i + 1}. ${shortTitle(c) || c.title}`]), ['', 'No chapter yet']]
+  const groups = [['__back', 'Backstory, before the book starts'], ...chs.map(c => [c.id, chapterName(chs, c)]), ['', 'No chapter yet']]
     .map(([id, title]) => ({ id, title, items: shown.filter(e => placeOf(p, e, chs) === id) }));
   const lanesTable = () => {
     const ls = p.lanes.filter(l => list.some(e => e.laneId === l.id));

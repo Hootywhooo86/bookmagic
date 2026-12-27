@@ -6,7 +6,7 @@
 //   p.firstBookTitle: the name of the first stretch, which needs no marker.
 //   p.splitBooks: { [marker id or 'first']: id of the book made from it }.
 import { state, $, esc, touch, go, toast, fmt, project, addProject } from './app.js';
-import { uid } from './store.js';
+import { uid, regulars } from './store.js';
 import { chaptersOf } from './relations.js';
 import { memoText } from './memory.js';
 import { rankedTimeline } from './timeline.js';
@@ -107,7 +107,7 @@ export function carve(p, part) {
 
   const b = structuredClone(p);
   for (const k of ['firstBookTitle', 'splitBooks', 'fullManuscript', 'recap', 'welcome', 'layout', 'holdsAll']) delete b[k];
-  Object.assign(b, { id: uid(), title: part.title, created: Date.now(), updated: Date.now(), drafts: [], draftName: 'Draft 1', chats: [], history: {}, splitFrom: p.id, bookNo: part.no, recap: recapOf(part.chapters), chapterGoal: Math.max(3, size) });
+  Object.assign(b, { id: uid(), title: part.title, created: Date.now(), updated: Date.now(), drafts: [], draftName: 'Draft 1', chats: [], history: {}, splitFrom: p.id, bookNo: part.no, recap: recapOf(part.chapters), chapterGoal: Math.max(3, regulars(part.chapters).length) });
   if (b.layers) b.layers.chat = [];
 
   b.acts.forEach(a => { a.chapters = a.chapters.filter(c => where(c.id) === 'in'); });

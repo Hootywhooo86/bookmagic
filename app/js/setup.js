@@ -1,5 +1,6 @@
 // New-book setup, one small step at a time: name, how it's told, who's in it,
 // who each person is, where it happens. Then show where each answer can be edited later.
+import { addEnd } from './ends.js';
 import { rolesFor, ROLES } from './roles.js';
 import { state, $, esc, addProject, go } from './app.js';
 import { newProject, newCodexEntry, uid } from './store.js';
@@ -253,6 +254,8 @@ function body() {
     <textarea class="field" id="w-moments" rows="5" placeholder="Brain dump, any order. e.g.&#10;Knox and Tate grew up together and it's taboo.&#10;Tate is Ryan's ex. Knox finds out later.&#10;Caleb learns Knox slept with Tate before the cabin trip.">${esc(W.moments)}</textarea>
     <label class="lbl" for="w-chapters">How many chapters would you like?</label>
     <select class="field sm" id="w-chapters">${chapterOptions(W.chapters || 30)}</select>
+    <label class="check"><input type="checkbox" id="w-prologue" ${W.prologue ? 'checked' : ''}> Add a prologue</label>
+    <label class="check"><input type="checkbox" id="w-epilogue" ${W.epilogue ? 'checked' : ''}> Add an epilogue</label>
     <p class="muted small">Your Plan is made to fit. You can change it later in Plan.</p>`;
 
   const n = narrationById(W.style);
@@ -266,7 +269,7 @@ function body() {
       <div class="velvet sum"><span class="label small gold">Places</span><p>${W.places.length ? W.places.map(x => esc(x.name)).join(', ') : 'None yet'}</p><p class="edit-where">✎ Add more in the <b>Codex</b></p></div>
       <div class="velvet sum"><span class="label small gold">Voices</span><p>${povChars().length ? `${povChars().filter(c => c.voiceSample.trim()).length} of ${povChars().length} POV characters have a voice sample` : 'No POV characters'}</p><p class="edit-where">✎ Add voice samples in each character's <b>Codex</b> page</p></div>
       <div class="velvet sum"><span class="label small gold">Story</span><p>${W.premise ? esc(W.premise.slice(0, 140)) + (W.premise.length > 140 ? '…' : '') : 'Not written yet'}</p><p class="edit-where">✎ Edit in <b>Plan</b>, under "Story map"</p></div>
-      <div class="velvet sum"><span class="label small gold">Length</span><p>${W.chapters || 30} chapters</p><p class="edit-where">✎ Edit in <b>Plan</b>, under "Goals"</p></div>
+      <div class="velvet sum"><span class="label small gold">Length</span><p>${W.chapters || 30} chapters${W.prologue ? ', a prologue' : ''}${W.epilogue ? ', an epilogue' : ''}</p><p class="edit-where">✎ Edit in <b>Plan</b>, under "Goals"</p></div>
     </div>
     <p class="muted">${W.premise ? (romantic(W.genre.genres) || W.chars.some(c => c.love) ? 'Next: who is with whom and how it all fits together. Then Bookmagic builds your Plan from that.' : 'Press Start writing and Bookmagic builds your Plan from your story first.') : 'Your first chapter and scene are ready. Press Start writing.'}</p>`;
 }
@@ -334,7 +337,7 @@ function draw(main) {
 
 function save() {
   if ($('#w-title')) { W.title = $('#w-title').value.trim(); W.author = $('#w-author').value.trim(); }
-  if ($('#w-premise')) { W.premise = $('#w-premise').value.trim(); W.moments = $('#w-moments').value.trim(); W.chapters = Number($('#w-chapters').value) || 30; }
+  if ($('#w-premise')) { W.premise = $('#w-premise').value.trim(); W.moments = $('#w-moments').value.trim(); W.chapters = Number($('#w-chapters').value) || 30; W.prologue = $('#w-prologue').checked; W.epilogue = $('#w-epilogue').checked; }
   if ($('#w-about') && W.chars[W.about]) {
     W.chars[W.about].description = $('#w-about').value.trim();
     if ($('#w-voice')) W.chars[W.about].voiceSample = $('#w-voice').value.trim();
@@ -400,6 +403,7 @@ async function finish() {
   p.premise = W.premise; p.keyMoments = W.moments;
   const plan = planned();
   setChapters(p, W.chapters || 30);
+  ['prologue', 'epilogue'].forEach(k => { if (W[k]) addEnd(p, k); });
   if (plan && plan.chapters === W.chapters) { p.goals.total = plan.pages * WORDS_PER_PAGE; p.pagesAuto = false; }
   const ser = state.ui.newSeries && seriesById(state.ui.newSeries);
   state.ui.newSeries = null;

@@ -5,7 +5,7 @@
 // 3. Fill the gaps: the AI proposes the scenes between the big moments (fallout, jealousy, consequences),
 //    and the author ticks the ones to keep.
 import { state, $, esc, touch, toast } from './app.js';
-import { WORDS_PER_CHAPTER, chapterTarget, allScenes, newAct, newChapter, newScene, newCodexEntry, uid, htmlToText } from './store.js';
+import { WORDS_PER_CHAPTER, chapterTarget, allScenes, newAct, newChapter, newScene, newCodexEntry, uid, htmlToText, regulars } from './store.js';
 export { WORDS_PER_CHAPTER, chapterTarget };
 import { completeJson, pickModel } from './ai.js';
 import { bookSystem, codexForPlanning, authorTalk } from './prompts.js';
@@ -19,7 +19,9 @@ import { arcsForPlanning, hasArcs } from './arcs.js';
 import { builtFrom } from './guide.js';
 import { keepCopy } from './drafts.js';
 import { chapterWishes } from './chapterwish.js';
-import { addCouple, fixedSteps, hasPlan } from './couples.js';
+import { addCouple, dropAutoSteps, endWishes, fixedSteps, hasPlan } from './couples.js';
+import { KINDS as ENDS, endOf } from './ends.js';
+import { bookParts } from './split.js';
 import { LOVE_RULES, applyLove, cleanStep, connectLove, handleLoveClick, handleLoveInput, loveView, wishesForPlanning, missingLoveAsk, rowOf } from './love.js';
 import { fold, openFold } from './fold.js';
 import { povIdFor, tellerOf } from './pov.js';
@@ -74,9 +76,34 @@ export function chapterOptions(current) {
 function planFacts(p, fixed) {
   const tl = timelineForPlanning(p);
   const rel = [relationshipsForPlanning(p), arcsForPlanning(p)].filter(Boolean).join('\n\n');
-  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise.trim() || '(see how the relationships fit together, below)'}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\n${codexForPlanning(p) || 'CAST: (none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${rel ? rel + '\n\n' : ''}${fixed.length ? `THE AUTHOR ALREADY DECIDED WHAT HAPPENS IN THESE CHAPTERS (keep each one in its chapter; plan everything else around them):\n${fixed.map(fixedLine).join('\n')}\n\n` : ''}${authorTalk(p, { ai: false }) ? authorTalk(p, { ai: false }) + '\n\n' : ''}${wishesForPlanning(p)}`;
+  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise.trim() || '(see how the relationships fit together, below)'}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\n${codexForPlanning(p) || 'CAST: (none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${rel ? rel + '\n\n' : ''}${endFacts(p)}${fixed.length ? `THE AUTHOR ALREADY DECIDED WHAT HAPPENS IN THESE CHAPTERS (keep each one in its chapter; plan everything else around them):\n${fixed.map(fixedLine).join('\n')}\n\n` : ''}${authorTalk(p, { ai: false }) ? authorTalk(p, { ai: false }) + '\n\n' : ''}${wishesForPlanning(p)}`;
 }
 const fixedLine = x => x.wish ? `- Chapter ${x.n}, the whole chapter: ${x.note}` : `- Chapter ${x.n}, ${x.who.join(' & ')}${x.stage ? `: ${x.stage}` : ''}${x.note ? `. ${x.note}` : ''}`;
+
+// The prologue at the start and the epilogue at the end of the manuscript: { prologue: chapter, epilogue: chapter }.
+function endsNow(p) {
+  const parts = bookParts(p);
+  return { prologue: endOf(parts[0], 'prologue'), epilogue: endOf(parts.at(-1), 'epilogue') };
+}
+const toPlan = p => { const e = endsNow(p); return ENDS.filter(k => e[k] && !e[k].scenes.some(isWritten)); };
+// So the chapters lead away from the prologue and up to the epilogue, without telling them.
+function endFacts(p) {
+  const e = endsNow(p);
+  const lines = ENDS.filter(k => e[k]).map(k => {
+    const text = e[k].scenes.some(isWritten) ? e[k].scenes.map(sceneLine).filter(Boolean).join(' ') : endWishes(p, e[k]).join(' ');
+    return `- The ${k}${text ? `: ${text}` : ' (nothing decided yet)'}`;
+  });
+  return lines.length ? `OUTSIDE THE NUMBERED CHAPTERS (planned on their own; never count them as chapters or repeat them in one):\n${lines.join('\n')}\n\n` : '';
+}
+
+// Step 4: the prologue and epilogue, once every chapter is known.
+function endsPrompt(p, plan, kinds, fixed) {
+  const shape = { title: 'a short name, or empty', scenes: [{ title: '...', summary: '...', pov: 'name', threads: ['thread name'] }] };
+  return {
+    system: bookSystem(p, PLAN_ROLE),
+    messages: [{ role: 'user', content: `${planFacts(p, fixed)}THREADS:\n${plan.threads.map(t => `- ${t.name}: ${t.arc || ''}`).join('\n') || '(none)'}\n\nEVERY CHAPTER, AS PLANNED:\n${plan.done.map(c => `${c.title}: ${c.scenes.map(x => x.summary).join(' ')}`).join('\n')}\n\nNow plan the ${kinds.join(' and the ')}. 1 scene each, 2 at most, with a short title, a 2 to 3 sentence summary, the POV character's name and the threads it touches. What the author decided for ${kinds.length > 1 ? 'them' : 'it'} above comes first.${kinds.includes('prologue') ? '\n- Prologue: one gripping moment outside the main run of the story, such as something from the past (backstory may be shown here), a glimpse of what is coming, or the event that sets it all off. It raises a question. It does not repeat Chapter 1.' : ''}${kinds.includes('epilogue') ? '\n- Epilogue: some time after the last chapter. Show where the main relationships ended up and give the reader the feeling they came for. It does not repeat the last chapter.' : ''}\n\nReturn JSON exactly like: {"ends":${JSON.stringify(Object.fromEntries(kinds.map(k => [k, shape])))}}` }],
+  };
+}
 
 // Step 1: the threads, and the book cut into sections of a few chapters each.
 function skeletonPrompt(p, chapters, sections, fixed) {
@@ -119,7 +146,7 @@ const isFixed = (p, x, fixed) => { const key = rowOf(p, x.who)?.key; return !!ke
 async function planBook(p, chapters, fixed, onStep) {
   const s = S();
   const tlCount = rankedTimeline(p).length;
-  const key = JSON.stringify([p.id, chapters, p.premise, p.keyMoments, p.timeline?.map(e => e.id), layoutForPlanning(p), relationshipsForPlanning(p), arcsForPlanning(p), wishesForPlanning(p), codexForPlanning(p), fixed]);
+  const key = JSON.stringify([p.id, chapters, p.premise, p.keyMoments, p.timeline?.map(e => e.id), layoutForPlanning(p), relationshipsForPlanning(p), arcsForPlanning(p), wishesForPlanning(p), codexForPlanning(p), fixed, endFacts(p), toPlan(p)]);
   const ask = (prompt, maxTokens, k, what) => completeJson({ settings: state.settings, task: 'chat', action: 'plan', maxTokens, ...prompt }, k, what);
   let plan = s.partial?.key === key ? s.partial : null;
   if (!plan) {
@@ -160,6 +187,20 @@ async function planBook(p, chapters, fixed, onStep) {
       done.push(...got);
     }
   }
+  const kinds = toPlan(p);
+  if (kinds.length && !plan.ends) {
+    onStep(-1, chapters, `the ${kinds.join(' and the ')}`);
+    // The plan is still good without them: their cards then stay as they are.
+    const got = await ask(endsPrompt(p, plan, kinds, fixed), 3000, 'ends', `the ${kinds.join(' and ')}`).then(r => r.value.ends || {}, () => null);
+    const ends = {};
+    for (const k of kinds) {
+      const scenes = [].concat(got?.[k]?.scenes || []).filter(x => x?.summary).slice(0, 2);
+      if (scenes.length) ends[k] = { title: String(got[k].title || '').replace(/^\s*(prologue|epilogue)\s*[:.\-–]?\s*/i, '').trim(), scenes };
+    }
+    await holdTellers(p, Object.values(ends).flatMap(x => x.scenes), { context: planFacts(p, fixed) });
+    if (got) plan.ends = ends;
+    else plan.endsFailed = kinds;
+  }
   return plan;
 }
 
@@ -189,7 +230,7 @@ export async function buildPlan(p, rerender) {
     // Read the brain dump into a timeline first, so the plan follows the author's order.
     if (!(p.timeline || []).length) { s.busy = 'timeline'; rerender(); await extractTimeline(p, null, { quiet: true }); s.busy = 'build'; rerender(); }
     const tl = rankedTimeline(p);
-    const plan = await planBook(p, chapters, fixedSteps(p, chapters), (n, total) => { s.step = n < 0 ? 'how they fall in love' : `chapter ${n + 1} of ${total}`; rerender(); });
+    const plan = await planBook(p, chapters, fixedSteps(p, chapters), (n, total, what) => { s.step = what || (n < 0 ? 'how they fall in love' : `chapter ${n + 1} of ${total}`); rerender(); });
     if (planned) keepCopy(p);
     // Threads: keep the author's, add new ones.
     for (const t of plan.threads) {
@@ -204,6 +245,10 @@ export async function buildPlan(p, rerender) {
       }
     }
     const fixed = fixedSteps(p, chapters); // read again: the author may have changed one while the AI was planning
+    // The prologue and epilogue keep their chapter, with what the author decided for it. Only its cards are new.
+    const ends = endsNow(p);
+    for (const k of ENDS) if (ends[k]) { ends[k].kind = k; if (!ends[k].scenes.some(isWritten)) dropAutoSteps(p, ends[k]); }
+    p.acts.forEach(a => { a.chapters = a.chapters.filter(c => !Object.values(ends).includes(c)); });
     // Keep every scene with writing in it; planned and empty ones make way for the new plan.
     p.acts.forEach(a => a.chapters.forEach(c => { c.scenes = c.scenes.filter(isWritten); }));
     p.acts.forEach(a => { a.chapters = a.chapters.filter(c => c.scenes.length); });
@@ -228,9 +273,24 @@ export async function buildPlan(p, rerender) {
       }
       act.chapters.push(ch);
     }
+    for (const k of ENDS) {
+      const ch = ends[k], x = plan.ends?.[k];
+      if (!ch) continue;
+      if (x && !ch.scenes.some(isWritten)) {
+        if (x.title && /^\s*(prologue|epilogue)\s*$/i.test(ch.title)) ch.title = `${ch.title.trim()}: ${x.title}`;
+        ch.scenes = x.scenes.map(sc => {
+          const scene = newScene(String(sc.title || 'Scene'));
+          scene.summary = String(sc.summary); scene.threads = threadIds(p, [].concat(sc.threads || [])); scene.major = true;
+          scene.pov = povIdFor(p, sc.pov, `${scene.title}\n${scene.summary}`);
+          made++;
+          return scene;
+        });
+      }
+      if (k === 'prologue') p.acts[0].chapters.unshift(ch); else p.acts.at(-1).chapters.push(ch);
+    }
     dropOldChapterLinks(p);
     // The author's own steps go in first, so the AI's only fill what is left.
-    const fresh = chaptersOf(p).slice(-plan.done.length);
+    const fresh = regulars(chaptersOf(p)).slice(-plan.done.length);
     p.planStart = fresh[0]?.id || '';
     for (const f of fixed) {
       const ch = fresh[f.n - 1];
@@ -247,13 +307,13 @@ export async function buildPlan(p, rerender) {
     p.planBuilt = true;
     s.partial = null;
     touch(p);
-    toast(`Your plan is ready: ${plan.done.length} chapters, ${made} scenes, ${p.threads.length} threads${loved ? ` and ${loved} falling-in-love moments` : ''}. Read it over, then press Write my book. Fill the gaps can add scenes in between first.`);
+    toast(`Your plan is ready: ${plan.done.length} chapters, ${made} scenes, ${p.threads.length} threads${loved ? ` and ${loved} falling-in-love moments` : ''}. Read it over, then press Write my book. Fill the gaps can add scenes in between first.${plan.endsFailed ? ` The AI could not plan the ${plan.endsFailed.join(' and ')} this time: click ${plan.endsFailed.length > 1 ? 'them' : 'it'} to talk it through.` : ''}`);
   } catch (e) { toast(e.message, 'error'); }
   s.busy = null; s.step = ''; rerender();
 }
 
 // Anything that pointed at a chapter that no longer exists goes back to "not placed".
-function dropOldChapterLinks(p) {
+export function dropOldChapterLinks(p) {
   const live = new Set(chaptersOf(p).map(c => c.id));
   const ok = id => !id || live.has(id);
   (p.timeline || []).forEach(e => { if (!ok(e.chapterId)) e.chapterId = ''; });

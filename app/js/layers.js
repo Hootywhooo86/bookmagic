@@ -7,7 +7,8 @@
 // - The map: every layer down the side, chapters across. Click a chapter to see and edit what
 //   happens in every relationship in it. The AI gets this when it writes a scene in that chapter.
 import { state, $, esc, paras, touch, toast } from './app.js';
-import { chapterTarget, uid, newChapter, newAct, newCodexEntry } from './store.js';
+import { chapterTarget, uid, newAct, newCodexEntry, chapterName, chapterNo, regulars } from './store.js';
+import { addChapter } from './ends.js';
 import { streamText, completeJson, pickModel } from './ai.js';
 import { bookSystem, wholeBook } from './prompts.js';
 import { STAGES, PACES, leadOf, chaptersOf, stageAt } from './relations.js';
@@ -191,13 +192,16 @@ export function applyMap(p, j, { auto = false } = {}) {
   const chapterFor = tag => {
     const n = Number(String(tag || '').replace(/\D/g, ''));
     if (!n || n > 200) return null;
-    let chs = chaptersOf(p);
-    while (chs.length < n) {
+    // Before there is a plan, the tags are plain chapter numbers. With one, they count the prologue and epilogue too.
+    const list = () => (auto ? chaptersOf(p) : regulars(chaptersOf(p)));
+    if (list().length >= n) return list()[n - 1];
+    let ch = null;
+    while (list().length < n) {
       if (!p.acts.length) p.acts.push({ ...newAct('Act I'), chapters: [] });
-      p.acts.at(-1).chapters.push(newChapter(`Chapter ${chs.length + 1}`));
-      out.chapters++; chs = chaptersOf(p);
+      ch = addChapter(p, p.acts.at(-1)); // goes in front of an epilogue
+      out.chapters++;
     }
-    return chs[n - 1];
+    return ch;
   };
   const who = names => {
     const ids = [];
@@ -250,7 +254,7 @@ async function mapIt(p, rerender) {
     // With a plan, the map is partly read from it. Without one, it is what the plan gets built from.
     const planned = hasPlan(p);
     const o = applyMap(p, j, { auto: planned });
-    if (!planned) l.mapFor = Math.max(target, chaptersOf(p).length);
+    if (!planned) l.mapFor = Math.max(target, regulars(chaptersOf(p)).length);
     const qs = (j.questions || []).filter(Boolean);
     l.chat.push({ role: 'assistant', content: `I mapped your layers: ${o.layers} new layer${o.layers === 1 ? '' : 's'}, ${o.notes} chapter note${o.notes === 1 ? '' : 's'}, ${o.stages} stage change${o.stages === 1 ? '' : 's'}${o.chapters ? `, and ${o.chapters} new chapter${o.chapters === 1 ? '' : 's'} in your plan` : ''}${o.people.length ? `. New in the Codex: ${o.people.join(', ')}` : ''}. Anything you had already written was kept.${qs.length ? `\n\nStill to decide:\n${qs.map((q, i) => `${i + 1}. ${q}`).join('\n')}` : ''}` });
     touch(p);
@@ -372,7 +376,7 @@ export function renderLayers(main, p) {
       <div class="row-between"><h2 class="display sm">The map</h2><span class="muted small">${rows.length} layer${rows.length === 1 ? '' : 's'} · ${chs.length} chapter${chs.length === 1 ? '' : 's'}</span></div>
       <p class="muted small">Every relationship down the side, chapters across. Click a square to see that chapter below.</p>
       ${rows.length && chs.length ? `<div class="board-wrap"><table class="board layers">
-        <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th class="${c === lens ? 'lens' : ''}"><button class="ch-pick" data-lay="lens" data-ch="${c.id}"><span class="ch-n">${i + 1}</span><span class="ch-t">${esc(short(c.title))}</span></button></th>`).join('')}</tr></thead>
+        <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th class="${c === lens ? 'lens' : ''}"><button class="ch-pick" data-lay="lens" data-ch="${c.id}"><span class="ch-n">${chapterNo(chs, c) || '·'}</span><span class="ch-t">${esc(short(c.title))}</span></button></th>`).join('')}</tr></thead>
         <tbody>${rows.map(row => `<tr>
           <th class="lane-h"><span class="lane-name">${esc(row.label)}</span><span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'With the lead' : row.kind)}</span>${row.dyn.length ? `<span class="dyn-tag">${esc(row.dyn.join(' · '))}</span>` : ''}</th>
           ${chs.map(c => { const note = noteAt(c, row.key), st = c.rel?.[row.key];
@@ -395,7 +399,7 @@ export function renderLayers(main, p) {
     ${lens && rows.length ? `
     <section class="velvet card lens-card" ${fold('layers-lens', { open: false })}>
       <div class="row-between"><h2 class="display sm">${esc(lens.title)}: every layer</h2>
-        <select class="field sm" data-lay="lens-sel">${chs.map((c, i) => `<option value="${c.id}" ${c === lens ? 'selected' : ''}>${i + 1}. ${esc(short(c.title) || c.title)}</option>`).join('')}</select></div>
+        <select class="field sm" data-lay="lens-sel">${chs.map((c, i) => `<option value="${c.id}" ${c === lens ? 'selected' : ''}>${esc(chapterName(chs, c))}</option>`).join('')}</select></div>
       <p class="muted small">What is happening in each relationship in this chapter. The AI follows this when it writes any scene here. Leave a box empty if nothing happens between them.</p>
       <div class="row-actions">
         <button class="btn btn-gold sm" data-lay="check" ${r.busy ? 'disabled' : ''}>${r.busy === 'check' ? 'Reading this chapter…' : 'Check the connection'}</button>
