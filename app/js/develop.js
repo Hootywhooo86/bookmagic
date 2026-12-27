@@ -4,6 +4,7 @@
 import { state, $, esc, paras, plain, touch, toast } from './app.js';
 import { streamText, pickModel } from './ai.js';
 import { genreText, narrationText } from './setup.js';
+import { povRule } from './pov.js';
 import { CODEX_TYPES } from './store.js';
 import { providerById } from './providers.js';
 import { styleBlock } from './style.js';
@@ -36,7 +37,7 @@ function system(p, e) {
   const type = CODEX_TYPES.find(t => t.id === e.type).label.toLowerCase();
   return [
     `You are a creative development partner helping a novelist build out one ${type} in their story bible for the book "${p.title}".`,
-    genreText(p), narrationText(p) ? `How the book is told: ${narrationText(p)}` : '',
+    genreText(p), narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', povRule(p),
     `The ${type} is "${e.name}".${e.aliases.length ? ` Also called: ${e.aliases.join(', ')}.` : ''}`,
     `The writer's current notes on it:\n"""\n${e.description || '(none yet)'}\n"""`,
     e.type === 'character' && e.voiceSample ? `How ${e.name} sounds:\n"""\n${e.voiceSample}\n"""` : '',

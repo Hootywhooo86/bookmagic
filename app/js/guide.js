@@ -8,6 +8,7 @@ import { mentionsIn } from './codex.js';
 import { allScenes } from './store.js';
 import { chaptersOf } from './relations.js';
 import { ensureStyle } from './style.js';
+import { povCast, povStyle, wrongScenes } from './pov.js';
 
 const STEPS = [
   { id: 'love', label: 'Who is with whom', text: 'Pick every couple, then their dynamic and how their story goes. Leave blank what you don\'t know yet.', next: 'Next: how it all fits together' },
@@ -67,9 +68,11 @@ export function planCheck(p) {
   const layers = [l.concept.trim() && 'your concept', hasArcs(p) && 'villain arcs and storylines', l.chat.length && 'your talk with the AI', notes && `notes for ${count(notes, 'chapter')}`].filter(Boolean);
   const time = p.timeline || [], loose = time.filter(e => !e.backstory && !chs.some(c => c.id === e.chapterId)).length;
   const style = [st.houseRules.trim() && 'house rules', (st.sheet.trim() || st.writing.trim()) && 'your style', st.formula.trim() && 'chapter formula', st.musts?.trim() && 'what every chapter must have'].filter(Boolean);
+  const tellers = povCast(p), wrong = wrongScenes(p).filter(x => !x.written);
   const row = (page, name, has, missing = '') => ({ page, name, has, missing });
   return [
     row('plan', 'Scenes', planned.length && `${count(planned.length, 'scene')} planned in ${count(chs.length, 'chapter')}`, empty.length ? `${count(empty.length, 'scene has', 'scenes have')} nothing planned and will be skipped: ${some(empty.map(x => x.scene.title), 3)}` : ''),
+    povStyle(p) !== 'none' && people.length && row('plan', 'Who tells the story', tellers.length && some(tellers.map(e => e.name), 12), tellers.length ? (wrong.length ? `${count(wrong.length, 'scene is', 'scenes are')} still told by ${some([...new Set(wrong.map(x => x.who.name))])}: fix ${wrong.length === 1 ? 'it' : 'them'} on your Plan first` : '') : 'nobody is picked, so the AI may give anybody a chapter'),
     row('plan', 'Story map', ((p.premise || '').trim() || (p.keyMoments || '').trim()) && 'what your book is about'),
     row('codex', 'Codex', p.codex.length && [people.length && count(people.length, 'character'), rest && count(rest, 'place or other note', 'places and other notes')].filter(Boolean).join(', '),
       [noNotes.length && `nothing written about ${some(noNotes)}`, unused.length && `not in any planned scene: ${some(unused)}`].filter(Boolean).join('; ')),

@@ -9,6 +9,7 @@ import { uid, allScenes, htmlToText, newCodexEntry } from './store.js';
 import { completeText, pickModel } from './ai.js';
 import { fileToText, ACCEPT } from './extract.js';
 import { genreText, narrationText } from './setup.js';
+import { povRule } from './pov.js';
 import { styleBlock } from './style.js';
 import { storyForCodex } from './prompts.js';
 import { roleWords } from './roles.js';
@@ -65,7 +66,7 @@ export function coachSystem(p, e) {
   const loveCoach = e.love ? `${e.name} is a LOVE INTEREST. Help make them a book boyfriend readers fall for: what they notice about the lead that no one else does, how they show care through actions, their edge or danger, their exact way of flirting and teasing, what they would never do, and what makes them different from every other love interest in the cast.${e.dynamics?.length ? ` Their dynamic with the lead: ${e.dynamics.join(', ')}.` : ''}` : '';
   return [
     `You are a character development coach for novelists, working one to one with the author of "${p.title}" on one character: ${e.name}. Your job is to help the author make ${e.name} as strong as they can be.`,
-    genreText(p), narrationText(p) ? `How the book is told: ${narrationText(p)}` : '',
+    genreText(p), narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', povRule(p),
     `${e.name}${e.aliases?.length ? ` (also called ${e.aliases.join(', ')})` : ''}${roleWords(e) ? `, ${roleWords(e)}` : ''}.`,
     `The author's notes on ${e.name}:\n"""\n${e.description || '(none yet)'}\n"""`,
     e.voiceSample ? `How ${e.name} sounds:\n"""\n${clip(e.voiceSample, 1500)}\n"""` : '',

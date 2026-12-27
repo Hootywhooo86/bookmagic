@@ -2,6 +2,7 @@
 // Used by "Change" on a couple (love.js) and "Work on this chapter" (chapterplan.js).
 // Scenes with writing in them are never changed, and neither is a card the author edited since the AI read it.
 import { allScenes, findChapter, newScene, htmlToText } from './store.js';
+import { povIdFor } from './pov.js';
 
 export const isWritten = s => !!htmlToText(s.html).trim();
 const list = v => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
@@ -9,11 +10,6 @@ const num = t => Number(String(t || '').replace(/\D/g, '')) - 1;
 
 /** The book as the AI is about to see it. Scenes may be edited while it thinks. */
 export const cardsNow = p => allScenes(p).map(x => ({ id: x.scene.id, title: x.scene.title, before: x.scene.summary, where: x.chapter.title, chapterId: x.chapter.id }));
-
-export function charNamed(p, name) {
-  const n = String(name || '').trim().toLowerCase();
-  return (n && p.codex.find(e => e.type === 'character' && (e.name.toLowerCase() === n || e.name.toLowerCase().split(/\s+/)[0] === n.split(/\s+/)[0]))) || null;
-}
 
 /** Tidy the AI's list. raw: [{ type: edit|add|remove, scene: "S3", title, summary, pov, why }]. "C5" as the scene of an "add" means the start of chapter 5. */
 export function cleanChanges(p, raw, scenes, chapterIds = []) {
@@ -46,7 +42,7 @@ export function applyChanges(p, changes, dress = () => {}) {
     const at = find(c.sceneId);
     if (c.kind === 'add') {
       const s = newScene(c.title); s.summary = c.summary; s.gap = true;
-      s.pov = charNamed(p, c.pov)?.id || '';
+      s.pov = povIdFor(p, c.pov, `${c.title}\n${c.summary}`, at?.scene.pov);
       const place = c.sceneId || c.chapterId;
       const after = find(lastAdded.get(place)) || at;
       const chapter = after?.chapter || (!c.sceneId && findChapter(p, c.chapterId)?.chapter);

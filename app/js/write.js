@@ -21,6 +21,7 @@ import { autoMemo } from './memory.js';
 import { chapterDateLabel } from './calendar.js';
 import { markLine, markButton, handleSplitClick, passMark, keepMark } from './split.js';
 import { fold, openFold } from './fold.js';
+import { chooseTeller, settleTeller, tellerOptions } from './pov.js';
 
 let W = null; // the current write session
 
@@ -425,11 +426,6 @@ function renderPanel() {
   heatButton();
 }
 
-function povOptions(selected) {
-  const chars = W.p.codex.filter(e => e.type === 'character');
-  return `<option value="">No POV set</option>` + chars.map(c => `<option value="${c.id}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
-}
-
 function scenePanel() {
   const { scene, chapter } = cur();
   const idx = chapter.scenes.indexOf(scene);
@@ -437,7 +433,7 @@ function scenePanel() {
     <div class="pblock">
       <label class="lbl">Point of view</label>
       <p class="muted small help">Whose eyes is this scene seen through? Bookmagic checks the scene sounds like them.</p>
-      <select class="field" data-scene-field="pov">${povOptions(scene.pov)}</select>
+      <select class="field" data-scene-field="pov">${tellerOptions(W.p, scene.pov, esc)}</select>
       ${W.p.codex.some(e => e.type === 'character') ? '' : `<p class="muted small">Add characters in the <a href="#/b/${W.p.id}/codex">Codex</a> to set a POV.</p>`}
       <label class="lbl">Status</label>
       <p class="muted small help">How finished is it? Just for you to keep track.</p>
@@ -841,6 +837,11 @@ async function aiAction(el) {
     toast('Connect an AI first, in AI settings.', 'error');
     return;
   }
+  // A planned scene that still belongs to somebody who doesn't tell the story goes to somebody who does, before it is written.
+  if (['continue', 'beats'].includes(kind)) {
+    const moved = settleTeller(p, cur().scene);
+    if (moved) { touch(p); renderTree(); renderPanel(); toast(`${moved[0].name} isn't one of your POV characters, so ${moved[1].name} tells this scene. You can change that in the Scene tab.`); }
+  }
   if (kind === 'continue') {
     const words = Number($('#ai-words')?.value || 250);
     const instruction = $('#ai-direction')?.value.trim() || '';
@@ -1168,7 +1169,7 @@ function bindWrite(main) {
     if (t.closest('[data-scene-new]')) {
       const { chapter, scene } = cur();
       const s = newScene(`Scene ${chapter.scenes.length + 1}`);
-      s.pov = scene.pov;
+      s.pov = scene.pov; if (scene.povOk) s.povOk = true;
       chapter.scenes.splice(chapter.scenes.indexOf(scene) + 1, 0, s);
       touch(p); go(`#/b/${p.id}/write/${s.id}`); return;
     }
@@ -1246,7 +1247,7 @@ function bindWrite(main) {
     if (e.target.dataset.stage) { setStage(e.target.dataset.stage, e.target.value.trim()); heatButton(); }
     const f = e.target.dataset.sceneField;
     if (f) {
-      cur().scene[f] = e.target.value;
+      if (f === 'pov') chooseTeller(p, cur().scene, e.target.value); else cur().scene[f] = e.target.value;
       touch(p);
       if (f === 'pov') { renderTree(); W.deep = null; }
       if (f === 'summary') writeNow();

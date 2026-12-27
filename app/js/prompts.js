@@ -19,6 +19,7 @@ import { tensionBlock, laddersForPlanning } from './ladder.js';
 import { makeFocus, relevant, involvesCast } from './focus.js';
 import { roleWords, roleGuide, rolesForPlanning } from './roles.js';
 import { refsLine } from './coach.js';
+import { povRule, tellerOf, writingTeller } from './pov.js';
 import { chapterWishes, chapterWishBlock } from './chapterwish.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
@@ -101,7 +102,7 @@ export function codexFor(p, text) {
 export function sceneCast(p, scene) {
   const text = (scene.summary || '') + '\n' + htmlToText(scene.html || '').slice(-4000);
   const chars = mentionsIn(p.codex.filter(e => e.type === 'character'), text);
-  const pov = p.codex.find(e => e.id === scene.pov);
+  const pov = writingTeller(p, scene);
   if (pov && !chars.includes(pov)) chars.unshift(pov);
   const names = chars.map(e => e.name);
   for (const s of scene.staging || []) if (s.name && s.where && !names.some(n => n.toLowerCase() === s.name.toLowerCase())) names.push(s.name);
@@ -143,7 +144,7 @@ function correctionsBlock(p, povId) {
 function voiceLock(p, pov) {
   if (!pov) return '';
   const others = p.codex.filter(e => e.type === 'character' && e !== pov && (e.voiceSample || e.voiceNotes) &&
-    allScenes(p).some(x => x.scene.pov === e.id));
+    allScenes(p).some(x => tellerOf(p, x.scene) === e));
   const lines = [`POINT OF VIEW: ${pov.name}. Every line of narration is filtered through ${pov.name}: their words, their rhythm, what they notice, what they would never say.`];
   if (pov.voiceNotes) lines.push(`${pov.name}'s voice notes: ${pov.voiceNotes}`);
   if (pov.voiceSample) lines.push(`How ${pov.name} sounds (match this closely):\n"""\n${pov.voiceSample.slice(0, 2500)}\n"""`);
@@ -168,7 +169,7 @@ function storySoFar(p, idx, focus) {
   const notHere = all.length - recent.length - involved.length, older = involved.length - earlier.length;
   const skipped = [notHere ? `${notHere} without anyone in this scene` : '', older ? `${older} older ones` : ''].filter(Boolean).join(' and ');
   const before = [...earlier, ...recent];
-  const lines = before.map(x => `- ${x.chapter.title} / ${x.scene.title}${x.scene.pov ? ` (${p.codex.find(e => e.id === x.scene.pov)?.name || ''})` : ''}: ${said(x)}`);
+  const lines = before.map(x => `- ${x.chapter.title} / ${x.scene.title}${tellerOf(p, x.scene) ? ` (${tellerOf(p, x.scene).name})` : ''}: ${said(x)}`);
   return 'STORY SO FAR (scene summaries, in order; if a summary disagrees with the STORY FACTS, the facts are right' + (skipped ? `; earlier scenes left out: ${skipped}` : '') + '):\n' + lines.join('\n');
 }
 
@@ -179,7 +180,7 @@ function threadsBlock(p, scene) {
 
 export function bookSystem(p, role, focus = null) {
   return [role, `Book: "${p.title}"${p.author ? ` by ${p.author}` : ''}.`, genreText(p),
-    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '',
+    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', povRule(p),
     p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', earlierBooks(p), styleBlock(p, { focus })].filter(Boolean).join('\n\n');
 }
 
@@ -196,7 +197,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
   const loc = findScene(p, sceneId);
   const scene = loc.scene;
   const text = upToText ?? htmlToText(scene.html);
-  const pov = p.codex.find(e => e.id === scene.pov);
+  const pov = writingTeller(p, scene);
   const scenes = allScenes(p);
   const idx = scenes.findIndex(x => x.scene.id === sceneId);
   const prev = idx > 0 ? scenes[idx - 1].scene : null;
@@ -221,7 +222,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
     layoutBlock(p, loc.chapter.id),
     calendarBlock(p, loc.chapter.id),
     tensionBlock(p, loc.chapter.id, focus),
-    correctionsBlock(p, scene.pov),
+    correctionsBlock(p, pov?.id || ''),
     elsewhereBlock(p, focus, [...mentioned, ...linkedOnly]),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
     chapterWishBlock(p, loc.chapter.id),
@@ -438,7 +439,7 @@ export const SLIP_KINDS = {
 const readerSystem = (p, focus) => {
   const rules = p.style?.houseRules?.trim();
   const facts = (p.facts || []).filter(f => f.text?.trim() && relevant(focus, f.text));
-  return [READER, `Book: "${p.title}".`, genreText(p), narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', earlierBooks(p),
+  return [READER, `Book: "${p.title}".`, genreText(p), narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', povRule(p), earlierBooks(p),
     rules && `HOUSE RULES (the author's; breaking one is a mistake):\n${rules}`,
     facts.length && `STORY FACTS (true; text that contradicts one is a mistake):\n${facts.map(f => `- ${f.text}`).join('\n')}`].filter(Boolean).join('\n\n');
 };

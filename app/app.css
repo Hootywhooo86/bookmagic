@@ -223,6 +223,10 @@ body[data-view="library"] .ai-pill, body[data-view="settings"] .ai-pill{margin-l
 .scard{padding:14px; display:flex; flex-direction:column; gap:4px;}
 .scard[data-scene]{border-top:3px solid var(--pen, var(--hair));}
 .scard .pov{color:var(--pen); font-weight:600;}
+.pov-sel{max-width:70%; border:0; border-bottom:1px dashed var(--hair-strong); background:transparent; font:inherit; font-weight:600; padding:0 2px; cursor:pointer; text-overflow:ellipsis;}
+.pov-sel option, .pov-sel optgroup{color:initial; font-weight:400;}
+.tellers details{margin-top:6px;}
+.tellers details summary{cursor:pointer;}
 .scard header{display:flex; justify-content:space-between; gap:8px; align-items:baseline;}
 .scard header a{color:var(--champagne); font-size:15px;}
 .scard.dim{opacity:.3;}
