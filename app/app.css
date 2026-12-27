@@ -1168,3 +1168,4 @@ html[data-theme="dark"] .pb-table{background:#173c4b;}
 @media (max-width:1240px){.book-title{display:none;}}
 body[data-view="new"] .save-btn{margin-left:auto;}
 .wrap-wide > h1.display{margin-bottom:16px;}
+.scene-title, .title-input{line-height:1.35;}
