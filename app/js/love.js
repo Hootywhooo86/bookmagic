@@ -5,13 +5,14 @@
 // Stages live on the chapter (chapter.rel), like the Relationships board and Layers tab, so an edit in one
 // place shows everywhere, and the AI knows how close two people are when it writes a scene.
 import { state, esc, touch, toast } from './app.js';
-import { uid, allScenes, newScene, htmlToText } from './store.js';
+import { uid } from './store.js';
 import { completeJson, pickModel } from './ai.js';
 import { bookSystem, codexForPlanning, wholeBook } from './prompts.js';
 import { STAGES, chaptersOf, lovers, leadOf, stageAt } from './relations.js';
 import { applyMap } from './layers.js';
 import { layerRows, isLoveKind, otherCouples, wishLines } from './couples.js';
 import { keepCopy } from './drafts.js';
+import { applyChanges, cardsNow, cleanChanges, isWritten } from './cardchanges.js';
 import { ensureTimeline, laneByName, rankedTimeline, timelineForPlanning } from './timeline.js';
 import { fold } from './fold.js';
 
@@ -173,8 +174,6 @@ export function openLoveEdit(p, key, text = '') {
   V().edit = { book: p.id, key, text, steps: x.steps.map(s => ({ stage: s.stage, chapterId: s.ch.id, how: s.how })), preview: null };
 }
 
-const isWritten = s => !!htmlToText(s.html).trim();
-
 function editView(p, row) {
   const v = V(), ed = v.edit;
   const chs = chaptersOf(p);
@@ -245,24 +244,14 @@ async function previewChange(p, row, rerender) {
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
   v.busy = true; v.changing = true; rerender();
   // Remember the book as the AI saw it: scenes may be edited while it thinks.
-  const scenes = allScenes(p).map(x => ({ id: x.scene.id, title: x.scene.title, before: x.scene.summary, where: x.chapter.title }));
+  const scenes = cardsNow(p);
   const chIds = chaptersOf(p).map(c => c.id);
   try {
     const { value, cut } = await completeJson({ settings: state.settings, task: 'chat', action: 'love-change', maxTokens: 8000, ...changePrompt(p, row, ed) }, 'steps', 'the changes to your plan');
     if (cut) throw new Error('The AI stopped before it had gone through the whole plan, so nothing was changed. Press the button again.');
     const names = row.who.map(id => p.codex.find(e => e.id === id)?.name || '?');
     const steps = list(value.steps).map(x => { const s = cleanStep({ ...x, who: names }); return s && { stage: s.stage, how: s.how, chapterId: chIds[num(x.chapter)] }; }).filter(s => s?.chapterId);
-    const seen = new Set();
-    const changes = list(value.changes).map(x => {
-      const at = scenes[num(x?.scene)];
-      const kind = String(x?.type || '').toLowerCase();
-      if (!at || !['edit', 'add', 'remove'].includes(kind)) return null;
-      if (kind !== 'remove' && !String(x.summary || '').trim()) return null;
-      if (kind !== 'add') { if (seen.has(at.id)) return null; seen.add(at.id); }
-      const live = allScenes(p).find(y => y.scene.id === at.id);
-      const written = kind !== 'add' && live && isWritten(live.scene);
-      return { kind: written ? 'written' : kind, sceneId: at.id, before: at.before, title: String(kind === 'remove' ? at.title : x.title || at.title), summary: String(x.summary || '').trim(), pov: String(x.pov || ''), where: `${kind === 'add' ? 'after ' : ''}${at.where} / ${at.title}`, why: String(x.why || ''), on: !written };
-    }).filter(Boolean);
+    const changes = cleanChanges(p, value.changes, scenes);
     if (v.edit === ed) ed.preview = { steps, changes, arc: String(value.arc || '').trim() };
   } catch (e) { toast(e.message, 'error'); }
   v.busy = false; v.changing = false; rerender();
@@ -292,32 +281,9 @@ const saveWish = (p, row, ed, steps) => {
 function applyChange(p, row) {
   const v = V(), ed = v.edit, { steps, changes, arc } = ed.preview;
   keepCopy(p, `changing ${row.label}`);
-  let done = 0, skipped = 0;
-  const lastAdded = new Map(); // several new scenes after the same one keep their order
-  for (const c of changes.filter(x => x.on && x.kind !== 'written')) {
-    const at = allScenes(p).find(x => x.scene.id === c.sceneId);
-    if (c.kind === 'add') {
-      const s = newScene(c.title); s.summary = c.summary; s.gap = true;
-      const n = c.pov.trim().toLowerCase();
-      s.pov = (n && p.codex.find(e => e.type === 'character' && (e.name.toLowerCase() === n || e.name.toLowerCase().split(/\s+/)[0] === n.split(/\s+/)[0]))?.id) || '';
-      s.threads = (p.threads || []).filter(t => row.who.every(id => (t.who || []).includes(id))).map(t => t.id);
-      const after = allScenes(p).find(x => x.scene.id === lastAdded.get(c.sceneId)) || at;
-      if (!after) { skipped++; continue; }
-      after.chapter.scenes.splice(after.chapter.scenes.indexOf(after.scene) + 1, 0, s);
-      lastAdded.set(c.sceneId, s.id); done++;
-      continue;
-    }
-    // Written or edited by hand since the preview: leave it.
-    if (!at || isWritten(at.scene) || at.scene.summary !== c.before) { skipped++; continue; }
-    if (c.kind === 'edit') { at.scene.title = c.title; at.scene.summary = c.summary; done++; } else c.drop = true;
-  }
-  // Scenes are taken out last, so new ones placed after them still land.
-  for (const c of changes.filter(x => x.drop)) {
-    const at = allScenes(p).find(x => x.scene.id === c.sceneId);
-    if (at.chapter.scenes.length < 2) { at.scene.summary = ''; at.scene.title = 'New scene'; } // never leave a chapter with nothing in it
-    else at.chapter.scenes.splice(at.chapter.scenes.indexOf(at.scene), 1);
-    done++;
-  }
+  const { done, skipped } = applyChanges(p, changes, (s, c) => {
+    if (c.kind === 'add') s.threads = (p.threads || []).filter(t => row.who.every(id => (t.who || []).includes(id))).map(t => t.id);
+  });
   setSteps(p, row, steps);
   saveWish(p, row, ed, steps);
   if (arc) {

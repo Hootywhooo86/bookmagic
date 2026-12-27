@@ -1173,3 +1173,15 @@ body[data-view="new"] .save-btn{margin-left:auto;}
 .write-now{max-width:740px; width:100%; margin:16px auto 0; padding:0 36px; box-sizing:border-box;}
 .write-now .row-actions{flex-wrap:wrap; margin-top:8px;}
 body.ap-on .write-now{display:none;}
+/* Plan: work on one chapter (chapterplan.js) */
+.work-btn{margin-left:auto; white-space:nowrap; align-self:center;}
+.chapter-panel{margin:0 0 14px;}
+.chapter-preview{margin-top:14px; padding-top:6px; border-top:1px solid var(--hair);}
+.chapter-preview .lbl{display:block; margin-top:12px;}
+.plan .ch-name{cursor:pointer;}
+.chapter-panel > .field{width:100%; max-width:560px;}
+.chapter-panel > .arc-grid{margin-top:12px;}
+.chapter-talk{display:flex; flex-direction:column; gap:8px; min-width:0;}
+.chapter-talk .dev-msgs{flex:none; min-height:0; max-height:460px;}
+.chapter-talk .dev-composer .field{flex:1; min-width:0;}
+.chapter-talk .msg{padding:10px 14px;}

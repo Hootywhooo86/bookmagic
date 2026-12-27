@@ -9,6 +9,7 @@
 import { allScenes, htmlToText, uid } from './store.js';
 import { chaptersOf, leadOf, lovers } from './relations.js';
 import { dynList } from './dynamics.js';
+import { hasWish, wishText } from './chapterwish.js';
 
 export const KINDS = ['Romance', 'Hooking up', 'Falling for each other', 'Rivalry / jealousy', 'Friendship', 'Exes / history', 'Family', 'Group (3 or more)', 'Unspoken tension'];
 const LOVE_KINDS = ['Romance', 'Hooking up', 'Falling for each other'];
@@ -78,7 +79,7 @@ function authorStep(p, c, key) {
   return { stage, note };
 }
 
-// The author's own steps, each with the chapter it falls in when the book is planned with this many chapters.
+// The author's own steps, and what they decided for a whole chapter (wish), each with the chapter it falls in when the book is planned with this many chapters.
 // Steps in chapters that already have writing are left out: those chapters stay as they are.
 export function fixedSteps(p, chapters) {
   const chs = chaptersOf(p);
@@ -95,6 +96,7 @@ export function fixedSteps(p, chapters) {
       const x = authorStep(p, c, r.key);
       if (x.stage || x.note) out.push({ key: r.key, who: r.who.map(id => nameOf(p, id)), n: place(Math.max(0, i - start)), ...x });
     }
+    if (hasWish(c)) out.push({ key: '', who: [], stage: '', note: wishText(c.wish), wish: c.wish, n: place(Math.max(0, i - start)) });
   });
   return out;
 }

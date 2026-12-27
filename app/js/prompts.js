@@ -19,6 +19,7 @@ import { tensionBlock, laddersForPlanning } from './ladder.js';
 import { makeFocus, relevant, involvesCast } from './focus.js';
 import { roleWords, roleGuide, rolesForPlanning } from './roles.js';
 import { refsLine } from './coach.js';
+import { chapterWishes, chapterWishBlock } from './chapterwish.js';
 
 const tail = (s, n) => (s.length > n ? '…' + s.slice(-n) : s);
 
@@ -79,6 +80,7 @@ export function wholeBook(p, { plan = true, codex = true, talk = true, layerTalk
     wishLines(p) && `HOW EACH LOVE STORY SHOULD GO (the author decided this):\n${wishLines(p)}`,
     setupsForPlanning(p), secretsForPlanning(p), timelineForPlanning(p, { where: true }), laddersForPlanning(p),
     layoutForPlanning(p), calendarForPlanning(p),
+    chapterWishes(p),
     lines && `THE PLAN SO FAR, CHAPTER BY CHAPTER:\n${lines}`,
     layerTalk && p.layers?.chat?.length && `THE AUTHOR TALKED THE RELATIONSHIPS THROUGH WITH AN AI (what AUTHOR says or agrees to counts; what YOU says is only a suggestion):\n${talkText(p)}`,
     talk && authorTalk(p, { skip }),
@@ -222,6 +224,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
     correctionsBlock(p, scene.pov),
     elsewhereBlock(p, focus, [...mentioned, ...linkedOnly]),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
+    chapterWishBlock(p, loc.chapter.id),
     scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',
     stagingBlock(p, scene),
   ].filter(Boolean);
@@ -456,7 +459,7 @@ export function checkPrompt(p, chapter, items, { details = [], fine = [], before
   const context = [
     codexBlock(found, linked.filter(e => !found.includes(e))),
     relationsBlock(p, chapter.id, focus), layersBlock(p, chapter.id, focus), arcsBlock(p, focus),
-    timelineBlock(p, chapter.id, focus), layoutBlock(p, chapter.id), calendarBlock(p, chapter.id),
+    timelineBlock(p, chapter.id, focus), layoutBlock(p, chapter.id), calendarBlock(p, chapter.id), chapterWishBlock(p, chapter.id),
     elsewhereBlock(p, focus, [...found, ...linked]),
     ...[...new Set(items.map(x => x.scene.pov))].map(id => correctionsBlock(p, id)),
     storySoFar(p, idx, focus),
