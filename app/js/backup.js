@@ -11,6 +11,7 @@ import { state, hooks, esc, toast, download } from './app.js';
 import { idb } from './store.js';
 import { driveStatus, driveCard, driveClick } from './gdrive.js';
 import { fold } from './fold.js';
+import { cleanBook } from './safe.js';
 
 export const canUseFolder = () => typeof window.showDirectoryPicker === 'function';
 const B = () => (state.backup ||= { lastAt: 0, handle: null, folderName: '', permission: '', persisted: null, usage: null });
@@ -123,6 +124,7 @@ document.addEventListener('visibilitychange', () => {
 export function isFullBackup(data) { return data && data.app === 'bookmagic' && Array.isArray(data.projects); }
 
 export async function restoreFull(data, { addProject }) {
+  cleanBook(data);
   let added = 0, replaced = 0;
   for (const p of data.projects) {
     const i = state.projects.findIndex(x => x.id === p.id);

@@ -68,7 +68,7 @@ export function renderPlan(main, p) {
       <div class="plan-side">
       <div class="velvet goals-card" ${fold('goals')}>
         <div class="label small">Goals</div>
-        <label class="small">Words a day <input class="field sm" type="number" min="0" step="50" data-goal="daily" value="${p.goals.daily}"></label>
+        <label class="small">Words a day <input class="field sm" type="number" min="0" step="50" data-goal="daily" value="${esc(p.goals.daily)}"></label>
         <label class="small">How many chapters? <select class="field sm" data-plan="chapters">${chapterOptions(goalCh)}</select></label>
         <div class="small muted">${writtenCh} of <span id="goal-ch">${goalCh}</span> chapters started · ${fmt(total)} words</div>
         <span class="goal-track wide"><span style="width:${pct}%"></span></span>
@@ -115,7 +115,7 @@ export function renderPlan(main, p) {
         <h2 class="display sm">${nameButton('act', a)}</h2>
         ${a.chapters.map(c => `
           <div class="plan-ch" data-chapter="${c.id}" ${fold(`ch:${c.id}`)}>${markLine(p, c.id)}
-            <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${nameButton('chapter', c)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + s.words, 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span></div>
+            <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${nameButton('chapter', c)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + (Number(s.words) || 0), 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span></div>
             <div class="cards">
               ${c.scenes.map(s => {
                 const pov = p.codex.find(e => e.id === s.pov);
@@ -125,7 +125,7 @@ export function renderPlan(main, p) {
                   <header>
                     <button class="grip" title="Drag to move this scene" aria-label="Move ${esc(s.title)}. Drag it, or press the arrow keys.">⠿</button>
                     ${nameButton('scene', s)}
-                    <span class="chip st-${s.status.toLowerCase()}">${s.status}</span>
+                    <span class="chip st-${esc(String(s.status).toLowerCase())}">${esc(s.status)}</span>
                   </header>
                   <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}${pov ? 'POV ' + esc(pov.name) : 'No POV'} · ${fmt(s.words)} words</div>
                   ${threadChips(p, s)}

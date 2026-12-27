@@ -1,5 +1,7 @@
 // Pull plain text out of files the writer uploads: .txt, .md, .html, .docx and .pdf.
-// .docx and .pdf need a small library, loaded from cdnjs only when first needed.
+// .docx and .pdf need a small library (kept in app/vendor), loaded only when first needed.
+
+import { htmlToText } from './store.js';
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -10,11 +12,11 @@ function loadScript(src) {
   });
 }
 
-const JSZIP = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+const JSZIP = new URL('../vendor/jszip.min.js', import.meta.url).href;
 // The zip helper (Word .docx files are zips), loaded once when first needed.
 export async function loadZip() { await loadScript(JSZIP); return window.JSZip; }
-const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const PDFJS = new URL('../vendor/pdf.min.mjs', import.meta.url).href;
+const PDFJS_WORKER = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
 
 async function docxText(buf) {
   await loadScript(JSZIP);
@@ -27,8 +29,7 @@ async function docxText(buf) {
 }
 
 async function pdfText(buf) {
-  await loadScript(PDFJS);
-  const lib = window.pdfjsLib;
+  const lib = await import(PDFJS).catch(() => { throw new Error('Could not load a helper for this file type. Check your connection.'); });
   lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
   const doc = await lib.getDocument({ data: buf }).promise;
   let out = '';
@@ -47,9 +48,10 @@ export async function fileToText(file) {
   if (name.endsWith('.doc')) throw new Error('Old .doc files cannot be read. Save it as .docx or .txt and try again.');
   const text = await file.text();
   if (name.endsWith('.html') || name.endsWith('.htm')) {
-    const d = document.createElement('div');
-    d.innerHTML = text.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '');
-    return d.innerText.trim();
+    // Read as a separate, inactive document: nothing in the file loads or runs.
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    doc.querySelectorAll('script, style, noscript, template').forEach(x => x.remove());
+    return htmlToText(doc.body.innerHTML);
   }
   return text.trim();
 }

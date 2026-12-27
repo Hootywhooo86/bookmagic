@@ -1,4 +1,5 @@
 // The Write view: manuscript tree, the editor, and the side panel (scene, codex, AI, voice).
+import { cleanHtml } from './safe.js';
 import { readMood, autoMode, MOOD_NAMES } from './mood.js';
 import { state, $, $$, esc, paras, touch, recordWords, go, toast, fmt, featureOn } from './app.js';
 import { balanceButton, openBalance } from './balance.js';
@@ -201,7 +202,7 @@ function renderTree() {
             ${c.scenes.map(s => {
               const pov = p.codex.find(e => e.id === s.pov);
               return `<a href="#/b/${p.id}/write/${s.id}" class="t-scene ${s.id === W.sceneId ? 'on' : ''}" data-scene="${s.id}">
-                <span class="dot st-${s.status.toLowerCase()}"></span>
+                <span class="dot st-${esc(String(s.status).toLowerCase())}"></span>
                 <span class="t-name">${esc(s.title)}</span>
                 <span class="t-meta">${pov ? esc(pov.name.split(' ')[0]) + ' · ' : ''}${fmt(s.words)}</span>
               </a>`;
@@ -223,7 +224,7 @@ function openScene(id) {
     <input class="scene-title display" id="scene-title" value="${esc(scene.title)}" aria-label="Scene title" title="Click to rename this scene">
     <span class="edit-cue">✎ Click the title to rename this scene</span>`;
   const ed = $('#editor');
-  ed.innerHTML = scene.html || '';
+  ed.innerHTML = cleanHtml(scene.html);
   W.lastWords = scene.words || 0;
   updateFoot();
   heatButton();
@@ -452,8 +453,8 @@ function versionsBlock(scene) {
       ${scene.prevHtml != null ? '<button class="btn btn-outline sm" data-unrestore>Put back what I had</button>' : ''}
       ${vs.map((v, i) => `
         <details class="before">
-          <summary class="small">${esc(v.draft)} <span class="muted">· ${v.words} words · ${new Date(v.date).toLocaleDateString()}</span></summary>
-          <div class="small version-text">${v.html}</div>
+          <summary class="small">${esc(v.draft)} <span class="muted">· ${fmt(v.words)} words · ${new Date(v.date).toLocaleDateString()}</span></summary>
+          <div class="small version-text">${cleanHtml(v.html)}</div>
           <button class="btn btn-outline sm" data-restore="${i}">Use this version</button>
         </details>`).join('')}
     </div>`;
@@ -998,9 +999,9 @@ function replaceInHtml(html, find, replace) {
   if (html.includes(enc(find))) return html.replace(enc(find), enc(replace));
   if (html.includes(find)) return html.replace(find, enc(replace));
   // Fall back to the text inside one paragraph.
-  const d = document.createElement('div');
+  const d = document.createElement('template');
   d.innerHTML = html;
-  for (const el of d.querySelectorAll('p, div')) {
+  for (const el of d.content.querySelectorAll('p, div')) {
     if (el.textContent.includes(find)) { el.textContent = el.textContent.replace(find, replace); return d.innerHTML; }
   }
   return null;
@@ -1024,7 +1025,7 @@ function applyFixes() {
   }
   touch(W.p);
   W.fix = null;
-  $('#editor').innerHTML = cur().scene.html;
+  $('#editor').innerHTML = cleanHtml(cur().scene.html);
   W.lastWords = cur().scene.words;
   updateFoot(); refreshMarks(); renderTree(); renderPanel();
   toast(`${ok} fix${ok === 1 ? '' : 'es'} applied${missed ? `, ${missed} couldn't be found because the text changed` : ''}.${f.remember ? ' Saved as a story fact.' : ''}`);
@@ -1157,14 +1158,14 @@ function bindWrite(main) {
     }
     if (t.closest('[data-unrestore]')) {
       const sc = cur().scene; const back = sc.prevHtml; delete sc.prevHtml;
-      ed.innerHTML = back || ''; onEditorInput(); refreshMarks(); renderPanel(); toast('Put back the text you had.'); return;
+      ed.innerHTML = cleanHtml(back); onEditorInput(); refreshMarks(); renderPanel(); toast('Put back the text you had.'); return;
     }
     const rs = t.closest('[data-restore]');
     if (rs) {
       const v = sceneVersions(p, cur().scene.id)[Number(rs.dataset.restore)];
       if (!v) return;
       cur().scene.prevHtml = cur().scene.html;
-      ed.innerHTML = v.html; onEditorInput(); refreshMarks(); renderPanel();
+      ed.innerHTML = cleanHtml(v.html); onEditorInput(); refreshMarks(); renderPanel();
       toast(`Brought back the ${v.draft} version of this scene. Changed your mind? Press "Put back what I had" under the Scene tab.`);
       return;
     }

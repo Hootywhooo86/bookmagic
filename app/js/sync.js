@@ -6,11 +6,13 @@ import { idb, projectWords, today } from './store.js';
 import { PROVIDERS } from './providers.js';
 const PROVIDER_NAMES = Object.fromEntries(PROVIDERS.map(p => [p.id, p.name]));
 import { saveSeries } from './series.js';
-import { driveCard, driveClick } from './gdrive.js';
+import { driveCard, driveClick, forgetDriveToken } from './gdrive.js';
+import { downloadBackup } from './backup.js';
 import { importCard, wireImport } from './ncimport.js';
 import { featuresCard, wireFeatures } from './features.js';
 import { costsCard, fillCosts } from './costs.js';
 import { fold, foldAll } from './fold.js';
+import { cleanBook } from './safe.js';
 
 export const SB_URL = 'https://egyyyirkunmbrqmxhcoc.supabase.co';
 export const SB_KEY = 'sb_publishable_NZqB3ApvM811yECUUIOcRA_6mOgsV0d';
@@ -31,7 +33,7 @@ const friendly = (j, status) => {
   if (/invalid login credentials/i.test(m)) return 'That email and password don\'t match. Check them, or use "Forgot password".';
   if (/email not confirmed/i.test(m)) return 'Confirm your email first: open the link we sent you, then sign in.';
   if (/already registered|already been registered/i.test(m)) return 'That email already has an account. Sign in instead.';
-  if (/password should be at least/i.test(m)) return 'Use a password of at least 6 characters.';
+  if (/password should be at least/i.test(m)) return 'Use a longer password: at least 8 characters.';
   if (/rate limit|too many/i.test(m)) return 'Too many emails sent in a short time. Wait a few minutes and try again.';
   return m;
 };
@@ -56,27 +58,77 @@ const keepSession = j => {
   return true;
 };
 
+// ---------- whose writing is on this computer ----------
+// Signing in sends what is in this browser to the account, so before that happens we make sure it
+// belongs to the same person. The account that last synced here is remembered (kv 'sync').
+const MIN_PASS = 8;
+const LINK_KEY = 'bm-link-for'; // the email this browser last asked a confirmation or reset link for
+const expectLink = email => { try { localStorage.setItem(LINK_KEY, email.toLowerCase()); } catch {} };
+
+async function clearDevice() {
+  for (const p of state.projects) await idb.deleteProject(p.id);
+  state.projects = []; state.series = [];
+  for (const k of ['series', 'settings', 'setup-draft', 'gdrive', 'costs', 'vault', 'sync', 'backup']) await idb.set(k, null);
+  forgetDriveToken();
+}
+// Returns 'same', 'cleared' (the other person's things were taken off), or 'cancel'.
+async function rightPerson(user) {
+  const before = await idb.get('sync');
+  if (!before?.userId || !user?.id || before.userId === user.id) return 'same';
+  const unsaved = state.projects.filter(p => !before.books?.[p.id] || (p.updated || 0) > (before.books[p.id].localAt || 0)).length;
+  if (state.projects.length && !confirm(`The books in this browser belong to a different account. To sign in as ${user.email}, Bookmagic takes them off this computer first, so the two accounts never mix.\n\nEverything already saved to the other account stays there.${unsaved ? ` ${unsaved} book${unsaved === 1 ? ' has' : 's have'} changes that were not saved to it yet, so a backup file is downloaded first.` : ''}\n\nPress OK to switch accounts, or Cancel to stay signed out.`)) return 'cancel';
+  if (unsaved) downloadBackup();
+  await clearDevice();
+  return 'cleared';
+}
+// Keep the new session, then start fresh if the last person's things were just cleared away.
+async function begin(j) {
+  if (!j.access_token) return false;
+  const who = await rightPerson(j.user);
+  if (who === 'cancel') {
+    authCall('logout?scope=local', null, { token: j.access_token }).catch(() => {});
+    throw new SyncError('Not signed in. Your books here were left as they are.');
+  }
+  keepSession(j);
+  if (who === 'cleared') { location.hash = '#/account'; location.reload(); await new Promise(() => {}); }
+  return true;
+}
+
 export async function signUp(email, password) {
   const j = await authCall(`signup?redirect_to=${encodeURIComponent(appUrl())}`, { email, password });
-  if (!keepSession(j)) return 'confirm';
+  expectLink(email);
+  if (!(await begin(j))) return 'confirm';
   return 'in';
 }
 export async function signIn(email, password) {
-  keepSession(await authCall('token?grant_type=password', { email, password }));
+  await begin(await authCall('token?grant_type=password', { email, password }));
   signInPassword = password;
   setTimeout(() => { signInPassword = null; }, 120000);
   return 'in';
 }
 export async function sendReset(email) {
   await authCall(`recover?redirect_to=${encodeURIComponent(appUrl())}`, { email });
+  expectLink(email);
 }
 export async function setPassword(password) {
   await authCall('user', { password }, { method: 'PUT', token: await token() });
 }
 export async function signOut() {
+  // The AI keys and the Drive connection come off this computer once they are safe in the account.
+  // They load again by themselves at the next sign-in.
+  let keysSafe = false;
+  if (running) await running.catch(() => {});
+  try { if (session) { await loadMeta(); await syncKeys(); keysSafe = true; } } catch {}
   try { if (session) await authCall('logout', null, { token: session.access_token }); } catch {}
   saveSession(null);
   signInPassword = null; await idb.set('vault', null);
+  if (keysSafe) {
+    for (const c of Object.values(state.settings.providers || {})) if (c) delete c.apiKey;
+    await saveSettingsQuiet();
+    meta.keyMapJson = sortJson({}); meta.keyMapAt = null;
+    await saveMeta();
+  }
+  forgetDriveToken();
   setStatus('off');
 }
 
@@ -102,16 +154,35 @@ export async function handleAuthRedirect() {
     setTimeout(() => toast(q.get('error_description').replace(/\+/g, ' ') + '. Ask for a new email from the Account page.', 'error'), 300);
     return;
   }
-  if (!/access_token=/.test(h)) return;
+  if (!/access_token=/.test(h)) {
+    // Switching accounts reloads the page: carry on with choosing the new password.
+    try { if (session?.user?.id && sessionStorage.getItem('bm-recovery') === session.user.id) state.ui.recovery = true; } catch {}
+    return;
+  }
   const q = new URLSearchParams(h.replace(/^#\/?/, ''));
   const j = { access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_at: Number(q.get('expires_at')) || 0, expires_in: Number(q.get('expires_in')) || 3600 };
   try {
     const u = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${j.access_token}` } }).then(r => r.json());
+    if (!u?.id) throw new Error('bad link');
     j.user = u;
-    keepSession(j);
-    if (q.get('type') === 'recovery') state.ui.recovery = true;
-    else setTimeout(() => toast('You\'re signed in. Your books will now sync.'), 300);
-  } catch {}
+    // Anyone can send a link that signs you in to THEIR account, which would then receive your books
+    // and keys. So unless this browser asked for a link for this very email, check first.
+    let asked = ''; try { asked = localStorage.getItem(LINK_KEY) || ''; localStorage.removeItem(LINK_KEY); } catch {}
+    const known = asked && asked === String(u.email || '').toLowerCase();
+    if (session?.user?.id !== u.id && !known && !confirm(`This link signs you in to Bookmagic as ${u.email}.\n\nIs that your own email address, and did you just ask for this link? If not, press Cancel: your books here would be saved to that person's account.`)) {
+      history.replaceState(null, '', appUrl() + '#/account');
+      return;
+    }
+    // Clean the address first: a reload in begin() must not see the link again.
+    history.replaceState(null, '', appUrl() + '#/account');
+    if (q.get('type') === 'recovery') { state.ui.recovery = true; try { sessionStorage.setItem('bm-recovery', u.id); } catch {} }
+    await begin(j);
+    if (state.ui.recovery) return;
+    setTimeout(() => toast('You\'re signed in. Your books will now sync.'), 300);
+  } catch (e) {
+    state.ui.recovery = false; try { sessionStorage.removeItem('bm-recovery'); } catch {}
+    setTimeout(() => toast(e instanceof SyncError ? e.message : 'That link did not work. Ask for a new one from the Account page.', 'error'), 300);
+  }
   history.replaceState(null, '', appUrl() + '#/account');
 }
 
@@ -219,11 +290,11 @@ async function doSync({ quiet = true } = {}) {
       }
       if (!r.data) continue;
       if (!local) {
-        await addProject(r.data);
+        await addProject(cleanBook(r.data));
         meta.books[r.id] = { remoteAt: r.updated_at, localAt: r.data.updated || 0 };
         pulled++;
       } else if (!dirty(local)) {
-        replaceInPlace(local, r.data);
+        replaceInPlace(local, cleanBook(r.data));
         await idb.putProject(structuredClone(local));
         meta.books[r.id] = { remoteAt: r.updated_at, localAt: local.updated || 0 };
         if (state.route.params.book === r.id) changedOpen = true;
@@ -232,7 +303,7 @@ async function doSync({ quiet = true } = {}) {
         // Both devices changed the book. Keep this device's version, and keep the other one as a
         // saved draft version so nothing is lost.
         local.drafts ||= [];
-        local.drafts.push({ id: 'sync' + Date.now().toString(36), name: `From another device (${new Date(r.updated_at).toLocaleString()})`, date: Date.now(), words: 0, acts: r.data.acts });
+        local.drafts.push({ id: 'sync' + Date.now().toString(36), name: `From another device (${new Date(r.updated_at).toLocaleString()})`, date: Date.now(), words: 0, acts: cleanBook(r.data).acts });
         local.updated = Date.now();
         await idb.putProject(structuredClone(local));
         meta.books[r.id] = { remoteAt: r.updated_at, localAt: 0 };
@@ -360,7 +431,7 @@ export async function restoreCloudBackup(bookId, day) {
   const rows = await rest(`book_backups?select=data,title,day&book_id=eq.${encodeURIComponent(bookId)}&day=eq.${day}`);
   const r = rows?.[0];
   if (!r) throw new SyncError('That copy could not be found.');
-  const p = r.data;
+  const p = cleanBook(r.data);
   p.id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   p.title = `${r.title} (copy from ${r.day})`;
   p.updated = Date.now();
@@ -503,7 +574,7 @@ export function renderAccount(main) {
       <h1 class="display">Choose a new password</h1>
       <section class="velvet card corners glow">
         <label class="lbl" for="acc-pass">New password</label>
-        <input class="field" id="acc-pass" type="password" autocomplete="new-password" minlength="6">
+        <input class="field" id="acc-pass" type="password" autocomplete="new-password" minlength="8">
         <button class="btn btn-gold" data-acc="set-pass">Save new password</button>
       </section></div>`;
   } else if (signedIn()) {
@@ -538,8 +609,8 @@ export function renderAccount(main) {
           <li>If the same book is changed on two devices before they sync, this device's version is kept and the other is saved as a draft version under Plan &gt; Drafts, so nothing is lost.</li>
           <li>Your automatic backup files still run as a second safety net.</li>
         </ul>
-        <div class="row-actions"><button class="btn btn-outline sm" data-acc="out">Sign out</button></div>
-        <p class="muted small">Signing out stops syncing. The books stay on this device.</p>
+        <div class="row-actions"><button class="btn btn-outline sm" data-acc="out">Sign out</button><button class="btn btn-outline sm" data-acc="out-clear">Sign out and clear this computer</button></div>
+        <p class="muted small">Signing out stops syncing and takes your AI keys off this computer (they come back when you sign in). The books stay in this browser, so on a shared or public computer choose <b>Sign out and clear this computer</b>.</p>
       </section></div>`;
   } else {
     main.innerHTML = `<div class="account-page wrap-narrow">
@@ -549,7 +620,7 @@ export function renderAccount(main) {
       <section class="velvet card corners glow">
         <label class="lbl" for="acc-email">Email</label>
         <input class="field" id="acc-email" type="email" autocomplete="email" value="${esc(state.ui.accEmail || '')}">
-        ${mode === 'reset' ? '' : `<label class="lbl" for="acc-pass">Password${mode === 'up' ? ' <span class="muted small">(at least 6 characters)</span>' : ''}</label>
+        ${mode === 'reset' ? '' : `<label class="lbl" for="acc-pass">Password${mode === 'up' ? ' <span class="muted small">(at least 8 characters)</span>' : ''}</label>
         <input class="field" id="acc-pass" type="password" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}">`}
         <div class="row-actions">
           <button class="btn btn-gold" data-acc="${mode}">${mode === 'up' ? 'Create account' : mode === 'reset' ? 'Email me a reset link' : 'Sign in'}</button>
@@ -587,7 +658,7 @@ export function renderAccount(main) {
         renderAccount(main); refreshPill();
         await syncNow({ quiet: false });
       } else if (act === 'up') {
-        if (!email || pass.length < 6) throw new SyncError('Type your email and a password of at least 6 characters.');
+        if (!email || pass.length < MIN_PASS) throw new SyncError(`Type your email and a password of at least ${MIN_PASS} characters.`);
         const r = await signUp(email, pass);
         if (r === 'in') { toast('Account created. Syncing your books…'); renderAccount(main); refreshPill(); await syncNow({ quiet: false }); }
         else { state.ui.accountMode = 'in'; state.ui.accMsg = `Almost done: we sent a link to ${email}. Open it to confirm your email, then sign in here.`; renderAccount(main); }
@@ -597,9 +668,9 @@ export function renderAccount(main) {
         state.ui.accMsg = `If ${email} has an account, a reset link is on its way. Open it on this computer.`;
         renderAccount(main);
       } else if (act === 'set-pass') {
-        if (pass.length < 6) throw new SyncError('Use at least 6 characters.');
+        if (pass.length < MIN_PASS) throw new SyncError(`Use at least ${MIN_PASS} characters.`);
         await setPassword(pass);
-        state.ui.recovery = false;
+        state.ui.recovery = false; try { sessionStorage.removeItem('bm-recovery'); } catch {}
         toast('New password saved.');
         renderAccount(main); syncNow();
       } else if (act === 'cloud-list') {
@@ -617,10 +688,17 @@ export function renderAccount(main) {
         toast(`Restored as "${p.title}". It's in your library next to the original.`);
       } else if (act === 'sync') {
         await syncNow({ quiet: false });
+      } else if (act === 'out-clear') {
+        if (!confirm('Sign out and take every book, setting and AI key off this computer? They stay safe in your account and come back when you sign in.')) { b.disabled = false; return; }
+        await syncNow();
+        if (status !== 'idle' || state.projects.some(dirty)) throw new SyncError('Some of your writing is not saved to your account yet, so nothing was cleared. Press "Save to account now" and try again.');
+        await signOut();
+        await clearDevice();
+        location.reload();
       } else if (act === 'out') {
         await signOut();
         state.ui.accountMode = 'in';
-        toast('Signed out. Your books stay on this device.');
+        toast('Signed out. Your books stay in this browser. Your AI keys come back when you sign in.');
         renderAccount(main); refreshPill();
       }
     } catch (err) { toast(err.message, 'error'); }

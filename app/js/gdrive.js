@@ -34,6 +34,7 @@ export async function loadDrive() {
   Object.assign(D(), (await idb.get('gdrive')) || {});
   D().status = D().on ? (tokenValid() || D().server ? 'ok' : 'paused') : 'off';
 }
+export function forgetDriveToken() { tok = null; try { sessionStorage.removeItem(TOKEN_KEY); } catch {} }
 const save = () => idb.set('gdrive', { on: D().on, server: !!D().server, folderId: D().folderId, files: D().files, lastAt: D().lastAt });
 
 // ---------- staying connected ----------

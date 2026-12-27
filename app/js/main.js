@@ -25,6 +25,7 @@ import { renderMemory } from './memory.js';
 import { seedPresets, presetForBook } from './presets.js';
 import { suggestedModel } from './providers.js';
 import { startFolds } from './fold.js';
+import { cleanBook } from './safe.js';
 
 const TABS = [
   { id: 'write', label: 'Write' },
@@ -269,7 +270,7 @@ document.addEventListener('change', async e => {
   const file = e.target.files[0];
   if (!file) return;
   try {
-    const data = JSON.parse(await file.text());
+    const data = cleanBook(JSON.parse(await file.text()));
     if (isFullBackup(data)) {
       const same = data.projects.filter(p => state.projects.some(x => x.id === p.id)).length;
       if (same && !confirm(`This backup has ${data.projects.length} book${data.projects.length === 1 ? '' : 's'}. ${same} of them are already here and will be replaced by the backup's version. Continue?`)) return;

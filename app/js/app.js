@@ -92,7 +92,7 @@ export function download(name, content, type = 'text/plain') {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 
-export const fmt = n => (n || 0).toLocaleString();
+export const fmt = n => (Number(n) || 0).toLocaleString();
 export function ago(ts) {
   const s = (Date.now() - ts) / 1000;
   if (s < 60) return 'just now';
