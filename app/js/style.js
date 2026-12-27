@@ -94,7 +94,7 @@ export function renderStyle(main, p, item = null) {
   const marks = ensureMarks(p);
   main.innerHTML = `
   <div class="stylepage wrap-wide">
-    <div class="eyebrow label"><span class="diamond"></span>Style guide</div>
+    <div class="eyebrow label">Style guide</div>
     <h1 class="display">How your book is written</h1>
     ${howBox('style', 'What is the Style Guide?', [
       'It is the rulebook the AI follows <b>every single time</b> it writes, in every chapter. That is what stops the style drifting.',
@@ -117,7 +117,7 @@ export function renderStyle(main, p, item = null) {
         <p class="muted small">How a chapter is built, if you have a pattern.</p>
         <textarea class="field" rows="7" data-s="formula" placeholder="e.g.&#10;2,500 to 3,500 words.&#10;Open in the middle of action.&#10;POV alternates between Rosa and Callum.&#10;End every chapter on a hook or a heated moment.">${esc(s.formula)}</textarea>
       </section>
-      <section class="velvet card wide corners" ${fold('style-musts', { open: false })}>
+      <section class="velvet card wide" ${fold('style-musts', { open: false })}>
         <h2 class="display sm">Every chapter must…</h2>
         <p class="muted small">What every chapter needs, one per line. The AI works toward all of them whenever it writes, and you can check any chapter against them.</p>
         <textarea class="field" rows="6" data-s="musts" placeholder="e.g.&#10;The plot moves forward.&#10;At least one relationship layer moves.&#10;A small moment of connection with a love interest.&#10;Ends on a hook or heat.">${esc(s.musts || '')}</textarea>
@@ -126,7 +126,7 @@ export function renderStyle(main, p, item = null) {
         <details class="small"><summary>See the exact rule the AI gets</summary><pre class="rule-text">${esc(BLEND)}</pre></details>
         <div class="row-actions must-check">
           <select class="field sm" id="must-ch">${chaptersOf(p).map((c, i) => `<option value="${c.id}" ${state.ui.mustCheck?.chId === c.id ? 'selected' : ''}>${i + 1}. ${esc(c.title)}</option>`).join('')}</select>
-          <button class="btn btn-gold sm" data-sa="must-check">✦ Check this chapter</button>
+          <button class="btn btn-gold sm" data-sa="must-check">Check this chapter</button>
           <span class="muted small">Ticks off each must-have and finds passages written in blocks.</span>
         </div>
         ${mustCheckView(p)}
@@ -150,22 +150,22 @@ export function renderStyle(main, p, item = null) {
         </div>
         <div class="sources">${s.sources.length ? s.sources.map(x => `
           <div class="source">
-            <span class="diamond"></span>
+            
             <div class="grow"><b>${esc(x.name)}</b> <span class="muted small">${countWords(x.text).toLocaleString()} words</span><p class="muted small">${esc(x.text.slice(0, 160))}…</p></div>
-            <a class="btn btn-gold sm" href="#/b/${p.id}/style/${x.id}">📖 Read &amp; mark${marks.filter(m => m.sourceId === x.id).length ? ` (${marks.filter(m => m.sourceId === x.id).length})` : ''}</a>
+            <a class="btn btn-gold sm" href="#/b/${p.id}/style/${x.id}">Read &amp; mark${marks.filter(m => m.sourceId === x.id).length ? ` (${marks.filter(m => m.sourceId === x.id).length})` : ''}</a>
             <label class="small check"><input type="radio" name="sample" data-sample="${x.id}" ${x.useAsSample || (!s.sources.some(y => y.useAsSample) && x === s.sources[0]) ? 'checked' : ''}> Show the AI as the example</label>
             <button class="x" data-sa="del-source" data-id="${x.id}" title="Remove">✕</button>
           </div>`).join('') : '<p class="empty">No examples yet.</p>'}</div>
       </section>
       <section class="velvet card wide" id="loves" ${fold('style-loves', { open: false })}>
         <h2 class="display sm">What you love, and why</h2>
-        <p class="muted small">Moments you marked while reading. The AI names each one and turns it into a how-to it follows in every chapter, in your book's own words. Open a book with <b>📖 Read &amp; mark</b> to add more.</p>
+        <p class="muted small">Moments you marked while reading. The AI names each one and turns it into a how-to it follows in every chapter, in your book's own words. Open a book with <b>Read &amp; mark</b> to add more.</p>
         <div class="tmarks">${marks.length ? marks.slice().reverse().map(m => markCard(m)).join('') : '<p class="empty">Nothing marked yet.</p>'}</div>
       </section>
       ${laddersCard(p)}
-      <section class="velvet card wide corners glow" ${fold('style-sheet', { open: false })}>
+      <section class="velvet card wide" ${fold('style-sheet', { open: false })}>
         <div class="row-between"><h2 class="display sm">Style sheet</h2>
-          <button class="btn btn-gold sm" data-sa="build">${s.sheet ? '✦ Rebuild from everything above' : '✦ Build my style sheet'}</button></div>
+          <button class="btn btn-gold sm" data-sa="build">${s.sheet ? 'Rebuild from everything above' : 'Build my style sheet'}</button></div>
         <p class="muted small">${s.sheet ? `Built ${new Date(s.sheetDate).toLocaleDateString()}. The AI follows this in every request. Edit it freely.` : 'The AI studies your rules, your words and your examples, and writes a precise style sheet here. Until then, it follows "Your style, in your words".'}</p>
         <textarea class="field" rows="${s.sheet ? 16 : 4}" data-s="sheet" placeholder="Your style sheet will appear here.">${esc(s.sheet)}</textarea>
       </section>
@@ -173,7 +173,7 @@ export function renderStyle(main, p, item = null) {
         <h2 class="display sm">Story facts</h2>
         <p class="muted small">Things that are true in your story. The AI never contradicts them. Fixes made with "Fix everywhere" land here.</p>
         <div class="corr-row"><input class="field" id="fact-in" placeholder="e.g. Callum's eyes are green. Rosa has a scar on her left wrist."><button class="btn btn-gold sm" data-sa="add-fact">Add fact</button></div>
-        ${p.facts.map(f => `<div class="corr"><span class="diamond"></span><div>${esc(f.text)}</div><button class="x" data-sa="del-fact" data-id="${f.id}">✕</button></div>`).join('') || '<p class="empty">No facts yet.</p>'}
+        ${p.facts.map(f => `<div class="corr"><div>${esc(f.text)}</div><button class="x" data-sa="del-fact" data-id="${f.id}">✕</button></div>`).join('') || '<p class="empty">No facts yet.</p>'}
       </section>
     </div>
   </div>`;
@@ -219,7 +219,7 @@ export function renderStyle(main, p, item = null) {
       if (!(s.musts || '').trim() && s.blend === false) return toast('Add what every chapter must have first.');
       if (!ch.scenes.some(x => htmlToText(x.html).trim())) return toast('That chapter has no writing yet.');
       if (!pickModel(state.settings, 'voice')) return toast('Connect an AI first, in AI settings.', 'error');
-      b.disabled = true; b.textContent = '✦ Reading the chapter…';
+      b.disabled = true; b.textContent = 'Reading the chapter…';
       try {
         const j = parseJsonLoose(await completeText({ settings: state.settings, task: 'voice', own: false, action: 'chapter-check', maxTokens: 3000, ...mustCheckPrompt(p, ch) }));
         if (!j) throw new Error('The AI did not send back a check. Try again.');
@@ -236,7 +236,7 @@ export function renderStyle(main, p, item = null) {
     if (a === 'build') {
       if (!pickModel(state.settings, 'voice')) return toast('Connect an AI first, in AI settings.', 'error');
       if (!s.houseRules && !s.writing && !s.sources.length) return toast('Add some rules, a description or an example first.');
-      b.disabled = true; b.textContent = '✦ Studying your style…';
+      b.disabled = true; b.textContent = 'Studying your style…';
       try {
         s.sheet = (await completeText({ settings: state.settings, task: 'voice', own: false, maxTokens: 3000, ...sheetPrompt(p) })).trim();
         s.sheetDate = Date.now();

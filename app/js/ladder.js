@@ -115,7 +115,7 @@ export function laddersCard(p) {
     ${s.sources.length ? `<div class="corr-row">
       <select class="field" id="lad-src">${s.sources.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
       <input class="field" id="lad-focus" placeholder="Which relationship? e.g. the professor and the student (optional)">
-      <button class="btn btn-gold sm" data-l="map">✦ Map how the tension builds</button>
+      <button class="btn btn-gold sm" data-l="map">Map how the tension builds</button>
     </div>` : '<p class="empty">Upload a book under Style examples first.</p>'}
     ${lads.map(lad => `
       <div class="ladder" data-lad="${lad.id}">
@@ -144,7 +144,7 @@ export async function handleLadderClick(e, p, root, rerender) {
     if (!pickModel(state.settings, 'taste')) { toast('Connect an AI first, in AI settings.', 'error'); return true; }
     const src = ensureStyle(p).sources.find(x => x.id === root.querySelector('#lad-src').value);
     if (!src) return true;
-    b.disabled = true; b.textContent = '✦ Reading across the book…';
+    b.disabled = true; b.textContent = 'Reading across the book…';
     try { await mapLadder(p, src, { focus: root.querySelector('#lad-focus').value.trim() }); touch(p); toast('Ladder mapped. Now pick who follows it.'); }
     catch (err) { toast(err.message, 'error'); }
     rerender(); return true;

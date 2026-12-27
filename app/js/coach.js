@@ -111,7 +111,7 @@ export function refsBox(p, e) {
           <div class="small muted">${r.text ? `Found in ${r.hits} passage${r.hits === 1 ? '' : 's'} of the book` : 'No book uploaded: the AI uses what it knows'}</div>
           <div class="row-actions">
             ${r.text ? '' : `<label class="btn-ghost label file-btn">+ Upload the book<input type="file" data-ref-file="${r.id}" accept="${ACCEPT}" hidden></label>`}
-            <button class="btn btn-outline sm" data-ref="study" data-id="${r.id}" ${s.busy ? 'disabled' : ''}>${s.busy === r.id ? 'Studying…' : r.study ? '✦ Study again' : `✦ Study ${esc(r.as.split(/\s+/)[0])}`}</button>
+            <button class="btn btn-outline sm" data-ref="study" data-id="${r.id}" ${s.busy ? 'disabled' : ''}>${s.busy === r.id ? 'Studying…' : r.study ? 'Study again' : `Study ${esc(r.as.split(/\s+/)[0])}`}</button>
           </div>
           ${r.study ? `<details class="ref-study"><summary class="small gold">What makes ${esc(r.as)} work</summary><div class="small">${esc(r.study).replace(/\n/g, '<br>')}</div>
             <div class="row-actions"><button class="link-btn" data-ref="to-notes" data-id="${r.id}">+ Add to ${esc(e.name)}'s notes</button><button class="link-btn" data-ref="to-voice" data-id="${r.id}">+ Add the voice part to voice notes</button></div></details>` : ''}
@@ -274,10 +274,10 @@ export function extrasBox(p) {
   const list = s.book === p.id ? s.list || [] : null;
   return `
     <div class="velvet card extras" ${fold('codex-extras')}>
-      <div class="eyebrow label"><span class="diamond"></span>Background characters</div>
+      <div class="eyebrow label">Background characters</div>
       <p class="muted small">Teammates, classmates, the bartender: anyone you named in passing. Bookmagic can find them in your chapters, so their names, looks and lines stay the same, and they're ready to use in a later book.${p.seriesId ? ' In a series they are shared with every book.' : ''}</p>
       ${bg.length ? `<p class="small">In your Codex: ${bg.map(e => `<a href="#/b/${p.id}/codex/${e.id}">${esc(e.name)}</a>`).join(', ')}</p>` : ''}
-      <button class="btn btn-outline sm" data-extras="find">✦ Find named extras in my chapters</button> <span class="muted small">Free, no AI.</span>
+      <button class="btn btn-outline sm" data-extras="find">Find named extras in my chapters</button> <span class="muted small">Free, no AI.</span>
       ${list ? (list.length ? `<div class="extras-list">${list.map((f, i) => `
         <div class="extra">
           <div class="row-between"><b>${esc(f.name)}</b><span class="muted small">${f.count}× ${f.speaks ? '· has lines' : ''}</span></div>

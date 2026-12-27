@@ -62,7 +62,7 @@ export function mountDevelop(box, p, e, onSaved) {
     </div>
     <p class="muted small">${isChar ? `Your one-to-one partner for making ${esc(e.name)} as strong as they can be: what they want, what they hide, how they talk, how they love, and what sets them apart. It asks you questions too. Save any answer into the notes with one click.` : 'Talk it through. Start from your rough notes and build the look, feel and vibe together. Save any answer you like into the notes with one click.'}</p>
     ${isChar ? refsBox(p, e) : ''}
-    ${pick ? `<p class="muted small model-line">Using <b>${esc(pick.model)}</b> · <a href="#/settings">change</a></p>` : `<div class="hint velvet small"><span class="diamond"></span><div><a href="#/settings">Connect an AI</a> to develop ideas here.</div></div>`}
+    ${pick ? `<p class="muted small model-line">Using <b>${esc(pick.model)}</b> · <a href="#/settings">change</a></p>` : `<div class="hint velvet small"><div><a href="#/settings">Connect an AI</a> to develop ideas here.</div></div>`}
     <div class="dev-msgs" id="dev-msgs">
       ${e.devChat.length ? e.devChat.map((m, i) => `
         <div class="msg ${m.role}">${paras(m.content)}

@@ -19,7 +19,7 @@ export function renderVoice(main, p) {
 
   main.innerHTML = `
   <div class="voicepage wrap-wide">
-    <div class="eyebrow label"><span class="diamond"></span>Voice</div>
+    <div class="eyebrow label">Voice</div>
     <h1 class="display">Every voice stays its own</h1>
     ${howBox('voice', 'How the voice check works', [
       'Give each POV character a <b>voice sample</b> in the Codex: a few lines that sound exactly like them.',
@@ -32,7 +32,7 @@ export function renderVoice(main, p) {
     ${foldAll()}
     <section class="fold-group" ${fold('voice-scores')}><h2 class="display sm">Scores</h2>
     <div class="voice-top">
-      <div class="velvet card corners glow book-score">
+      <div class="velvet card book-score">
         <span class="label small">Whole book</span>
         <span class="score gold-text">${avg != null ? avg + '%' : '—'}</span>
         <span class="small muted">${scored.length} of ${rows.length} POV scenes checked</span>
@@ -70,7 +70,7 @@ export function renderVoice(main, p) {
         <button class="btn btn-gold sm" data-v="pin">Pin it</button>
       </div>
       ${p.corrections.length ? p.corrections.map(c => `
-        <div class="corr"><span class="diamond"></span><div>${esc(c.text)} <span class="muted small">${c.characterId ? '· ' + esc(p.codex.find(e => e.id === c.characterId)?.name || '') : '· everyone'}</span></div><button class="x" data-v="unpin" data-id="${c.id}" title="Remove">✕</button></div>`).join('')
+        <div class="corr"><div>${esc(c.text)} <span class="muted small">${c.characterId ? '· ' + esc(p.codex.find(e => e.id === c.characterId)?.name || '') : '· everyone'}</span></div><button class="x" data-v="unpin" data-id="${c.id}" title="Remove">✕</button></div>`).join('')
         : '<p class="empty">No corrections pinned yet.</p>'}
     </div></section>
   </div>`;

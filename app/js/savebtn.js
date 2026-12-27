@@ -1,4 +1,4 @@
-// The big gold Save button: at the end of a writing day, put everything everywhere.
+// The Save button: at the end of a writing day, put everything everywhere.
 // The account already saves by itself 10 seconds after typing stops; this adds a full backup on this
 // computer (the backup folder, or a downloaded file) and in Google Drive when it is connected.
 import { saveSetupNow } from './setup.js';
@@ -66,7 +66,7 @@ function showDone(results) {
   box.className = 'save-done velvet' + (allOk ? ' ok' : '');
   box.setAttribute('role', 'status');
   box.innerHTML = `
-    <div class="save-done-head"><b>${allOk ? '✦ All saved' : 'Saved, with a note'}</b><button class="btn-ghost label" data-close>Close</button></div>
+    <div class="save-done-head"><b>${allOk ? 'All saved' : 'Saved, with a note'}</b><button class="btn-ghost label" data-close>Close</button></div>
     <ul>${results.map(r => `<li class="${r.ok === true ? 'good' : r.ok === false ? 'bad' : 'muted'}"><span>${r.ok === true ? '✓' : r.ok === false ? '!' : '–'}</span><div><b>${r.what}</b> <span class="small">${r.note}${r.link ? ` · <a href="${r.link}">set up</a>` : ''}</span></div></li>`).join('')}</ul>
     <p class="muted small">${new Date().toLocaleString()}</p>`;
   box.addEventListener('click', e => { if (e.target.closest('[data-close]') || e.target.closest('a')) box.remove(); });

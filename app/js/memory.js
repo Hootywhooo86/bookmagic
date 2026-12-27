@@ -65,7 +65,7 @@ export function renderMemory(main, p) {
   let lastCh = null;
   main.innerHTML = `
   <div class="memorypage wrap-wide">
-    <div class="eyebrow label"><span class="diamond"></span>Memory</div>
+    <div class="eyebrow label">Memory</div>
     <h1 class="display">What the AI remembers</h1>
     ${howBox('memory', 'What is Memory?', [
       'Every time the AI writes, it reads <b>short notes on what happened</b> in the scenes before (only the ones that matter for the scene it is writing), plus your <b>story facts</b>.',

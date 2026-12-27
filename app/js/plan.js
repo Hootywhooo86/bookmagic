@@ -21,7 +21,7 @@ import { fold, foldAll } from './fold.js';
 // The way from the plan to the book: one button that starts at the first unwritten scene.
 function writeCard(p) {
   const b = bookProgress(p);
-  const check = featureOn('check') && b.written ? `<button class="btn ${b.todo && featureOn('autopilot') ? 'btn-outline' : 'btn-gold'}" data-plan="check-book">🔎 Check for mistakes</button>` : '';
+  const check = featureOn('check') && b.written ? `<button class="btn ${b.todo && featureOn('autopilot') ? 'btn-outline' : 'btn-gold'}" data-plan="check-book">Check for mistakes</button>` : '';
   if (!featureOn('autopilot') || !b.todo) return check && `
     <section class="velvet card write-book">
       <div class="grow"><h2 class="display sm">Read it through</h2>
@@ -33,22 +33,25 @@ function writeCard(p) {
     <section class="velvet card write-book">
       <div class="grow"><h2 class="display sm">${b.written ? 'Carry on with your book' : 'Ready to write your book?'}</h2>
         <p class="small">${b.written ? `${fmt(b.written)} of ${fmt(all)} scenes are written. The AI picks up at the first one that isn't.` : 'The AI reads all your planning and writes the book for you, scene by scene. Then you edit it, or highlight any part to have it written again.'}</p></div>
-      <button class="btn btn-gold" data-plan="write-book">✦ ${b.written ? 'Keep writing my book' : 'Write my book'}</button>${check}
+      <button class="btn btn-gold" data-plan="write-book">${b.written ? 'Keep writing my book' : 'Write my book'}</button>${check}
     </section>`;
 }
 
 export function renderPlan(main, p) {
   const povFilter = state.ui.povFilter || '';
   const chars = p.codex.filter(e => e.type === 'character');
+  const usedPov = new Set(p.acts.flatMap(a => a.chapters).flatMap(c => c.scenes).map(s => s.pov));
   const total = projectWords(p);
   const goalCh = chapterTarget(p);
   const writtenCh = p.acts.flatMap(a => a.chapters).filter(c => c.scenes.some(s => s.words > 0)).length;
   const pct = Math.min(100, Math.round(writtenCh / goalCh * 100));
+  // One pen colour per point of view, so a harem's worth of narrators can be told apart at a glance.
+  const pen = id => { const i = chars.filter(c => usedPov.has(c.id)).findIndex(c => c.id === id); return i < 0 ? '' : `style="--pen:var(--pen-${i % 8 + 1})"`; };
   main.innerHTML = `
   <div class="plan wrap-wide">
     <div class="plan-head">
       <div>
-        <div class="eyebrow label"><span class="diamond"></span>Plan</div>
+        <div class="eyebrow label">Plan</div>
         <input class="display title-input" data-book="title" value="${esc(p.title)}" aria-label="Book title" title="Click to rename your book">
         <span class="edit-cue">✎ Click the title or your name to change them</span>
         <input class="field author-input" data-book="author" value="${esc(p.author)}" placeholder="Author name">
@@ -85,7 +88,7 @@ export function renderPlan(main, p) {
       'Type in a card to write a short summary of what happens. It saves as you type.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
       'Click any act, chapter or scene name to change it.',
-      'Drag a card to move that scene, inside its chapter or into another one. Drag a chapter by its title to move the whole chapter. The gold line shows where it will land.',
+      'Drag a card to move that scene, inside its chapter or into another one. Drag a chapter by its title to move the whole chapter. A line shows where it will land.',
       'Writing a whole series in one go? Press <b>⚑</b> beside a chapter to mark where a new book starts, then <b>Split into a series</b> to export each one to its own book.',
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
       'Fill in <b>Relationships</b> and <b>Layers</b> first: the plan is built from them and from the <b>Story map</b>. Then press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
@@ -101,13 +104,13 @@ export function renderPlan(main, p) {
       <div class="row-between"><h2 class="display sm">Recap for the next book</h2><span class="muted small">Book ${p.bookNo} of ${esc(seriesOf(p).name)}</span></div>
       <p class="muted small">What later books in the series need to remember: where every relationship stands, who knows what, open threads. The AI reads it whenever it writes the books that come after this one.</p>
       <textarea class="field" rows="6" data-book="recap" placeholder="Write it yourself, or press the button and the AI writes it from your scene summaries.">${esc(p.recap || '')}</textarea>
-      <button class="btn btn-outline sm" data-plan="recap">✦ Write the recap from my plan</button>
+      <button class="btn btn-outline sm" data-plan="recap">Write the recap from my plan</button>
     </section>` : ''}
     <div class="plan-tools">
       <label class="small">Show POV
         <select class="field sm" data-plan="pov"><option value="">Everyone</option>${chars.map(c => `<option value="${c.id}" ${c.id === povFilter ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       </label>
-      <button class="btn btn-outline sm" data-plan="summarise-all">✦ Summarise scenes that have no summary</button>
+      <button class="btn btn-outline sm" data-plan="summarise-all">Summarise scenes that have no summary</button>
       <button class="btn btn-outline sm" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>
     </div>
     ${p.acts.map(a => `
@@ -121,13 +124,13 @@ export function renderPlan(main, p) {
                 const pov = p.codex.find(e => e.id === s.pov);
                 const dim = povFilter && s.pov !== povFilter;
                 return `
-                <article class="scard velvet ${dim ? 'dim' : ''}" data-scene="${s.id}">
+                <article class="scard velvet ${dim ? 'dim' : ''}" data-scene="${s.id}" ${pen(s.pov)}>
                   <header>
                     <button class="grip" title="Drag to move this scene" aria-label="Move ${esc(s.title)}. Drag it, or press the arrow keys.">⠿</button>
                     ${nameButton('scene', s)}
                     <span class="chip st-${esc(String(s.status).toLowerCase())}">${esc(s.status)}</span>
                   </header>
-                  <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}${pov ? 'POV ' + esc(pov.name) : 'No POV'} · ${fmt(s.words)} words</div>
+                  <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}${pov ? `<b class="pov">${esc(pov.name)}</b>` : 'No POV'} · ${fmt(s.words)} words</div>
                   ${threadChips(p, s)}
                   <textarea class="field plain" rows="4" data-summary="${s.id}" placeholder="What happens here?">${esc(s.summary)}</textarea>
                   <div class="row-actions">
@@ -216,7 +219,7 @@ export function renderPlan(main, p) {
       if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
       const lines = p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes.filter(s => s.summary.trim()).map(s => `- ${c.title} / ${s.title}: ${s.summary}`))).join('\n');
       if (!lines) { toast('Add scene summaries first (or press Summarise scenes).'); return; }
-      b.disabled = true; b.textContent = '✦ Writing the recap…';
+      b.disabled = true; b.textContent = 'Writing the recap…';
       try { p.recap = (await completeText({ settings: state.settings, task: 'memory', maxTokens: 1200, ...recapPrompt(p, lines) })).trim(); touch(p); }
       catch (err) { toast(err.message, 'error'); }
       const y = scrollY; renderPlan(main, p); scrollTo(0, y);
@@ -226,7 +229,7 @@ export function renderPlan(main, p) {
       if (!todo.length) { toast('Every written scene already has a summary.'); return; }
       b.disabled = true;
       for (const [i, s] of todo.entries()) {
-        b.textContent = `✦ Summarising ${i + 1} of ${todo.length}…`;
+        b.textContent = `Summarising ${i + 1} of ${todo.length}…`;
         try { s.summary = (await completeText({ settings: state.settings, task: 'memory', ...summaryPrompt(p, s.id) })).trim(); touch(p); }
         catch (err) { toast(err.message, 'error'); break; }
       }

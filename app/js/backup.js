@@ -182,13 +182,13 @@ export function renderBackup(main) {
   const words = state.projects.reduce((n, p) => n + p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes)).reduce((k, s) => k + (s.words || 0), 0), 0);
   main.innerHTML = `
   <div class="backup-page wrap-wide">
-    <div class="eyebrow label"><span class="diamond"></span>Keep your writing safe</div>
+    <div class="eyebrow label">Keep your writing safe</div>
     <h1 class="display">Backups</h1>
     <p class="lede">Your books are saved inside this browser as you type. That is fast and private, but if the browser's data is cleared, or you change computers, they would be gone. Backups keep a copy as a file you own.</p>
 
     ${driveCard()}
 
-    <section class="velvet card ${b.handle && b.permission === 'granted' ? '' : 'corners glow'}" ${fold('bk-auto')}>
+    <section class="velvet card" ${fold('bk-auto')}>
       <h2 class="display sm">Automatic backups to a folder</h2>
       ${canUseFolder() ? (b.handle ? `
         <p>${b.permission === 'granted' ? '<span class="good">✓ On.</span>' : '<span class="bad">Paused.</span> Your browser asks again after a restart.'} Saving to the folder <b>${esc(b.folderName)}</b>, one file per day, keeping the last 14 days.</p>
@@ -240,5 +240,5 @@ export function renderBackup(main) {
 export function backupReminder() {
   const st = backupStatus();
   if (st.ok || !st.label) return '';
-  return `<div class="hint velvet backup-hint"><span class="diamond"></span><div><b>${st.resume ? 'Automatic backups are paused.' : 'Your writing is only saved in this browser.'}</b> ${st.resume ? 'Click to turn them back on.' : 'Set up automatic backups so you never lose a word.'} <a href="#/backup">${st.resume ? 'Turn backups on' : 'Keep my writing safe'}</a></div></div>`;
+  return `<div class="hint velvet backup-hint"><div><b>${st.resume ? 'Automatic backups are paused.' : 'Your writing is only saved in this browser.'}</b> ${st.resume ? 'Click to turn them back on.' : 'Set up automatic backups so you never lose a word.'} <a href="#/backup">${st.resume ? 'Turn backups on' : 'Keep my writing safe'}</a></div></div>`;
 }

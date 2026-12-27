@@ -305,7 +305,7 @@ export function storyMap(p) {
   const s = S();
   const built = hasPlan(p);
   return `
-    <section class="velvet card storymap corners glow" ${fold('story-map')}>
+    <section class="velvet card storymap" ${fold('story-map')}>
       <div class="row-between"><h2 class="display sm">Story map</h2>${p.planBuilt ? '<span class="muted small">✎ Edit anything below; it saves as you type</span>' : ''}</div>
       <div class="sm-grid">
         <div>
@@ -323,7 +323,7 @@ export function storyMap(p) {
         <span class="muted small">Set how long the book will be, and the plan is made to fit. Chapters are worked out from the pages; change them if you like yours longer or shorter.</span>
       </div>
       <div class="row-actions">
-        <button class="btn btn-gold sm" data-story="build" ${s.busy ? 'disabled' : ''}>${s.busy === 'timeline' ? 'Reading your brain dump…' : s.busy === 'build' ? `Planning your book…${s.step ? ` ${s.step}` : ''}` : built ? '✦ Build the plan again' : '✦ Build my plan'}</button>
+        <button class="btn btn-gold sm" data-story="build" ${s.busy ? 'disabled' : ''}>${s.busy === 'timeline' ? 'Reading your brain dump…' : s.busy === 'build' ? `Planning your book…${s.step ? ` ${s.step}` : ''}` : built ? 'Build the plan again' : 'Build my plan'}</button>
         <span class="muted small">${built ? 'Building again keeps every scene with writing in it and the steps you set yourself, plans the rest anew, and saves a copy of this plan under Drafts.' : 'The AI lays out the whole book in acts and chapters, and makes a thread for every relationship.'}</span>
       </div>
       ${builtFrom(p, chapterTarget(p))}
@@ -364,7 +364,7 @@ function gapsView(p) {
     <section class="velvet card gaps" ${fold('gaps', { open: false })}>
       <h2 class="display sm">Fill the gaps</h2>
       <p class="muted small">The AI reads your whole plan and suggests the scenes in between: fallout, jealousy, make-ups, the slow build. You pick which ones to keep.</p>
-      <div class="ai-row"><input class="field" id="gap-dir" value="${esc(s.direction || '')}" placeholder="Optional: something that should happen, e.g. the one-night stand with Jax makes Rook jealous a few days later"><button class="btn btn-gold sm" data-story="gaps" ${s.busy ? 'disabled' : ''}>${s.busy === 'gaps' ? 'Reading your plan…' : '✦ Fill the gaps'}</button></div>
+      <div class="ai-row"><input class="field" id="gap-dir" value="${esc(s.direction || '')}" placeholder="Optional: something that should happen, e.g. the one-night stand with Jax makes Rook jealous a few days later"><button class="btn btn-gold sm" data-story="gaps" ${s.busy ? 'disabled' : ''}>${s.busy === 'gaps' ? 'Reading your plan…' : 'Fill the gaps'}</button></div>
       ${props?.length ? `
         <div class="gap-list">${props.map((g, i) => `
           <div class="gap-item ${g.on ? '' : 'off'}">

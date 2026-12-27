@@ -22,19 +22,19 @@ export function interviewBox(p, e) {
   const imgs = e.images || [], docs = e.docs || [];
   return `
     <div class="velvet card iv-box" id="iv-box" ${foldAttrs('entry-interview')}>
-      <div class="eyebrow label"><span class="diamond"></span>Interview me</div>
+      <div class="eyebrow label">Interview me</div>
       <p class="muted small">The AI asks you about ${esc(e.name)}, one question at a time, to find what you haven't decided yet. Tap an answer or type your own.</p>
       ${s.q ? `
         <p class="iv-q"><b>${esc(s.q.question)}</b>${s.q.angle ? ` <span class="chip">${esc(s.q.angle)}</span>` : ''}</p>
         <div class="chips-row">${(s.q.options || []).map((o, i) => `<button class="chip-btn" data-iv="pick" data-i="${i}">${esc(o)}</button>`).join('')}</div>
         <div class="ai-row"><input class="field" id="iv-answer" placeholder="Or type your answer"><button class="btn btn-outline sm" data-iv="answer">Answer</button></div>
         <button class="btn-ghost label" data-iv="skip">Skip this one</button>`
-      : `<button class="btn btn-gold sm" data-iv="ask" ${s.busy ? 'disabled' : ''}>${s.busy === 'ask' ? 'Thinking of a question…' : done.length ? '✦ Ask me another' : '✦ Ask me a question'}</button>`}
+      : `<button class="btn btn-gold sm" data-iv="ask" ${s.busy ? 'disabled' : ''}>${s.busy === 'ask' ? 'Thinking of a question…' : done.length ? 'Ask me another' : 'Ask me a question'}</button>`}
       ${done.length ? `<details class="iv-log"><summary class="label small">${done.length} answer${done.length === 1 ? '' : 's'} so far${fresh.length ? `, ${fresh.length} not in the notes yet` : ''}</summary>
         <ul>${done.slice(-12).map(x => `<li><span class="muted small">${esc(x.q)}</span><br>${esc(x.a)}</li>`).join('')}</ul></details>` : ''}
       <div class="row-actions">
-        ${fresh.length ? `<button class="btn btn-outline sm" data-iv="fold" ${s.busy ? 'disabled' : ''}>${s.busy === 'fold' ? 'Writing…' : '✦ Add my answers to the notes'}</button>` : ''}
-        <button class="btn btn-outline sm" data-iv="angles" ${s.busy ? 'disabled' : ''}>${s.busy === 'angles' ? 'Looking…' : '✦ Explore new angles'}</button>
+        ${fresh.length ? `<button class="btn btn-outline sm" data-iv="fold" ${s.busy ? 'disabled' : ''}>${s.busy === 'fold' ? 'Writing…' : 'Add my answers to the notes'}</button>` : ''}
+        <button class="btn btn-outline sm" data-iv="angles" ${s.busy ? 'disabled' : ''}>${s.busy === 'angles' ? 'Looking…' : 'Explore new angles'}</button>
       </div>
       ${s.preview ? `<div class="iv-preview velvet"><div class="label small gold">${esc(s.preview.title)}</div><div class="small">${esc(s.preview.text).replace(/\n/g, '<br>')}</div>
         <div class="row-actions"><button class="btn btn-gold sm" data-iv="accept">${s.preview.kind === 'fold' ? 'Use as the new notes' : 'Add to the notes'}</button><button class="btn-ghost label" data-iv="discard">Discard</button></div></div>` : ''}
@@ -45,9 +45,9 @@ export function interviewBox(p, e) {
         <button class="btn-ghost label" data-iv="angles-close">Close ideas</button></div>` : ''}
     </div>
     <div class="velvet card iv-files" ${foldAttrs('entry-files')}>
-      <div class="eyebrow label"><span class="diamond"></span>Photos and documents</div>
+      <div class="eyebrow label">Photos and documents</div>
       <p class="muted small">Add pictures (a face, an outfit, a room) and documents (backstory, research). The AI reads the documents whenever ${esc(e.name)} is in a scene, and can turn a photo into notes.</p>
-      ${imgs.length ? `<div class="iv-imgs">${imgs.map(im => `<figure><img src="${esc(im.data)}" alt="${esc(im.name)}"><figcaption><button class="btn-ghost label" data-iv="describe" data-id="${im.id}" ${s.busy ? 'disabled' : ''}>${s.busy === 'photo:' + im.id ? 'Looking…' : '✦ Describe'}</button><button class="btn-ghost label danger" data-iv="rm-img" data-id="${im.id}" title="Remove">✕</button></figcaption></figure>`).join('')}</div>` : ''}
+      ${imgs.length ? `<div class="iv-imgs">${imgs.map(im => `<figure><img src="${esc(im.data)}" alt="${esc(im.name)}"><figcaption><button class="btn-ghost label" data-iv="describe" data-id="${im.id}" ${s.busy ? 'disabled' : ''}>${s.busy === 'photo:' + im.id ? 'Looking…' : 'Describe'}</button><button class="btn-ghost label danger" data-iv="rm-img" data-id="${im.id}" title="Remove">✕</button></figcaption></figure>`).join('')}</div>` : ''}
       ${docs.length ? `<ul class="iv-docs">${docs.map(d => `<li><span>📄 ${esc(d.name)} <span class="muted small">${d.text.split(/\s+/).length.toLocaleString()} words</span></span><button class="btn-ghost label danger" data-iv="rm-doc" data-id="${d.id}" title="Remove">✕</button></li>`).join('')}</ul>` : ''}
       <label class="btn btn-outline sm file-btn">+ Add photos or documents<input type="file" id="iv-files" multiple accept="image/*,.txt,.md,.markdown,.docx,.pdf,.html" hidden></label>
     </div>`;

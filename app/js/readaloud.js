@@ -103,7 +103,7 @@ function drawBar(p, scene, editor) {
   const opts = (sel, extra = '') => `${extra}<option value="">Default voice</option>${vs.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === sel ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}`;
   bar.innerHTML = `
     <div class="ra-main">
-      <span class="label gold">🔊 Reading</span>
+      <span class="label gold">Reading</span>
       <button class="btn btn-outline sm" data-ra="pause">Pause</button>
       <button class="btn btn-outline sm" data-ra="stop">Stop</button>
       <label class="small muted">Speed <input type="range" min="0.6" max="1.6" step="0.1" value="${ra.rate || 1}" data-ra="rate"></label>

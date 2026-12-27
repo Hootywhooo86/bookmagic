@@ -8,7 +8,7 @@ import { lovers, chaptersOf } from './relations.js';
 
 const COLORS = ['#b0763f', '#6f8fb3', '#a8577a', '#5e9a78', '#8a6bb8', '#c49a3c', '#4f9aa6', '#b86a5a', '#7d8a45', '#9a6f9e'];
 
-export const balanceButton = () => featureOn('balance') ? `<button class="balance-btn" data-balance title="How much of the book does each love interest get?">⚖ Balance</button>` : '';
+export const balanceButton = () => featureOn('balance') ? `<button class="balance-btn" data-balance title="How much of the book does each love interest get?">Balance</button>` : '';
 
 function columns(p, chapterId) {
   const chs = chaptersOf(p);

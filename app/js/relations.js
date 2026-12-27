@@ -190,7 +190,7 @@ export function renderRelations(main, p) {
 
   main.innerHTML = `
   <div class="relpage wrap-wide">
-    <div class="eyebrow label"><span class="diamond"></span>Relationships</div>
+    <div class="eyebrow label">Relationships</div>
     <h1 class="display">Every relationship, at a glance</h1>
     ${stepsBar(p, 'love')}
     ${howBox('rel', 'What is this page?', [
@@ -219,9 +219,9 @@ export function renderRelations(main, p) {
     </section>
 
     ${rows.length ? `
-    <section class="velvet card corners glow" ${fold('rel-board')}>
+    <section class="velvet card" ${fold('rel-board')}>
       <div class="row-between"><h2 class="display sm">The board</h2>
-        ${planned ? `<button class="btn btn-gold sm" data-rel="fill" ${r.busy ? 'disabled' : ''}>${r.busy === 'fill' ? 'Reading your plan…' : '✦ Fill from my plan'}</button>` : ''}</div>
+        ${planned ? `<button class="btn btn-gold sm" data-rel="fill" ${r.busy ? 'disabled' : ''}>${r.busy === 'fill' ? 'Reading your plan…' : 'Fill from my plan'}</button>` : ''}</div>
       ${rows.some(row => chs.some(c => c.rel?.[row.key])) ? '' : `<div class="tl-warn"><p class="small">${planned ? 'Everyone shows as Strangers because no steps have been set yet. Press <b>Fill from my plan</b> and the AI finds where each relationship moves.' : 'Everyone shows as Strangers for now. That is fine: building your plan works out when each relationship moves. If you already know a step, set it here and the plan keeps it.'}</p></div>`}
       <div class="board-wrap"><table class="board">
         <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th title="${esc(c.title)}"><span class="ch-n">${i + 1}</span><span class="ch-t">${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</span></th>`).join('')}</tr></thead>
@@ -282,7 +282,7 @@ export function renderRelations(main, p) {
           <div class="effect-add">
             <input class="field sm" data-effect-in="${s.id}" placeholder="Leads to… e.g. Rook finds out and gets jealous">
             <button class="btn-ghost label" data-rel="add-effect" data-s="${s.id}">+ Add</button>
-            <button class="btn btn-outline sm" data-rel="follow" data-s="${s.id}" ${r.busy ? 'disabled' : ''}>${r.busy === s.id ? 'Thinking…' : '✦ What should follow?'}</button>
+            <button class="btn btn-outline sm" data-rel="follow" data-s="${s.id}" ${r.busy ? 'disabled' : ''}>${r.busy === s.id ? 'Thinking…' : 'What should follow?'}</button>
           </div>
           ${opts ? `<div class="follow-opts">${opts.map((o, i) => `<button class="follow-opt" data-rel="use-follow" data-s="${s.id}" data-i="${i}"><span>${esc(o.text)}</span><small class="muted">${esc(chs.find(c => c.id === o.chapterId)?.title || '')}</small></button>`).join('')}</div>` : ''}
         </div>`;
@@ -463,7 +463,7 @@ function spiceView(p) {
       <p class="muted small">With many partners, sex scenes start to repeat: the same moves, phrases and body beats. Mark scenes as "Steamy scene" in Write (Scene tab), then check them here.</p>
       <div class="row-actions">
         <button class="btn btn-outline sm" data-rel="spice-scan">Find repeated phrases · free</button>
-        <button class="btn btn-gold sm" data-rel="spice-ai" ${r.busy ? 'disabled' : ''}>${r.busy === 'spice' ? 'Reading your scenes…' : '✦ Check for repeated moves'}</button>
+        <button class="btn btn-gold sm" data-rel="spice-ai" ${r.busy ? 'disabled' : ''}>${r.busy === 'spice' ? 'Reading your scenes…' : 'Check for repeated moves'}</button>
       </div>
       ${sp ? `<p class="small muted">Checked ${sp.checked} ${sp.onlySpicy ? 'steamy ' : ''}scene${sp.checked === 1 ? '' : 's'}${sp.onlySpicy ? '' : ' (mark steamy scenes to check only those)'}.</p>
         ${sp.list.length ? `<div class="repeats">${sp.list.map(x => `<div class="rep"><b>"${esc(x.phrase)}"</b> <span class="muted small">in ${x.where.length} scenes: ${esc(x.where.join(', '))}</span></div>`).join('')}</div>` : '<p class="small good">No phrases repeat across scenes.</p>'}` : ''}
