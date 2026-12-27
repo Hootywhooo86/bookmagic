@@ -102,9 +102,9 @@ export function findChapter(p, id) {
 }
 
 export function htmlToText(html) {
-  const d = document.createElement('div');
+  const d = document.createElement('template'); // a template never loads or runs what is inside it
   d.innerHTML = (html || '').replace(/<\/(p|div|h\d|li|blockquote)>/gi, '$&\n').replace(/<br\s*\/?>/gi, '\n');
-  return (d.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+  return (d.content.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
 }
 export function countWords(text) {
   const m = (text || '').match(/[\p{L}\p{N}'’-]+/gu);
