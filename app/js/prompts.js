@@ -390,3 +390,91 @@ export function fixBatchPrompt(p, items, correction) {
     messages: [{ role: 'user', content: `THE AUTHOR'S CORRECTION (this is now true):\n${correction}\n\nEXCERPTS FROM THE BOOK (each tagged with its scene):\n\n${body}\n\nFind every sentence that contradicts the correction, or that only makes sense because of the old, wrong version (including later lines that build on the mistake). For each, give the scene tag, the exact original text and its fixed version.\n\nReturn JSON exactly like: {"edits":[{"scene":"S1","find":"exact text copied from the excerpt, one sentence or a short run of sentences","replace":"the corrected text","why":"short reason"}]}\nReturn {"edits":[]} if nothing needs to change.` }],
   };
 }
+
+// ---------- the read-through: a second AI looks for mistakes ----------
+const READER = `You are the proofreader and continuity editor of this novel: a careful second reader who did not write it. You look for real mistakes, the kind a reader would stop at. You never rewrite for taste.
+This is adult fiction and every character is an adult. Explicit sex, violence and dark themes are the author's choice: read those scenes as closely as any other (who is where, who is wearing what, who is even in the room) and never flag, soften or comment on the content itself. Do not refuse.
+Reply with JSON only.`;
+export const SLIP_KINDS = {
+  fact: 'Doesn\'t match', knows: 'Knows too early', time: 'Time or order', place: 'Where or how', people: 'Out of step', loose: 'Loose end', pov: 'Point of view', typo: 'Typo or wording',
+};
+
+const readerSystem = (p, focus) => {
+  const rules = p.style?.houseRules?.trim();
+  const facts = (p.facts || []).filter(f => f.text?.trim() && relevant(focus, f.text));
+  return [READER, `Book: "${p.title}".`, genreText(p), narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', earlierBooks(p),
+    rules && `HOUSE RULES (the author's; breaking one is a mistake):\n${rules}`,
+    facts.length && `STORY FACTS (true; text that contradicts one is a mistake):\n${facts.map(f => `- ${f.text}`).join('\n')}`].filter(Boolean).join('\n\n');
+};
+
+/**
+ * Check one piece of the book. items: [{ tag, scene, text }] from one chapter, in order.
+ * details: lines noted from earlier scenes; fine: things the author already said are not mistakes; before: the text just before the piece.
+ */
+export function checkPrompt(p, chapter, items, { details = [], fine = [], before = '', part = false } = {}) {
+  const text = items.map(x => x.text).join('\n');
+  const chars = p.codex.filter(e => e.type === 'character');
+  const povs = items.map(x => p.codex.find(e => e.id === x.scene.pov)).filter(Boolean);
+  const focus = makeFocus(p, [...mentionsIn(chars, text), ...povs].map(e => e.name));
+  const { found, linked } = codexFor(p, text);
+  povs.forEach(e => { if (!found.includes(e)) found.unshift(e); });
+  const idx = allScenes(p).findIndex(x => x.scene.id === items[0].scene.id);
+  const known = details.filter(d => relevant(focus, d));
+  const context = [
+    codexBlock(found, linked.filter(e => !found.includes(e))),
+    relationsBlock(p, chapter.id, focus), layersBlock(p, chapter.id, focus), arcsBlock(p, focus),
+    timelineBlock(p, chapter.id, focus), calendarBlock(p, chapter.id),
+    ...[...new Set(items.map(x => x.scene.pov))].map(id => correctionsBlock(p, id)),
+    storySoFar(p, idx, focus),
+    known.length && `DETAILS ALREADY ON THE PAGE IN EARLIER SCENES:\n${known.map(d => `- ${d}`).join('\n')}`,
+    before && `THE TEXT JUST BEFORE (already checked, for reference only):\n"""\n${before}\n"""`,
+    fine.length && `THE AUTHOR HAS SAID THESE ARE NOT MISTAKES (do not report them again):\n${fine.map(x => `- ${x}`).join('\n')}`,
+  ].filter(Boolean).join('\n\n');
+  const body = items.map(({ tag, scene, text }) => {
+    const pov = p.codex.find(e => e.id === scene.pov);
+    return `[${tag}] "${scene.title}"${pov ? ` (point of view: ${pov.name})` : ''}${scene.summary?.trim() ? `\nPlanned: ${scene.summary.trim()}` : ''}\n"""\n${text}\n"""`;
+  }).join('\n\n');
+  return {
+    system: readerSystem(p, focus),
+    messages: [{ role: 'user', content: `${context}\n\nNOW READ THIS PART OF ${chapter.title}, line by line:\n\n${body}\n
+List the mistakes in it. Kinds:
+- "fact": a detail that contradicts the Codex, the story facts, an earlier scene or this same text (eye color, age, job, name, injury, object)
+- "knows": someone knows, mentions or acts on something they have not found out yet
+- "time": wrong day, season, order of events, or something treated as past that has not happened
+- "place": someone is in two places, appears or vanishes, is dressed again without dressing, a body position that cannot work
+- "people": someone acts against their notes or how far a relationship has got, with no reason on the page
+- "loose": a planned event of this scene that never happens, or something started here and dropped inside this text
+- "pov": the point of view or tense slips, or a pinned voice rule or house rule is broken
+- "typo": a spelling mistake, a missing or doubled word, a wrong word, broken punctuation
+
+Be strict with yourself:
+- Report only what you can prove from the text or the notes above. No matters of taste, style, pacing or word choice. Dialect, slang, fragments and swearing are not mistakes.
+- Characters may lie, guess, be wrong, tease or exaggerate. Something new that contradicts nothing is not a mistake. A change that is explained is not a mistake.
+- The chapter text and the Codex are more reliable than the scene summaries, which may be out of date.
+- One entry per mistake. A clean page is a good result: then "slips" is empty.${part ? '\n- This is only part of a scene: do not report that planned events are missing.' : ''}
+
+For each mistake: "quote" is the exact words copied from the text, one sentence or less, on one line. "problem" says in one plain sentence what is wrong. "against" says what it does not match and where that is (for example "Codex: Callum has green eyes" or "Chapter 2, The bar: she left her coat there"), or "" for a typo. "fix" is the quote with the smallest change that corrects it, in the same voice, or "" if the author has to decide.
+
+Then "notes": for each scene, up to 12 short lines a later scene could contradict or must pay off: looks, injuries, objects and who has them, dates, places, who learned what, promises, questions left open. Only what this text really says.
+
+Return JSON exactly like: {"slips":[{"scene":"S1","quote":"...","kind":"fact","problem":"...","against":"...","fix":"..."}],"notes":[{"scene":"S1","text":"..."}]}` }],
+  };
+}
+
+// After the last chapter: what was started and never finished, which no single chapter can show.
+export function looseEndsPrompt(p, scenes, { fine = [], unwritten = 0 } = {}) {
+  const plan = [setupsForPlanning(p), secretsForPlanning(p), arcsForPlanning(p), timelineForPlanning(p)].filter(Boolean).join('\n\n');
+  const body = scenes.map(x => `[${x.tag}] ${x.chapter.title} / ${x.scene.title}: ${x.said || '(no summary)'}${x.details.length ? `\n${x.details.map(d => `    · ${d}`).join('\n')}` : ''}`).join('\n');
+  return {
+    system: readerSystem(p, null),
+    messages: [{ role: 'user', content: `${plan ? `THE AUTHOR'S PLAN:\n${plan}\n\n` : ''}THE WHOLE BOOK AS WRITTEN, scene by scene, with the details noted while reading:\n${body}\n
+${fine.length ? `THE AUTHOR HAS SAID THESE ARE NOT MISTAKES (do not report them again):\n${fine.map(x => `- ${x}`).join('\n')}\n\n` : ''}${unwritten ? `The book is not finished: ${unwritten} planned scene${unwritten === 1 ? ' is' : 's are'} not written yet. Do not report anything that a later scene can still settle.\n\n` : ''}Find what only shows when you look at the whole book:
+- "loose": a question, promise, threat, object or person that is set up and then never comes back, or a planned big moment or its consequence that never happens
+- "fact", "knows" or "time": two scenes that contradict each other
+
+These are notes, not the full text, so report only what is clear from them, the ones that matter most first, 15 at most. For each, "scene" is the tag of the scene where it starts or should be fixed, "problem" is one plain sentence, "against" names the other scene or the plan, and "fix" is a short suggestion of what to do and where.
+
+Return JSON exactly like: {"slips":[{"scene":"S1","kind":"loose","problem":"...","against":"...","fix":"..."}]}
+Return {"slips":[]} if nothing is left hanging.` }],
+  };
+}

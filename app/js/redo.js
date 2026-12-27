@@ -1,7 +1,7 @@
 // Highlight a part of a scene and have only that part written again. A small box opens under the selection:
 // say what should change (or nothing), read the new version, then use it, try again, or keep your own.
 // Nothing on the page changes until the author presses "Use this".
-import { state, $, esc, paras, toast } from './app.js';
+import { state, $, esc, paras, toast, featureOn } from './app.js';
 import { htmlToText, countWords } from './store.js';
 import { writeOrBackup, pickModel } from './ai.js';
 import { redoPartPrompt } from './prompts.js';
@@ -78,7 +78,7 @@ function draw() {
     ${R.busy ? '<div class="row-actions"><button class="btn btn-outline sm" data-redo="stop">Stop</button></div>' : `
       ${R.out ? '<div class="row-actions"><button class="btn btn-gold sm" data-redo="use">Use this</button><button class="btn-ghost label" data-redo="close">Keep mine</button></div>' : ''}
       <div class="ai-row"><input class="field sm" id="redo-note" maxlength="600" value="${esc(R.note)}" aria-label="What should change?" placeholder="What should change? (optional)"><button class="btn ${R.out ? 'btn-outline' : 'btn-gold'} sm" data-redo="write">${R.out ? 'Try again' : '✦ Write this again'}</button></div>
-      ${R.out ? '' : '<button class="link-btn small" data-redo="more">More ways to rewrite it</button>'}`}`;
+      ${R.out ? '' : '<button class="link-btn small" data-redo="more">More ways to rewrite it</button>' + (featureOn('check') ? '<button class="link-btn small" data-redo="check">🔎 Check it for mistakes</button>' : '')}`}`;
 }
 
 // Under the selection, or above it when there is no room below.
@@ -97,6 +97,7 @@ function onClick(e) {
   if (op === 'write') return write();
   if (op === 'stop') { R.abort?.abort(); return; }
   if (op === 'close') return closeRedo();
+  if (op === 'check') { const { host, range } = R; host.check(range); return; }
   if (op === 'more') { const { host, range } = R; closeRedo(); host.moreRewrites(range); return; }
   if (op === 'use') {
     const { host, sceneId, range, text, out } = R;

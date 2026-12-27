@@ -23,6 +23,7 @@ Open `app/` (live at https://hootywhooo86.github.io/bookmagic/app/). A desktop-f
 - AI with your own key: OpenRouter, Groq, Anthropic, OpenAI, Gemini, Mistral, DeepSeek, xAI, Ollama, LM Studio, or any OpenAI-compatible service. Recommended models are marked, and "Load models" pulls each provider's live list
 - AI drafting: continue a scene, write a scene from its beats, rewrite a selection, chat about the book
 - Voice check: every POV scene scored against the character's voice sample and pinned corrections, plus an AI line edit
+- Read-through: a second AI checks a page, a chapter or the whole book for slips, loose ends and facts that don't match, with a rough cost first
 - Export to Word, Markdown, plain text or a full backup
 
 No build step: plain HTML, CSS and JavaScript modules. Keys and books stay in the browser (IndexedDB).

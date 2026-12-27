@@ -367,29 +367,36 @@ export function readJson(text, key) {
 /**
  * Ask for a JSON answer that must contain `key`. Gives the model plenty of room, keeps its thinking short,
  * and if nothing readable comes back, asks the backup model once.
- * Returns { value, cut }: cut means the reply stopped early and only its finished part was kept.
+ * opts.backup: use this model as the backup (null for none). opts.job: the job's name in AI settings, for the message.
+ * Returns { value, cut, pick }: cut means the reply stopped early and only its finished part was kept.
  */
 export async function completeJson(opts, key, what) {
   const run = async pick => {
     let stop = '';
-    const out = await completeText({
-      effort: 'low', ...opts, ...(pick ? { pick } : {}),
-      maxTokens: Math.max(32000, opts.maxTokens || 0), fallbackTokens: opts.maxTokens || 4000,
-      onStop: r => { stop = r; },
-    });
+    let out = '';
+    try {
+      out = await completeText({
+        effort: 'low', ...opts, ...(pick ? { pick } : {}),
+        maxTokens: Math.max(32000, opts.maxTokens || 0), fallbackTokens: opts.maxTokens || 4000,
+        onStop: r => { stop = r; },
+      });
+    } catch (e) {
+      if (!(e instanceof AiError) || !/declined|refus/i.test(e.message)) throw e;
+      stop = 'refused'; // the backup gets its turn
+    }
     const got = readJson(out, key);
     return { got, stop, out };
   };
-  const first = pickModel(opts.settings, opts.task);
+  const first = opts.pick || pickModel(opts.settings, opts.task);
   let r = await run(null);
-  if (r.got) return r.got;
-  const backup = opts.signal?.aborted ? null : backupPick(opts.settings, first);
+  if (r.got) return { ...r.got, pick: first };
+  const backup = opts.signal?.aborted ? null : 'backup' in opts ? opts.backup : backupPick(opts.settings, first);
   if (backup) {
     announceSwitch(first, backup, 'unreadable');
     r = await run(backup);
-    if (r.got) return r.got;
+    if (r.got) return { ...r.got, pick: backup };
   }
-  const why = r.stop === 'length' ? 'it ran out of room before finishing' : !r.out.trim() ? 'the reply was empty' : looksLikeRefusal(r.out) ? 'it declined' : 'the reply was not in a form the app can read';
+  const why = r.stop === 'length' ? 'it ran out of room before finishing' : r.stop === 'refused' ? 'it declined' : !r.out.trim() ? 'the reply was empty' : looksLikeRefusal(r.out) ? 'it declined' : 'the reply was not in a form the app can read';
   const names = [first, backup].filter(Boolean).map(x => x.model).join(', then ');
-  throw new AiError(`Could not get ${what}: ${why}. Tried ${names}. Try again, or change the model under Chat & brainstorming in AI settings.`);
+  throw new AiError(`Could not get ${what}: ${why}. Tried ${names}. Try again, or change the model under ${opts.job || 'Chat & brainstorming'} in AI settings.`);
 }

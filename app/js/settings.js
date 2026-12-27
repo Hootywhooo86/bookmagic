@@ -20,6 +20,7 @@ const TASKS = [
   { id: 'polish', short: 'A last line edit on finished scenes.', label: 'Final polish', hint: 'A line edit for finished scenes: word choice, rhythm and repeated words, without changing what happens. Starts on GLM 5.4 through OpenRouter.' },
   { id: 'memory', short: 'Summaries the other AIs remember by.', label: 'Memory & summaries', hint: 'Writes the scene summaries and series recaps the other AIs remember the story by. A cheap, accurate model is best. Starts on DeepSeek V4.1 Flash through OpenRouter.' },
   { id: 'taste', short: 'Reads books you love, names what they do.', label: 'Style coach', hint: 'Used on the Style page: when you mark a passage you love in an uploaded book, it explains what the author is doing and turns it into a how-to; it also maps tension ladders. Pick a model that handles adult books without refusing. Starts on Kimi K3.1 Pro through OpenRouter, otherwise your Chat model.' },
+  { id: 'check', short: 'A second pair of eyes that finds slips.', label: 'Read-through', hint: 'Reads a page, a chapter or the whole book and lists slips, loose ends and facts that don\'t match (Check tab on the Write page). It works best as a different AI from the ones that write your scenes. On Automatic it starts on GLM 5.4 through OpenRouter and switches to another model if GLM 5.4 wrote the part being checked. Pick one that is 18+ friendly, or it may refuse steamy chapters.' },
   { id: 'voice', short: 'Notes on where a POV voice drifts.', label: 'Deep voice check', hint: 'Line-by-line notes on POV drift. A careful, strong model gives the best notes.' },
 ];
 
@@ -73,7 +74,7 @@ function taskEmoji(task) {
 
 function modelOptions(task) {
   const s = state.settings;
-  const chosen = s.tasks[task];
+  const chosen = s.tasks[task] || {};
   const auto = suggestedModel(s, task);
   let html = `<option value="">Automatic${auto ? ` (now: ${esc(providerById(auto.provider).name)} · ${esc(auto.model)})` : ''}</option>`;
   PROVIDERS.filter(p => isConnected(p, s)).forEach(p => {

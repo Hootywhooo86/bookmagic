@@ -4,7 +4,8 @@ import { state, $, $$, esc, paras, touch, recordWords, go, toast, fmt, featureOn
 import { balanceButton, openBalance } from './balance.js';
 import { startReading, stopReading, canSpeak } from './readaloud.js';
 import { openAutopilot, leaveAutopilot } from './autopilot.js';
-import { watchSelection, closeRedo, tighten } from './redo.js';
+import { watchSelection, closeRedo, tighten, rangeText } from './redo.js';
+import { checkPanel, handleCheckClick } from './check.js';
 import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
@@ -51,8 +52,42 @@ const redoHost = {
   current: () => W?.sceneId,
   task: () => sceneTask(),
   replace: (range, text) => { replaceRange(range, text); refreshMarks(); },
+  check(range) { closeRedo(); checkHost.select(range); openCheck('page'); handleCheckClick({ dataset: { check: 'start' } }, W.p, checkHost); },
   moreRewrites(range) { W.selRange = range; openFold('ai-rewrite'); state.ui.rightTab = 'ai'; renderPanel(); $('[data-ai="rewrite"]')?.scrollIntoView({ block: 'center' }); toast('Pick how to rewrite it on the right.'); },
 };
+
+// What the read-through (Check tab) needs from this page.
+const checkHost = {
+  current: () => W?.sceneId,
+  // The highlighted part, or the paragraphs on the screen.
+  page() {
+    const ed = $('#editor'), sel = getSelection();
+    let range = sel.rangeCount && !sel.isCollapsed && ed.contains(sel.anchorNode) && ed.contains(sel.focusNode) ? tighten(sel.getRangeAt(0), ed) : null;
+    const marked = !!range && countWords(rangeText(range)) >= 3;
+    if (!marked) {
+      const col = $('.editor-col').getBoundingClientRect(), top = Math.max(col.top, 0), bottom = Math.min(col.bottom, innerHeight);
+      const seen = [...ed.children].filter(el => { const r = el.getBoundingClientRect(); return r.height && r.bottom > top + 10 && r.top < bottom - 10; });
+      range = document.createRange();
+      if (seen.length) { range.setStartBefore(seen[0]); range.setEndAfter(seen.at(-1)); } else range.selectNodeContents(ed);
+    }
+    const before = document.createRange(); before.selectNodeContents(ed); before.setEnd(range.startContainer, range.startOffset);
+    return { text: rangeText(range), before: rangeText(before), marked };
+  },
+  go(id) { if (W.sceneId !== id) writeHost.show(id); return $('#editor'); },
+  select(range) {
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    range.startContainer.parentElement.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    W.selRange = range.cloneRange();
+  },
+  replace(range, text) { range.startContainer.parentElement.scrollIntoView({ block: 'center' }); replaceRange(range, text); refreshMarks(); },
+};
+function openCheck(scope) {
+  if (scope) state.ui.checkScope = scope;
+  state.ui.rightTab = 'check';
+  document.body.classList.remove('focus-mode');
+  renderPanel();
+}
+document.addEventListener('bm-check', () => { if (W && state.ui.rightTab === 'check' && $('#panel-body')) renderPanel(); });
 
 export function renderWrite(main, p, sceneId) {
   const first = allScenes(p)[0];
@@ -83,6 +118,7 @@ export function renderWrite(main, p, sceneId) {
           <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">✦ Rewrite</button>
           <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">✦ Do [notes]</button>
           <button data-cmd="ai-fix" class="gold" title="Correct something once and fix it across the chapter or book">✦ Fix everywhere</button>
+          ${featureOn('check') ? '<button data-cmd="check" class="gold" title="A second AI reads a page, a chapter or the whole book and lists mistakes">🔎 Check</button>' : ''}
           ${featureOn('autopilot') ? '<button data-cmd="autopilot" class="gold" title="Write scene after scene from their beats">✦ Autopilot</button>' : ''}
         </div>
         <div class="mood-tip" id="mood-tip" hidden></div>
@@ -93,15 +129,17 @@ export function renderWrite(main, p, sceneId) {
         <div class="popover" id="cx-pop" hidden></div>
       </section>
       <aside class="panel" id="panel">
-        <nav class="ptabs">${['scene', 'codex', 'ai', 'voice'].map(t => `<button class="label ${state.ui.rightTab === t ? 'on' : ''}" data-ptab="${t}">${{ scene: 'Scene', codex: 'Codex', ai: 'AI', voice: 'Voice' }[t]}</button>`).join('')}</nav>
+        <nav class="ptabs">${['scene', 'codex', 'ai', 'voice', ...(featureOn('check') ? ['check'] : [])].map(t => `<button class="label ${state.ui.rightTab === t ? 'on' : ''}" data-ptab="${t}">${{ scene: 'Scene', codex: 'Codex', ai: 'AI', voice: 'Voice', check: 'Check' }[t]}</button>`).join('')}</nav>
         <div id="panel-body"></div>
       </aside>
     </div>`;
+  if (state.ui.rightTab === 'check' && !featureOn('check')) state.ui.rightTab = 'scene';
   renderTree();
   openScene(sceneId);
   renderWelcome();
   bindWrite(main);
   watchSelection(redoHost);
+  if (state.ui.checkBook === p.id) { state.ui.checkBook = null; openCheck('book'); }
   if (state.ui.writeBook === p.id) { state.ui.writeBook = null; openAutopilot(p, sceneId, writeHost, { book: true }); }
 }
 
@@ -129,7 +167,7 @@ function renderWelcome() {
     box.innerHTML = `<div class="welcome-mini">${howBox('write', 'How writing works', [
       'Type your story in the middle. It saves by itself.',
       'Your chapters and scenes are on the left. Click one to open it, press <b>+</b> to add, double-click a name to rename it.',
-      'The right side has four tabs: <b>Scene</b> (point of view, status, summary), <b>Codex</b> (who and what is in this scene), <b>AI</b> (help writing) and <b>Voice</b> (does it sound like the POV character?).',
+      'The tabs on the right: <b>Scene</b> (point of view, status, summary), <b>Codex</b> (who and what is in this scene), <b>AI</b> (help writing) <b>Voice</b> (does it sound like the POV character?) and <b>Check</b> (a second AI looks for mistakes).',
     ])}</div>`;
   }
 }
@@ -370,6 +408,7 @@ function renderPanel() {
   else if (tab === 'codex') body.innerHTML = codexPanel();
   else if (tab === 'ai') body.innerHTML = aiPanel();
   else if (tab === 'voice') body.innerHTML = voicePanel();
+  else if (tab === 'check') body.innerHTML = checkPanel(W.p, W.sceneId);
   heatButton();
 }
 
@@ -1038,6 +1077,9 @@ function bindWrite(main) {
     pop.hidden = false;
   });
 
+  // Pressing one of these must not lose the highlighted part: it may be what the author wants checked.
+  main.addEventListener('mousedown', e => { if (e.target.closest('button[data-check], [data-cmd="check"], [data-ptab]')) e.preventDefault(); });
+
   main.addEventListener('click', async e => {
     const t = e.target;
     const p = W.p;
@@ -1051,6 +1093,7 @@ function bindWrite(main) {
       else if (cmd === 'focus') { document.body.classList.toggle('focus-mode'); }
       else if (cmd === 'heat') { setMood(nextMood()); }
       else if (cmd === 'read-aloud') { startReading(p, cur().scene, ed); }
+      else if (cmd === 'check') { openCheck(); }
       else if (cmd === 'autopilot') { openAutopilot(p, W.sceneId, writeHost); }
       else if (cmd === 'ai-continue') { state.ui.rightTab = 'ai'; renderPanel(); aiAction({ dataset: { ai: 'continue' } }); }
       else if (cmd === 'ai-rewrite') { openFold('ai-rewrite'); state.ui.rightTab = 'ai'; renderPanel(); toast('Pick how to rewrite it on the right.'); }
@@ -1063,6 +1106,8 @@ function bindWrite(main) {
     if (await handleHowClick(e, renderWelcome)) return;
     const ptab = t.closest('[data-ptab]');
     if (ptab) { state.ui.rightTab = ptab.dataset.ptab; renderPanel(); return; }
+    const chk = t.closest('[data-check]');
+    if (chk) return handleCheckClick(chk, p, checkHost);
     const ai = t.closest('[data-ai]');
     if (ai) { if (ai.type !== 'checkbox') e.preventDefault(); return aiAction(ai); }
     const find = t.closest('[data-find]');
