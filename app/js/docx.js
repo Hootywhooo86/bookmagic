@@ -1,7 +1,7 @@
 // A real Word document (.docx) of a book, built in the browser.
 // Word, Google Docs, Pages and LibreOffice all open it. Manuscript format: Times New Roman 12pt,
 // double spaced, first-line indents, each chapter on a new page, scene breaks as a centred "*".
-import { htmlToText } from './store.js';
+import { htmlToText, bookSections } from './store.js';
 import { loadZip } from './extract.js';
 
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -48,9 +48,9 @@ export function documentXml(p) {
   const body = [para(run(p.title || 'Untitled'), 'Title')];
   if (p.author) body.push(para(run('by ' + p.author, { i: true }), 'Subtitle'));
   const showActs = p.acts.length > 1;
-  for (const a of p.acts) {
+  for (const a of bookSections(p)) {
     let afterAct = false;
-    if (showActs) { body.push(para(run(a.title || 'Act'), 'Heading1', '<w:pageBreakBefore/>')); afterAct = true; }
+    if (showActs && a.title) { body.push(para(run(a.title || 'Act'), 'Heading1', '<w:pageBreakBefore/>')); afterAct = true; }
     for (const c of a.chapters) {
       body.push(para(run(c.title || 'Chapter'), 'Heading2', afterAct ? '' : '<w:pageBreakBefore/>'));
       afterAct = false;

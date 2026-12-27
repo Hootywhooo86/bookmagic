@@ -3,7 +3,7 @@
 // the timeline and the story so far, so it remembers what came before.
 // It can pause after each scene or chapter, so you can read, edit, redo it with a note, or stop.
 import { state, esc, paras, touch, toast, recordWords, fmt } from './app.js';
-import { allScenes, htmlToText, countWords, wordsPerScene } from './store.js';
+import { allScenes, htmlToText, countWords, wordsPerScene, chapterNo, specialOf } from './store.js';
 import { writeOrBackup, pickModel } from './ai.js';
 import { readMood, autoMode } from './mood.js';
 import { refreshMemo, memoState, autoMemoOn } from './memory.js';
@@ -41,13 +41,13 @@ export function bookProgress(p) {
 }
 
 // ---------- "Write my book": one chapter, or all of it ----------
-const chapterName = (c, i) => (/^(chapter|prologue|epilogue)/i.test(c.title) ? c.title : `${i + 1}. ${c.title}`);
+const chapterName = (chs, c) => (specialOf(c) || /^chapter/i.test(c.title) ? c.title : `${chapterNo(chs, c)}. ${c.title}`);
 function whatToWrite(a) {
   const scenes = allScenes(a.p), chs = [...new Set(scenes.map(x => x.chapter))];
   const here = scenes.find(x => x.scene.id === a.sceneId)?.chapter;
-  const options = chs.map((c, i) => {
+  const options = chs.map(c => {
     const t = targets(a.p, c.scenes[0].id, 'chapter');
-    return `<option value="${c.id}" ${a.scope === 'chapter' && c === here ? 'selected' : ''} ${t.todo.length ? '' : 'disabled'}>${esc(chapterName(c, i))}${t.todo.length ? '' : t.written.length ? ' (written)' : ' (nothing planned)'}</option>`;
+    return `<option value="${c.id}" ${a.scope === 'chapter' && c === here ? 'selected' : ''} ${t.todo.length ? '' : 'disabled'}>${esc(chapterName(chs, c))}${t.todo.length ? '' : t.written.length ? ' (written)' : ' (nothing planned)'}</option>`;
   });
   const before = a.scope === 'chapter' ? new Set(scenes.slice(0, scenes.findIndex(x => x.chapter === here)).filter(x => !htmlToText(x.scene.html).trim() || isHalf(x.scene)).map(x => x.chapter)).size : 0;
   return `<label class="lbl" for="ap-what">What should it write?</label>

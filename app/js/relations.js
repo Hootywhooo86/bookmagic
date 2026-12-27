@@ -6,7 +6,7 @@
 // - Setups and payoffs: "one-night stand with Jax, ch 2" leads to "Rook gets jealous, ch 4".
 //   A setup with no payoff is flagged, and the AI can suggest what should follow.
 import { state, $, esc, touch, toast } from './app.js';
-import { allScenes, htmlToText, newScene, uid } from './store.js';
+import { allScenes, htmlToText, newScene, uid, chapterName, chapterNo } from './store.js';
 import { countMentions } from './codex.js';
 import { relevant } from './focus.js';
 import { completeText, completeJson, parseJsonLoose, pickModel } from './ai.js';
@@ -182,7 +182,7 @@ export function renderRelations(main, p) {
   const rows = layerRows(p);
   const chars = p.codex.filter(e => e.type === 'character');
   const lead = leadOf(p);
-  const chOpts = sel => `<option value="">No chapter yet</option>${chs.map((c, i) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${i + 1}. ${esc(c.title)}</option>`).join('')}`;
+  const chOpts = sel => `<option value="">No chapter yet</option>${chs.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(chapterName(chs, c))}</option>`).join('')}`;
   const totals = rows.map(row => ({ key: row.key, scenes: chs.reduce((n, c) => n + presence(p, row, c), 0) }));
   const people = sel => chars.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const maxScenes = Math.max(1, ...totals.map(t => t.scenes));
@@ -227,7 +227,7 @@ export function renderRelations(main, p) {
         ${planned ? `<button class="btn btn-gold sm" data-rel="fill" ${r.busy ? 'disabled' : ''}>${r.busy === 'fill' ? 'Reading your plan…' : 'Fill from my plan'}</button>` : ''}</div>
       ${rows.some(row => chs.some(c => c.rel?.[row.key])) ? '' : `<div class="tl-warn"><p class="small">${planned ? 'Everyone shows as Strangers because no steps have been set yet. Press <b>Fill from my plan</b> and the AI finds where each relationship moves.' : 'Everyone shows as Strangers for now. That is fine: building your plan works out when each relationship moves. If you already know a step, set it here and the plan keeps it.'}</p></div>`}
       <div class="board-wrap"><table class="board">
-        <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th title="${esc(c.title)}"><span class="ch-n">${i + 1}</span><span class="ch-t">${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</span></th>`).join('')}</tr></thead>
+        <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th title="${esc(c.title)}"><span class="ch-n">${chapterNo(chs, c) || '·'}</span><span class="ch-t">${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</span></th>`).join('')}</tr></thead>
         <tbody>${rows.map(row => {
           let quiet = 0, maxQuiet = 0, seen = false;
           const cells = chs.map(c => {
@@ -387,7 +387,7 @@ export function renderRelations(main, p) {
 
 // ---------- who knows what ----------
 function secretsView(p, chs, chars) {
-  const opts = (sel, withAlways) => `<option value="">${withAlways ? "Doesn't know" : 'From the start'}</option>${withAlways ? `<option value="always" ${sel === 'always' ? 'selected' : ''}>Always knew</option>` : ''}${chs.map((c, i) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${withAlways ? 'Finds out in ' : ''}${i + 1}. ${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</option>`).join('')}`;
+  const opts = (sel, withAlways) => `<option value="">${withAlways ? "Doesn't know" : 'From the start'}</option>${withAlways ? `<option value="always" ${sel === 'always' ? 'selected' : ''}>Always knew</option>` : ''}${chs.map((c, i) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${withAlways ? 'Finds out in ' : ''}${esc(chapterName(chs, c))}</option>`).join('')}`;
   return `
     <section class="velvet card" ${fold('rel-secrets', { open: false })}>
       <h2 class="display sm">Who knows what</h2>

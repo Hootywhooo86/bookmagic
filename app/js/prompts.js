@@ -3,7 +3,7 @@
 //      It is identical for every request in a book, which is what stops style drift.
 //   2. The voice lock: the POV character's voice, plus how the other narrators sound so they don't leak in.
 //   3. The scene: story so far, Codex entries in play, the previous scene's ending, the beats.
-import { allScenes, findScene, htmlToText, wordsPerScene } from './store.js';
+import { allScenes, findScene, htmlToText, wordsPerScene, specialOf } from './store.js';
 import { mentionsIn } from './codex.js';
 import { narrationText, genreText } from './setup.js';
 import { styleBlock, blendBlock } from './style.js';
@@ -178,9 +178,21 @@ function threadsBlock(p, scene) {
   return ts.length ? 'THREADS THIS SCENE MOVES FORWARD:\n' + ts.map(t => `- ${t.name}${t.arc ? `: ${t.arc}` : ''}`).join('\n') : '';
 }
 
+// Without this the AI mixes up "Chapter 5" and the tag C5, or counts the prologue as chapter 1.
+function endsRule(p) {
+  const kinds = [...new Set(p.acts.flatMap(a => a.chapters).map(specialOf).filter(Boolean))];
+  if (!kinds.length) return '';
+  const planned = p.planBuilt || allScenes(p).some(x => x.scene.summary?.trim());
+  return `This book has ${kinds.map(k => (k === 'prologue' ? 'a prologue' : 'an epilogue')).join(' and ')}. ${kinds.length > 1 ? 'They have' : 'It has'} no chapter number.${kinds.includes('prologue') ? ' Chapter 1 is the chapter after the prologue.' : ''}${planned ? ' Where the plan is listed with tags like C1 and C2, the tags count every part in order, the prologue and epilogue too, so a tag can differ from the number in a chapter\'s name. Always answer with the tag.' : ''}`;
+}
+const END_JOB = {
+  prologue: 'THIS IS THE PROLOGUE. It comes before Chapter 1 and may be set at another time or place. Hook the reader and raise a question the book will answer. Do not explain the story or give away what comes.',
+  epilogue: 'THIS IS THE EPILOGUE. The main story is over. Show where it left them and give the reader the feeling they came for. Do not start a new main conflict; a small seed for a next book is fine if the beats ask for it.',
+};
+
 export function bookSystem(p, role, focus = null) {
   return [role, `Book: "${p.title}"${p.author ? ` by ${p.author}` : ''}.`, genreText(p),
-    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', povRule(p),
+    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', povRule(p), endsRule(p),
     p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', earlierBooks(p), styleBlock(p, { focus })].filter(Boolean).join('\n\n');
 }
 
@@ -212,6 +224,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
   const parts = [
     storySoFar(p, idx, focus),
     `WHERE WE ARE: ${loc.act.title} / ${loc.chapter.title} / ${scene.title}.`,
+    END_JOB[specialOf(loc.chapter)] || '',
     voiceLock(p, pov),
     codexBlock(mentioned, linkedOnly),
     threadsBlock(p, scene),

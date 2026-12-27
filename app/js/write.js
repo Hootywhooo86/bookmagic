@@ -21,6 +21,7 @@ import { autoMemo } from './memory.js';
 import { chapterDateLabel } from './calendar.js';
 import { markLine, markButton, handleSplitClick, passMark, keepMark } from './split.js';
 import { fold, openFold } from './fold.js';
+import { addAct, addChapter, pinEnds } from './ends.js';
 import { chooseTeller, settleTeller, tellerOptions } from './pov.js';
 
 let W = null; // the current write session
@@ -1198,11 +1199,11 @@ function bindWrite(main) {
       e.preventDefault();
       const id = tree.dataset.id;
       const op = tree.dataset.tree;
-      if (op === 'add-act') { const a = newAct(`Act ${p.acts.length + 1}`); p.acts.push(a); touch(p); return go(`#/b/${p.id}/write/${a.chapters[0].scenes[0].id}`); }
-      if (op === 'add-chapter') { openFold(`tree:${id}`); const a = p.acts.find(a => a.id === id); const n = p.acts.reduce((k, a) => k + a.chapters.length, 0) + 1; const c = newChapter(`Chapter ${n}`); a.chapters.push(c); touch(p); return go(`#/b/${p.id}/write/${c.scenes[0].id}`); }
+      if (op === 'add-act') { const a = addAct(p); touch(p); return go(`#/b/${p.id}/write/${a.chapters[0].scenes[0].id}`); }
+      if (op === 'add-chapter') { openFold(`tree:${id}`); const a = p.acts.find(a => a.id === id); const c = addChapter(p, a); touch(p); return go(`#/b/${p.id}/write/${c.scenes[0].id}`); }
       if (op === 'add-scene') { openFold(`tree:${id}`); const { chapter } = findChapter(p, id); const s = newScene(`Scene ${chapter.scenes.length + 1}`); chapter.scenes.push(s); touch(p); return go(`#/b/${p.id}/write/${s.id}`); }
-      if (op === 'up-act') { const i = p.acts.findIndex(a => a.id === id); [p.acts[i - 1], p.acts[i]] = [p.acts[i], p.acts[i - 1]]; touch(p); return renderTree(); }
-      if (op === 'up-chapter') { const { act, chapter } = findChapter(p, id); keepMark(p, chapter); const i = act.chapters.indexOf(chapter); [act.chapters[i - 1], act.chapters[i]] = [act.chapters[i], act.chapters[i - 1]]; touch(p); return renderTree(); }
+      if (op === 'up-act') { const i = p.acts.findIndex(a => a.id === id); [p.acts[i - 1], p.acts[i]] = [p.acts[i], p.acts[i - 1]]; pinEnds(p); touch(p); return renderTree(); }
+      if (op === 'up-chapter') { const { act, chapter } = findChapter(p, id); keepMark(p, chapter); const i = act.chapters.indexOf(chapter); [act.chapters[i - 1], act.chapters[i]] = [act.chapters[i], act.chapters[i - 1]]; pinEnds(p); touch(p); return renderTree(); }
       if (op === 'del-act') {
         if (p.acts.length === 1) { toast('A book needs at least one act.'); return; }
         const a = p.acts.find(a => a.id === id);

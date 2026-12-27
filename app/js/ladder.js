@@ -8,7 +8,7 @@
 // Other views use: laddersForPlanning(p) (text for planning prompts), tensionBlock(p, chapterId, focus)
 // (the step due in a chapter, for writing), and dueSteps(p, chapterId) (the raw list, for boards).
 import { state, esc, touch, toast } from './app.js';
-import { uid, countWords } from './store.js';
+import { uid, countWords, chapterName } from './store.js';
 import { completeText, pickModel, parseJsonLoose } from './ai.js';
 import { genreText, narrationText } from './setup.js';
 import { ensureStyle } from './style.js';
@@ -126,7 +126,7 @@ export function laddersCard(p) {
           <div class="lad-fit">
             <div class="row-between"><span class="label gold">${esc(loverName(p, f.loveId))}'s chapters</span><button class="btn-ghost sm" data-l="unfit" data-id="${lad.id}" data-fit="${f.id}">Remove</button></div>
             ${lad.steps.map((st, i) => `<div class="lad-row"><span class="small">${i + 1}. ${esc(st.title)}</span>
-              <select class="field sm" data-fitsel="${f.id}" data-lad="${lad.id}" data-step="${st.id}"><option value="">Not placed</option>${chs.map((c, ci) => `<option value="${c.id}" ${f.chapters[st.id] === c.id ? 'selected' : ''}>C${ci + 1} ${esc(c.title)}</option>`).join('')}</select></div>`).join('')}
+              <select class="field sm" data-fitsel="${f.id}" data-lad="${lad.id}" data-step="${st.id}"><option value="">Not placed</option>${chs.map(c => `<option value="${c.id}" ${f.chapters[st.id] === c.id ? 'selected' : ''}>${esc(chapterName(chs, c))}</option>`).join('')}</select></div>`).join('')}
           </div>`).join('')}
         ${ls.length && chs.length ? `<div class="corr-row"><select class="field sm" data-fitwho="${lad.id}">${ls.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select><button class="btn btn-outline sm" data-l="fit" data-id="${lad.id}">Use for this love interest</button></div>`
           : `<p class="muted small">${chs.length ? 'Mark your love interests (Codex or Relationships) to place these steps.' : 'Add chapters to place these steps.'}</p>`}

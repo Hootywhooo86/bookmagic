@@ -1,6 +1,6 @@
 // Plan view: the whole book as an outline of scene cards, plus book details and goals.
 import { state, $, esc, touch, go, toast, fmt } from './app.js';
-import { newScene, newChapter, newAct, findScene, htmlToText, SCENE_STATUSES, projectWords } from './store.js';
+import { newScene, findScene, htmlToText, SCENE_STATUSES, projectWords, regulars } from './store.js';
 import { completeText, pickModel } from './ai.js';
 import { summaryPrompt } from './prompts.js';
 import { NARRATION, genrePicker, genreClick } from './setup.js';
@@ -17,9 +17,12 @@ import { featureOn } from './app.js';
 import { enablePlanDrag, nameButton, handleRenameClick } from './plandrag.js';
 import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 import { fold, foldAll } from './fold.js';
+import { addAct, addChapter, endsSwitches, handleEndChange } from './ends.js';
+import { dropOldChapterLinks } from './storymap.js';
+import { hasPlan } from './couples.js';
 import { chooseTeller, tellerOptions } from './pov.js';
 import { tellersCard, handleTellerClick, handleTellerInput } from './povview.js';
-import { chapterCue, chapterName, chapterPanel, handleChapterClick, handleChapterInput, handleChapterKey, handleChapterSubmit } from './chapterplan.js';
+import { chapterCue, chapterName, chapterPanel, showChapter, handleChapterClick, handleChapterInput, handleChapterKey, handleChapterSubmit } from './chapterplan.js';
 
 // The way from the plan to the book: one button that starts at the first unwritten scene.
 function writeCard(p) {
@@ -46,7 +49,7 @@ export function renderPlan(main, p) {
   const usedPov = new Set(p.acts.flatMap(a => a.chapters).flatMap(c => c.scenes).map(s => s.pov));
   const total = projectWords(p);
   const goalCh = chapterTarget(p);
-  const writtenCh = p.acts.flatMap(a => a.chapters).filter(c => c.scenes.some(s => s.words > 0)).length;
+  const writtenCh = regulars(p.acts.flatMap(a => a.chapters)).filter(c => c.scenes.some(s => s.words > 0)).length;
   const pct = Math.min(100, Math.round(writtenCh / goalCh * 100));
   // One pen colour per point of view, so a harem's worth of narrators can be told apart at a glance.
   const pen = id => { const i = chars.filter(c => usedPov.has(c.id)).findIndex(c => c.id === id); return i < 0 ? '' : `style="--pen:var(--pen-${i % 8 + 1})"`; };
@@ -76,6 +79,7 @@ export function renderPlan(main, p) {
         <div class="label small">Goals</div>
         <label class="small">Words a day <input class="field sm" type="number" min="0" step="50" data-goal="daily" value="${esc(p.goals.daily)}"></label>
         <label class="small">How many chapters? <select class="field sm" data-plan="chapters">${chapterOptions(goalCh)}</select></label>
+        ${endsSwitches(p)}
         <div class="small muted">${writtenCh} of <span id="goal-ch">${goalCh}</span> chapters started · ${fmt(total)} words</div>
         <span class="goal-track wide"><span style="width:${pct}%"></span></span>
       </div>
@@ -89,6 +93,7 @@ export function renderPlan(main, p) {
       '<b>Book layout</b> shows the whole set: singles, duets and trilogies, how long each book is, and which months it covers.',
       'Too much at once? Press the <b>arrow</b> beside any heading, act or chapter to close it, and again to open it. Bookmagic remembers what you left open.',
       '<b>Who tells the story?</b> Click your POV characters. Nobody else gets chapters from their point of view. To change one scene, use the name on its card.',
+      'Want a <b>prologue</b> or an <b>epilogue</b>? Tick them under <b>Goals</b>. They have no number, so your chapters keep theirs.',
       'Type in a card to write a short summary of what happens. It saves as you type.',
       '<b>Click a chapter</b> to open it and change it. Say what you want in it, have the AI look for plot holes, or pick from its options. Then it changes the cards to match, and you see every change first.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
@@ -182,6 +187,16 @@ export function renderPlan(main, p) {
     if (handleLayoutChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleTimelineChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleCalendarChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
+    const end = handleEndChange(e, p);
+    if (end) {
+      const ch = end.chapter, open = ch && hasPlan(p);
+      if (end.removed) dropOldChapterLinks(p);
+      if (open) showChapter(p, ch.id);
+      const y = scrollY; renderPlan(main, p); scrollTo(0, y);
+      if (open) document.querySelector(`.plan-ch[data-chapter="${ch.id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (ch) toast(open ? `${ch.title} added. Say what you want in it, or ask the AI for ideas.` : `${ch.title} added. Build my plan will plan it too.`);
+      return;
+    }
     if (t.dataset.povFor) {
       const s = findScene(p, t.dataset.povFor).scene;
       chooseTeller(p, s, t.value); touch(p);
@@ -232,9 +247,9 @@ export function renderPlan(main, p) {
       ch.scenes.push(newScene(`Scene ${ch.scenes.length + 1}`)); touch(p); renderPlan(main, p);
     } else if (op === 'add-chapter') {
       const a = p.acts.find(a => a.id === b.dataset.id);
-      a.chapters.push(newChapter(`Chapter ${p.acts.reduce((k, a) => k + a.chapters.length, 0) + 1}`)); touch(p); renderPlan(main, p);
+      addChapter(p, a); touch(p); renderPlan(main, p);
     } else if (op === 'add-act') {
-      p.acts.push(newAct(`Act ${p.acts.length + 1}`)); touch(p); renderPlan(main, p);
+      addAct(p); touch(p); renderPlan(main, p);
     } else if (op === 'recap') {
       if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
       const lines = p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes.filter(s => s.summary.trim()).map(s => `- ${c.title} / ${s.title}: ${s.summary}`))).join('\n');

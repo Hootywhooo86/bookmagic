@@ -1,7 +1,7 @@
 // ePub export: a standard EPUB 3 book (with an EPUB 2 table of contents too, for older readers).
 // Kindle takes ePub directly (Send to Kindle, and Amazon KDP for publishing), as do Apple Books,
 // Kobo and Google Play Books.
-import { htmlToText } from './store.js';
+import { htmlToText, bookSections } from './store.js';
 import { loadZip } from './extract.js';
 
 const x = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -56,10 +56,10 @@ export async function buildEpub(p) {
   const showActs = p.acts.length > 1;
   const files = [];   // { file, title, level }
   let n = 0;
-  for (const a of p.acts) {
+  for (const a of bookSections(p)) {
     const chs = a.chapters.filter(c => c.scenes.some(s => htmlToText(s.html)));
     if (!chs.length) continue;
-    if (showActs) {
+    if (showActs && a.title) {
       const f = `part${++n}.xhtml`;
       zip.file(`OEBPS/${f}`, page(a.title, `<h1>${x(a.title)}</h1>`, lang));
       files.push({ file: f, title: a.title, level: 1 });
@@ -68,7 +68,7 @@ export async function buildEpub(p) {
       const f = `chapter${++n}.xhtml`;
       const body = c.scenes.filter(s => htmlToText(s.html)).map(s => toXhtml(s.html)).join('<p class="break">* * *</p>');
       zip.file(`OEBPS/${f}`, page(c.title, `<h2>${x(c.title)}</h2>${body}`, lang));
-      files.push({ file: f, title: c.title, level: showActs ? 2 : 1 });
+      files.push({ file: f, title: c.title, level: showActs && a.title ? 2 : 1, flat: true });
     }
   }
   if (!files.length) throw new Error('There is no text to export yet.');
@@ -76,7 +76,7 @@ export async function buildEpub(p) {
   // Table of contents (EPUB 3 nav), nested under parts when the book has acts.
   let nav = '<ol>', open = false;
   for (const f of files) {
-    if (f.level === 1) { if (open) nav += '</ol></li>'; nav += `<li><a href="${f.file}">${x(f.title)}</a>`; if (showActs) { nav += '<ol>'; open = true; } else nav += '</li>'; }
+    if (f.level === 1) { if (open) nav += '</ol></li>'; open = false; nav += `<li><a href="${f.file}">${x(f.title)}</a>`; if (!f.flat) { nav += '<ol>'; open = true; } else nav += '</li>'; }
     else nav += `<li><a href="${f.file}">${x(f.title)}</a></li>`;
   }
   if (open) nav += '</ol></li>';

@@ -8,7 +8,7 @@ import { genreText, narrationText } from './setup.js';
 import { howBox, handleHowClick } from './help.js';
 import { fileToText, ACCEPT } from './extract.js';
 import { relevant } from './focus.js';
-import { htmlToText } from './store.js';
+import { htmlToText, chapterName } from './store.js';
 import { chaptersOf } from './relations.js';
 import { parseJsonLoose } from './ai.js';
 
@@ -126,7 +126,7 @@ export function renderStyle(main, p, item = null) {
         <label class="check blend-check"><input type="checkbox" data-blend ${s.blend === false ? '' : 'checked'}> <span><b>Blend action, thoughts and feelings</b> (recommended). Stops the AI writing "a block of action, then a block of thinking". It weaves them together the way a published novel does.</span></label>
         <details class="small"><summary>See the exact rule the AI gets</summary><pre class="rule-text">${esc(BLEND)}</pre></details>
         <div class="row-actions must-check">
-          <select class="field sm" id="must-ch">${chaptersOf(p).map((c, i) => `<option value="${c.id}" ${state.ui.mustCheck?.chId === c.id ? 'selected' : ''}>${i + 1}. ${esc(c.title)}</option>`).join('')}</select>
+          <select class="field sm" id="must-ch">${chaptersOf(p).map((c, _, chs) => `<option value="${c.id}" ${state.ui.mustCheck?.chId === c.id ? 'selected' : ''}>${esc(chapterName(chs, c))}</option>`).join('')}</select>
           <button class="btn btn-gold sm" data-sa="must-check">Check this chapter</button>
           <span class="muted small">Ticks off each must-have and finds passages written in blocks.</span>
         </div>

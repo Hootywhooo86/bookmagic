@@ -88,6 +88,25 @@ export function wordsPerScene(p) {
   return Math.max(500, Math.min(4000, Math.round((p.goals?.total || 80000) / n / 100) * 100));
 }
 
+// ---------- prologue and epilogue: chapters without a number ----------
+// One that was typed or imported as "Prologue" counts too.
+export const specialOf = c => c.kind || c.title.match(/^\s*(prologue|epilogue)\b/i)?.[1].toLowerCase() || '';
+export const regulars = chs => chs.filter(c => !specialOf(c));
+/** The chapter's number in the book, or '' for a prologue or epilogue. */
+export const chapterNo = (chs, c) => (specialOf(c) ? '' : regulars(chs).indexOf(c) + 1);
+/** "3. Low tide" for menus; a prologue or epilogue goes by its name. */
+export const chapterName = (chs, c) => (specialOf(c) ? c.title : `${chapterNo(chs, c)}. ${c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, '') || c.title}`);
+/** For exports: a prologue stands before the heading of its act, an epilogue after the act. [{ title: '' when there is no heading, chapters }] */
+export function bookSections(p) {
+  return p.acts.flatMap(a => {
+    let i = 0, j = a.chapters.length;
+    while (i < j && specialOf(a.chapters[i]) === 'prologue') i++;
+    while (j > i && specialOf(a.chapters[j - 1]) === 'epilogue') j--;
+    return [{ title: '', chapters: a.chapters.slice(0, i) }, { title: a.title, chapters: a.chapters.slice(i, j) }, { title: '', chapters: a.chapters.slice(j) }]
+      .filter(x => x.chapters.length || (x.title && !i && j === a.chapters.length));
+  });
+}
+
 // ---------- helpers over the manuscript tree ----------
 export function allScenes(p) {
   const out = [];

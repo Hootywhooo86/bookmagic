@@ -4,8 +4,9 @@
 // Mouse: grab the card (or chapter title) anywhere that isn't a box you type in. Touch: use the ⠿ grip, so
 // scrolling still works. Keyboard: focus the grip and press the arrow keys. Click an act or scene name to rename it.
 import { touch, toast, esc } from './app.js';
-import { findScene, findChapter } from './store.js';
+import { findScene, findChapter, regulars } from './store.js';
 import { keepMark } from './split.js';
+import { pinEnds } from './ends.js';
 import { openFold } from './fold.js';
 import { moveMoment, stepMoment, placeOf } from './timeline.js';
 
@@ -30,16 +31,17 @@ export function moveScene(p, sceneId, chapterId, beforeId = '') {
 export function moveChapter(p, chapterId, actId, beforeId = '') {
   const from = findChapter(p, chapterId);
   const to = p.acts.find(a => a.id === actId);
-  if (!from || !to || beforeId === chapterId) return false;
+  if (!from || !to || beforeId === chapterId || from.chapter.kind) return false; // a prologue or epilogue stays where it is
   const old = from.act.chapters.indexOf(from.chapter);
   if (from.act === to && (to.chapters[old + 1]?.id || '') === beforeId) return false;
   const numbered = /^(\s*chapter\s+)(\d+)(?!\d)/i;
-  const inOrder = () => p.acts.flatMap(a => a.chapters);
+  const inOrder = () => regulars(p.acts.flatMap(a => a.chapters));
   const byPlace = new Set(inOrder().filter((c, i) => Number(c.title.match(numbered)?.[2]) === i + 1));
   keepMark(p, from.chapter);
   from.act.chapters.splice(old, 1);
   const at = beforeId ? to.chapters.findIndex(c => c.id === beforeId) : -1;
   to.chapters.splice(at < 0 ? to.chapters.length : at, 0, from.chapter);
+  pinEnds(p);
   inOrder().forEach((c, i) => { if (byPlace.has(c)) c.title = c.title.replace(numbered, (_, word) => word + (i + 1)); });
   return true;
 }
@@ -91,6 +93,8 @@ export function enablePlanDrag(main, p, rerender) {
       return true;
     }
     const from = findScene(p, id)?.chapter;
+    const end = kind === 'chapter' && findChapter(p, id).chapter.kind;
+    if (end) { toast(end === 'prologue' ? 'The prologue always comes first. To take it out, untick it under Goals.' : 'The epilogue always comes last. To take it out, untick it under Goals.'); return false; }
     if (!(kind === 'chapter' ? moveChapter : moveScene)(p, id, toId, beforeId)) return false;
     touch(p);
     rerender();

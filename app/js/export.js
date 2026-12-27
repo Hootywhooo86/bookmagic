@@ -1,5 +1,5 @@
 import { download, esc, toast } from './app.js';
-import { htmlToText } from './store.js';
+import { htmlToText, bookSections } from './store.js';
 import { buildDocx, DOCX_MIME } from './docx.js';
 import { buildEpub } from './epub.js';
 
@@ -28,10 +28,10 @@ export function buildExport(p, format) {
   if (format === 'md' || format === 'txt') {
     const md = format === 'md';
     let out = md ? `# ${p.title}\n\n${p.author ? `_by ${p.author}_\n\n` : ''}` : `${p.title.toUpperCase()}\n${p.author ? 'by ' + p.author + '\n' : ''}\n`;
-    p.acts.forEach(a => {
-      out += md ? `## ${a.title}\n\n` : `\n${a.title.toUpperCase()}\n\n`;
+    bookSections(p).forEach(a => {
+      if (a.title) out += md ? `## ${a.title}\n\n` : `\n${a.title.toUpperCase()}\n\n`;
       a.chapters.forEach(c => {
-        out += md ? `### ${c.title}\n\n` : `${c.title}\n\n`;
+        out += md ? `${a.title ? '###' : '##'} ${c.title}\n\n` : `${c.title}\n\n`;
         c.scenes.forEach((s, i) => {
           const t = htmlToText(s.html);
           if (!t) return;
@@ -46,8 +46,8 @@ export function buildExport(p, format) {
   if (format === 'doc') {
     // Fallback when the .docx helper can't load (offline): an HTML document that Word, Pages, LibreOffice and Google Docs open as a Word file.
     let body = `<h1 style="text-align:center">${esc(p.title)}</h1>${p.author ? `<p style="text-align:center"><i>by ${esc(p.author)}</i></p>` : ''}`;
-    p.acts.forEach(a => {
-      body += `<h1 style="page-break-before:always;text-align:center">${esc(a.title)}</h1>`;
+    bookSections(p).forEach(a => {
+      if (a.title) body += `<h1 style="page-break-before:always;text-align:center">${esc(a.title)}</h1>`;
       a.chapters.forEach(c => {
         body += `<h2 style="page-break-before:always">${esc(c.title)}</h2>`;
         c.scenes.filter(s => htmlToText(s.html)).forEach((s, i) => {

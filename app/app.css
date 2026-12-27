@@ -213,6 +213,9 @@ body[data-view="library"] .ai-pill, body[data-view="settings"] .ai-pill{margin-l
 .goals-card{padding:16px 18px; min-width:250px; display:flex; flex-direction:column; gap:8px;}
 .goals-card label{display:flex; justify-content:space-between; align-items:center; gap:10px;}
 .goals-card .field{width:110px;}
+.goals-card .ends{display:flex; flex-wrap:wrap; gap:4px 16px;}
+.goals-card .ends > div{flex-basis:100%; max-width:230px;}
+.goals-card .ends .check{justify-content:flex-start; margin:0;}
 .plan-tools{display:flex; gap:16px; align-items:center; margin-bottom:24px; flex-wrap:wrap;}
 .plan-tools label{display:flex; gap:8px; align-items:center;}
 .plan-act{margin-bottom:34px;}
@@ -1189,3 +1192,4 @@ body.ap-on .write-now{display:none;}
 .chapter-talk .dev-msgs{flex:none; min-height:0; max-height:460px;}
 .chapter-talk .dev-composer .field{flex:1; min-width:0;}
 .chapter-talk .msg{padding:10px 14px;}
+.plan-ch{scroll-margin-top:90px;}

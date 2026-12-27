@@ -5,7 +5,7 @@ import { esc } from './app.js';
 import { ensureLayers, hasPlan, layerRows, fixedSteps } from './couples.js';
 import { hasArcs, looseArcs } from './arcs.js';
 import { mentionsIn } from './codex.js';
-import { allScenes } from './store.js';
+import { allScenes, regulars, specialOf } from './store.js';
 import { chaptersOf } from './relations.js';
 import { ensureStyle } from './style.js';
 import { povCast, povStyle, wrongScenes } from './pov.js';
@@ -71,7 +71,7 @@ export function planCheck(p) {
   const tellers = povCast(p), wrong = wrongScenes(p).filter(x => !x.written);
   const row = (page, name, has, missing = '') => ({ page, name, has, missing });
   return [
-    row('plan', 'Scenes', planned.length && `${count(planned.length, 'scene')} planned in ${count(chs.length, 'chapter')}`, empty.length ? `${count(empty.length, 'scene has', 'scenes have')} nothing planned and will be skipped: ${some(empty.map(x => x.scene.title), 3)}` : ''),
+    row('plan', 'Scenes', planned.length && `${count(planned.length, 'scene')} planned in ${count(regulars(chs).length, 'chapter')}${[...new Set(chs.map(specialOf).filter(Boolean))].map(k => ` and ${k === 'prologue' ? 'a prologue' : 'an epilogue'}`).join('')}`, empty.length ? `${count(empty.length, 'scene has', 'scenes have')} nothing planned and will be skipped: ${some(empty.map(x => x.scene.title), 3)}` : ''),
     povStyle(p) !== 'none' && people.length && row('plan', 'Who tells the story', tellers.length && some(tellers.map(e => e.name), 12), tellers.length ? (wrong.length ? `${count(wrong.length, 'scene is', 'scenes are')} still told by ${some([...new Set(wrong.map(x => x.who.name))])}: fix ${wrong.length === 1 ? 'it' : 'them'} on your Plan first` : '') : 'nobody is picked, so the AI may give anybody a chapter'),
     row('plan', 'Story map', ((p.premise || '').trim() || (p.keyMoments || '').trim()) && 'what your book is about'),
     row('codex', 'Codex', p.codex.length && [people.length && count(people.length, 'character'), rest && count(rest, 'place or other note', 'places and other notes')].filter(Boolean).join(', '),
