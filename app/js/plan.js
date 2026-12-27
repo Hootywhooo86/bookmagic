@@ -1,13 +1,13 @@
 // Plan view: the whole book as an outline of scene cards, plus book details and goals.
 import { state, $, esc, touch, go, toast, fmt } from './app.js';
-import { newScene, findScene, htmlToText, SCENE_STATUSES, projectWords, regulars } from './store.js';
+import { newScene, allScenes, findChapter, findScene, htmlToText, SCENE_STATUSES, projectWords, regulars } from './store.js';
 import { completeText, pickModel } from './ai.js';
 import { summaryPrompt } from './prompts.js';
 import { NARRATION, genrePicker, genreClick } from './setup.js';
 import { stepsBar } from './guide.js';
 import { bookProgress } from './autopilot.js';
 import { howBox, handleHowClick } from './help.js';
-import { draftsCard, startNewDraft, switchToDraft, renameDraft, deleteDraft } from './drafts.js';
+import { draftsCard, keepCopy, startNewDraft, switchToDraft, renameDraft, deleteDraft } from './drafts.js';
 import { seriesOf, recapPrompt, bookLabel } from './series.js';
 import { markLine, markButton, handleSplitClick } from './split.js';
 import { timelineView, handleTimelineClick, handleTimelineChange, handleTimelineInput } from './timeline.js';
@@ -40,6 +40,29 @@ function writeCard(p) {
         <p class="small">${b.written ? `${fmt(b.written)} of ${fmt(all)} scenes are written. Write the next chapter, pick another one, or let it write the rest.` : 'The AI reads all your planning and writes one chapter, or the whole book. Then you edit it, or highlight any part to have it written again.'}</p></div>
       <button class="btn btn-gold" data-plan="write-book">${b.written ? 'Keep writing my book' : 'Write my book'}</button>${check}
     </section>`;
+}
+
+// Scene cards deleted since the app was opened, the newest last. The chapter that lost one shows how to get it back.
+const deleted = p => ((state.ui.goneScenes ||= {})[p.id] ||= []);
+function undoTile(p, c) {
+  const x = deleted(p).at(-1);
+  return x?.chapterId === c.id ? `<div class="scene-gone small"><span>"${esc(x.scene.title)}" is deleted.</span><button class="link-btn" data-plan="undo-scene">Put it back</button></div>` : '';
+}
+function deleteScene(p, id) {
+  const { chapter, scene } = findScene(p, id);
+  if (allScenes(p).length < 2) { toast('That is the only scene there is. Add another one first.'); return false; }
+  if (htmlToText(scene.html).trim()) {
+    if (!confirm(`Delete "${scene.title}"? It has writing in it.\n\nA copy of the book as it is now is kept under Drafts.`)) return false;
+    keepCopy(p, `deleting ${scene.title}`);
+  }
+  const at = chapter.scenes.indexOf(scene);
+  chapter.scenes.splice(at, 1);
+  deleted(p).push({ chapterId: chapter.id, at, scene });
+  return true;
+}
+function putSceneBack(p) {
+  const x = deleted(p).pop(), ch = x && findChapter(p, x.chapterId)?.chapter;
+  if (ch && !findScene(p, x.scene.id)) ch.scenes.splice(x.at, 0, x.scene);
 }
 
 export function renderPlan(main, p) {
@@ -100,7 +123,7 @@ export function renderPlan(main, p) {
       'Click an act or scene name to change it. A chapter\'s name is changed inside the opened chapter.',
       'Drag a card to move that scene, inside its chapter or into another one. Drag a chapter by its title to move the whole chapter. A line shows where it will land.',
       'Writing a whole series in one go? Press <b>⚑</b> beside a chapter to mark where a new book starts, then <b>Split into a series</b> to export each one to its own book.',
-      'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
+      'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one, or <b>✕</b> on a card to delete it.',
       'Fill in <b>Relationships</b> and <b>Layers</b> first: the plan is built from them and from the <b>Story map</b>. Then press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
       'Happy with the plan? Press <b>Write my book</b> at the top. It can write one chapter at a time, or the whole book.',
     ])}
@@ -140,6 +163,7 @@ export function renderPlan(main, p) {
                     <button class="grip" title="Drag to move this scene" aria-label="Move ${esc(s.title)}. Drag it, or press the arrow keys.">⠿</button>
                     ${nameButton('scene', s)}
                     <span class="chip st-${esc(String(s.status).toLowerCase())}">${esc(s.status)}</span>
+                    <button class="x scene-del" data-plan="del-scene" data-id="${s.id}" title="Delete this scene" aria-label="Delete ${esc(s.title)}">✕</button>
                   </header>
                   <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}<select class="pov pov-sel" data-pov-for="${s.id}" aria-label="Who tells ${esc(s.title)}" title="Click to change who tells this scene">${tellerOptions(p, s.pov, esc)}</select> · ${fmt(s.words)} words</div>
                   ${threadChips(p, s)}
@@ -150,6 +174,7 @@ export function renderPlan(main, p) {
                   </div>
                 </article>`;
               }).join('')}
+              ${undoTile(p, c)}
               <button class="scard add" data-plan="add-scene" data-id="${c.id}">+ Scene</button>
             </div>
           </div>`).join('')}
@@ -252,6 +277,10 @@ export function renderPlan(main, p) {
     } else if (op === 'add-scene') {
       const ch = p.acts.flatMap(a => a.chapters).find(c => c.id === b.dataset.id);
       ch.scenes.push(newScene(`Scene ${ch.scenes.length + 1}`)); touch(p); renderPlan(main, p);
+    } else if (op === 'del-scene' || op === 'undo-scene') {
+      if (op === 'undo-scene') putSceneBack(p); else if (!deleteScene(p, b.dataset.id)) return;
+      touch(p, { now: true });
+      const y = scrollY; renderPlan(main, p); scrollTo(0, y);
     } else if (op === 'add-chapter') {
       const a = p.acts.find(a => a.id === b.dataset.id);
       addChapter(p, a); touch(p); renderPlan(main, p);
