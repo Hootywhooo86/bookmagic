@@ -17,12 +17,11 @@ import { featureOn } from './app.js';
 import { enablePlanDrag, nameButton, handleRenameClick } from './plandrag.js';
 import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 import { fold, foldAll } from './fold.js';
-import { addAct, addChapter, endsSwitches, handleEndChange } from './ends.js';
-import { dropOldChapterLinks } from './storymap.js';
+import { addAct, addChapter, addEnd, dropOldChapterLinks, endButtons, endLine, endsSwitches, handleEndChange } from './ends.js';
 import { hasPlan } from './couples.js';
 import { chooseTeller, tellerOptions } from './pov.js';
 import { tellersCard, handleTellerClick, handleTellerInput } from './povview.js';
-import { chapterCue, chapterName, chapterPanel, showChapter, handleChapterClick, handleChapterInput, handleChapterKey, handleChapterSubmit } from './chapterplan.js';
+import { chapterCue, chapterName, chapterPanel, showChapter, handleChapterClick, handleChapterChange, handleChapterInput, handleChapterKey, handleChapterSubmit } from './chapterplan.js';
 
 // The way from the plan to the book: one button that starts at the first unwritten scene.
 function writeCard(p) {
@@ -93,7 +92,8 @@ export function renderPlan(main, p) {
       '<b>Book layout</b> shows the whole set: singles, duets and trilogies, how long each book is, and which months it covers.',
       'Too much at once? Press the <b>arrow</b> beside any heading, act or chapter to close it, and again to open it. Bookmagic remembers what you left open.',
       '<b>Who tells the story?</b> Click your POV characters. Nobody else gets chapters from their point of view. To change one scene, use the name on its card.',
-      'Want a <b>prologue</b> or an <b>epilogue</b>? Tick them under <b>Goals</b>. They have no number, so your chapters keep theirs.',
+      'Want a <b>prologue</b> or an <b>epilogue</b>? Press <b>+ Add a prologue</b> above your first act or <b>+ Add an epilogue</b> below your last one, or tick them under <b>Goals</b>. Already made it as a chapter? Open that chapter and press <b>Make it the prologue</b>. They have no number, so your chapters keep theirs.',
+      'To delete a chapter, press <b>✕</b> beside its name, or open it and press <b>Delete this chapter</b>. It asks first, and keeps a copy under Drafts.',
       'Type in a card to write a short summary of what happens. It saves as you type.',
       '<b>Click a chapter</b> to open it and change it. Say what you want in it, have the AI look for plot holes, or pick from its options. Then it changes the cards to match, and you see every change first.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
@@ -124,7 +124,7 @@ export function renderPlan(main, p) {
       <button class="btn btn-outline sm" data-plan="summarise-all">Summarise scenes that have no summary</button>
       <button class="btn btn-outline sm" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>
     </div>
-    ${p.acts.map(a => `
+    ${p.acts.map(a => `${endLine(p, a, 'prologue')}
       <section class="plan-act" data-act="${a.id}" ${fold(`act:${a.id}`)}>
         <h2 class="display sm">${nameButton('act', a)}</h2>
         ${a.chapters.map(c => `
@@ -153,8 +153,8 @@ export function renderPlan(main, p) {
               <button class="scard add" data-plan="add-scene" data-id="${c.id}">+ Scene</button>
             </div>
           </div>`).join('')}
-        <button class="btn-ghost label" data-plan="add-chapter" data-id="${a.id}">+ Chapter</button>
-      </section>`).join('')}
+        <button class="btn-ghost label" data-plan="add-chapter" data-id="${a.id}">+ Chapter</button>${endButtons(p, a)}
+      </section>${endLine(p, a, 'epilogue')}`).join('')}
     <button class="btn btn-outline" data-plan="add-act">+ Act</button>
   </div>`;
 
@@ -168,6 +168,14 @@ export function renderPlan(main, p) {
 
   const keys = main.onkeydown;
   main.onkeydown = e => { if (!handleChapterKey(e)) keys(e); };
+
+  // Show a prologue or epilogue that was just added, opened.
+  const openEnd = ch => {
+    showChapter(p, ch.id);
+    const y = scrollY; renderPlan(main, p); scrollTo(0, y);
+    document.querySelector(`.plan-ch[data-chapter="${ch.id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    toast(`${ch.title} added. Say what you want in it, or ask the AI for ideas.`);
+  };
 
   main.oninput = e => {
     const t = e.target;
@@ -183,18 +191,17 @@ export function renderPlan(main, p) {
   };
   main.onchange = e => {
     const t = e.target;
+    if (handleChapterChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (t.dataset.draft === 'name') { renameDraft(p, t.value); renderPlan(main, p); return; }
     if (handleLayoutChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleTimelineChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleCalendarChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     const end = handleEndChange(e, p);
     if (end) {
-      const ch = end.chapter, open = ch && hasPlan(p);
       if (end.removed) dropOldChapterLinks(p);
-      if (open) showChapter(p, ch.id);
+      if (end.chapter && hasPlan(p)) { openEnd(end.chapter); return; }
       const y = scrollY; renderPlan(main, p); scrollTo(0, y);
-      if (open) document.querySelector(`.plan-ch[data-chapter="${ch.id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      if (ch) toast(open ? `${ch.title} added. Say what you want in it, or ask the AI for ideas.` : `${ch.title} added. Build my plan will plan it too.`);
+      if (end.chapter) toast(`${end.chapter.title} added. Build my plan will plan it too.`);
       return;
     }
     if (t.dataset.povFor) {
@@ -248,6 +255,9 @@ export function renderPlan(main, p) {
     } else if (op === 'add-chapter') {
       const a = p.acts.find(a => a.id === b.dataset.id);
       addChapter(p, a); touch(p); renderPlan(main, p);
+    } else if (op === 'add-end') {
+      const ch = addEnd(p, b.dataset.kind, b.dataset.part);
+      if (ch) { touch(p); openEnd(ch); }
     } else if (op === 'add-act') {
       addAct(p); touch(p); renderPlan(main, p);
     } else if (op === 'recap') {

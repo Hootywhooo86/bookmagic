@@ -20,7 +20,7 @@ import { builtFrom } from './guide.js';
 import { keepCopy } from './drafts.js';
 import { chapterWishes } from './chapterwish.js';
 import { addCouple, dropAutoSteps, endWishes, fixedSteps, hasPlan } from './couples.js';
-import { KINDS as ENDS, endOf } from './ends.js';
+import { KINDS as ENDS, dropOldChapterLinks, endOf } from './ends.js';
 import { bookParts } from './split.js';
 import { LOVE_RULES, applyLove, cleanStep, connectLove, handleLoveClick, handleLoveInput, loveView, wishesForPlanning, missingLoveAsk, rowOf } from './love.js';
 import { fold, openFold } from './fold.js';
@@ -310,18 +310,6 @@ export async function buildPlan(p, rerender) {
     toast(`Your plan is ready: ${plan.done.length} chapters, ${made} scenes, ${p.threads.length} threads${loved ? ` and ${loved} falling-in-love moments` : ''}. Read it over, then press Write my book. Fill the gaps can add scenes in between first.${plan.endsFailed ? ` The AI could not plan the ${plan.endsFailed.join(' and ')} this time: click ${plan.endsFailed.length > 1 ? 'them' : 'it'} to talk it through.` : ''}`);
   } catch (e) { toast(e.message, 'error'); }
   s.busy = null; s.step = ''; rerender();
-}
-
-// Anything that pointed at a chapter that no longer exists goes back to "not placed".
-export function dropOldChapterLinks(p) {
-  const live = new Set(chaptersOf(p).map(c => c.id));
-  const ok = id => !id || live.has(id);
-  (p.timeline || []).forEach(e => { if (!ok(e.chapterId)) e.chapterId = ''; });
-  (p.setups || []).forEach(x => { if (!ok(x.chapterId)) x.chapterId = ''; (x.effects || []).forEach(f => { if (!ok(f.chapterId)) f.chapterId = ''; }); });
-  (p.secrets || []).forEach(x => {
-    if (!ok(x.chapterId)) x.chapterId = '';
-    for (const [who, when] of Object.entries(x.knows || {})) if (when !== 'always' && !ok(when)) delete x.knows[who];
-  });
 }
 
 export async function fillGaps(p, rerender) {

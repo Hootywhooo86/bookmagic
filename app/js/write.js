@@ -7,7 +7,7 @@ import { startReading, stopReading, canSpeak } from './readaloud.js';
 import { openAutopilot, leaveAutopilot, writeNowBox } from './autopilot.js';
 import { watchSelection, closeRedo, tighten, rangeText } from './redo.js';
 import { checkPanel, handleCheckClick } from './check.js';
-import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
+import { findScene, findChapter, newScene, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
 import { sceneCast, isGroupScene, GROUP_SIZE, continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, polishScenePrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt, handoffBlock } from './prompts.js';
@@ -19,9 +19,9 @@ import { persistSettings } from './app.js';
 import { sceneVersions } from './drafts.js';
 import { autoMemo } from './memory.js';
 import { chapterDateLabel } from './calendar.js';
-import { markLine, markButton, handleSplitClick, passMark, keepMark } from './split.js';
+import { bookParts, markLine, markButton, handleSplitClick, passMark, keepMark } from './split.js';
 import { fold, openFold } from './fold.js';
-import { addAct, addChapter, pinEnds } from './ends.js';
+import { addAct, addChapter, addEnd, deleteChapter, endOf, KINDS, kindFromName, pinEnds } from './ends.js';
 import { chooseTeller, settleTeller, tellerOptions } from './pov.js';
 
 let W = null; // the current write session
@@ -213,6 +213,7 @@ function renderTree() {
           </div>`).join('')}
       </div>`).join('')}
     <button class="btn-ghost label add-act" data-tree="add-act">+ Add act</button>
+    ${bookParts(p).length === 1 ? KINDS.filter(k => !endOf(bookParts(p)[0], k)).map(k => `<button class="btn-ghost label add-act" data-tree="add-end" data-id="${k}">+ Add ${k}</button>`).join('') : ''}
     <button class="btn-ghost label add-act" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>`;
 }
 
@@ -1200,6 +1201,7 @@ function bindWrite(main) {
       const id = tree.dataset.id;
       const op = tree.dataset.tree;
       if (op === 'add-act') { const a = addAct(p); touch(p); return go(`#/b/${p.id}/write/${a.chapters[0].scenes[0].id}`); }
+      if (op === 'add-end') { const c = addEnd(p, id); if (!c) return; touch(p); return go(`#/b/${p.id}/write/${c.scenes[0].id}`); }
       if (op === 'add-chapter') { openFold(`tree:${id}`); const a = p.acts.find(a => a.id === id); const c = addChapter(p, a); touch(p); return go(`#/b/${p.id}/write/${c.scenes[0].id}`); }
       if (op === 'add-scene') { openFold(`tree:${id}`); const { chapter } = findChapter(p, id); const s = newScene(`Scene ${chapter.scenes.length + 1}`); chapter.scenes.push(s); touch(p); return go(`#/b/${p.id}/write/${s.id}`); }
       if (op === 'up-act') { const i = p.acts.findIndex(a => a.id === id); [p.acts[i - 1], p.acts[i]] = [p.acts[i], p.acts[i - 1]]; pinEnds(p); touch(p); return renderTree(); }
@@ -1212,11 +1214,7 @@ function bindWrite(main) {
         p.acts.splice(p.acts.indexOf(a), 1); touch(p, { now: true }); return go(`#/b/${p.id}/write`);
       }
       if (op === 'del-chapter') {
-        const { act, chapter } = findChapter(p, id);
-        if (!confirm(`Delete "${chapter.title}" and its scenes? This cannot be undone.`)) return;
-        passMark(p, [chapter]);
-        act.chapters.splice(act.chapters.indexOf(chapter), 1);
-        if (!act.chapters.length) act.chapters.push(newChapter('Chapter 1'));
+        if (!deleteChapter(p, findChapter(p, id).chapter)) return;
         touch(p, { now: true }); return go(`#/b/${p.id}/write`);
       }
     }
@@ -1233,7 +1231,7 @@ function bindWrite(main) {
     inp.value = obj.title;
     el.replaceWith(inp);
     inp.focus(); inp.select();
-    const done = () => { obj.title = inp.value.trim() || obj.title; touch(p); renderTree(); openSceneHeadOnly(); };
+    const done = () => { obj.title = inp.value.trim() || obj.title; if (el.dataset.rename === 'chapter') kindFromName(p, obj); touch(p); renderTree(); openSceneHeadOnly(); };
     inp.addEventListener('blur', done);
     inp.addEventListener('keydown', k => { if (k.key === 'Enter') inp.blur(); if (k.key === 'Escape') { inp.value = obj.title; inp.blur(); } });
   });

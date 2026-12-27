@@ -1182,6 +1182,10 @@ body[data-view="new"] .save-btn{margin-left:auto;}
 body.ap-on .write-now{display:none;}
 /* Plan: work on one chapter (chapterplan.js) */
 .work-btn{margin-left:auto; white-space:nowrap; align-self:center;}
+.end-line{display:block; width:100%; text-align:left; margin:18px 0; padding:12px 16px; border:1px dashed var(--gold); border-radius:10px; color:var(--gold);}
+.end-line:hover{background:var(--char2);}
+.ch-del{align-self:center;}
+.ch-kind{flex-wrap:wrap; margin-top:8px;}
 .chapter-panel{margin:0 0 14px;}
 .chapter-preview{margin-top:14px; padding-top:6px; border-top:1px solid var(--hair);}
 .chapter-preview .lbl{display:block; margin-top:12px;}
