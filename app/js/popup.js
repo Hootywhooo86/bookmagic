@@ -2,7 +2,8 @@
 // built from that book's own characters, places and scene summaries. Nothing here uses AI or leaves the device.
 import { esc } from './app.js';
 import { mentionsIn } from './codex.js';
-import { chaptersOf } from './relations.js';
+
+const chaptersOf = p => p.acts.flatMap(a => a.chapters); // also in relations.js; the front page loads this file without the rest of the app
 
 const W = 'stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"'; // the white cut edge of the paper
 const N = '#12283a';
@@ -141,7 +142,7 @@ function spread(p, chapter) {
 
 const open = new Map(); // book id -> chapter it is open at, until the app closes
 
-/** The book itself. Call mountPopup on the same place once it is on the page. */
+/** The book itself. The public front page uses it too. Call mountPopup on the same place once it is on the page. */
 export function popupBook(p) {
   const cover = p ? coverOf(p) : COVERS[0];
   return `<section class="pb" aria-label="Pop-up book">
@@ -162,7 +163,7 @@ export function popupBook(p) {
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-export function mountPopup(root, p, { openNow = false } = {}) {
+export function mountPopup(root, p, { openNow = false, demo = false } = {}) {
   const $ = s => root.querySelector(s);
   const book = $('#pb-book'), stage = $('#pb-stage'), pops = $('#pb-pops');
   const chapters = p ? chaptersOf(p) : [];
@@ -190,8 +191,8 @@ export function mountPopup(root, p, { openNow = false } = {}) {
       ${people.length ? `<div class="pb-people">${people.map(e => `<button class="link-btn" data-pb-who="${esc(e.id)}">${esc(e.name)}</button>`).join('')}</div>` : ''}`;
     act.innerHTML = `<button class="btn btn-outline" data-pb="prev">${now ? 'Back' : 'Close'}</button>
       ${chapters.length > 3 ? `<select class="field sm" data-pb="jump" aria-label="Go to chapter">${chapters.map((x, i) => `<option value="${i}" ${i === now ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select>` : ''}
-      ${target ? `<a class="btn btn-gold" href="#/b/${p.id}/write/${target.id}">Write this chapter</a>` : `<a class="btn btn-gold" href="#/b/${p.id}/plan">Open the plan</a>`}
-      ${now < last ? '<button class="btn btn-outline" data-pb="next">Next chapter</button>' : ''}`;
+      ${demo ? '' : target ? `<a class="btn btn-gold" href="#/b/${p.id}/write/${target.id}">Write this chapter</a>` : `<a class="btn btn-gold" href="#/b/${p.id}/plan">Open the plan</a>`}
+      ${now < last ? `<button class="btn ${demo ? 'btn-gold' : 'btn-outline'}" data-pb="next">Next chapter</button>` : ''}`;
   }
 
   // Paper hearts, stars and letters thrown out of the book.
@@ -250,7 +251,7 @@ export function mountPopup(root, p, { openNow = false } = {}) {
   function meet(id) {
     const e = p?.codex.find(x => x.id === id), el = [...pops.querySelectorAll('[data-who]')].find(x => x.dataset.who === id);
     if (el) hop(el);
-    if (e) words(`<b>${esc(e.name)}.</b> ${esc((e.description || 'No notes about them yet.').slice(0, 170))} <a href="#/b/${p.id}/codex/${e.id}">Open in the Codex</a>`);
+    if (e) words(`<b>${esc(e.name)}.</b> ${esc((e.description || 'No notes about them yet.').slice(0, 170))}${demo ? '' : ` <a href="#/b/${p.id}/codex/${e.id}">Open in the Codex</a>`}`);
   }
 
   // Drag to look around; a tap opens the book, makes a character hop, or sets the rabbit off.
