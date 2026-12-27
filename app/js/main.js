@@ -26,6 +26,7 @@ import { seedPresets, presetForBook } from './presets.js';
 import { suggestedModel } from './providers.js';
 import { startFolds } from './fold.js';
 import { cleanBook } from './safe.js';
+import { popupBook, mountPopup, coverOf, LOGO } from './popup.js';
 
 const TABS = [
   { id: 'write', label: 'Write' },
@@ -79,7 +80,7 @@ function topbar() {
   }
   return `
     <header class="topbar">
-      <a href="#/" class="brand">Bookmagic</a>
+      <a href="#/" class="brand">${LOGO}<span>Bookmagic</span></a>
       ${p ? `<span class="book-title" title="${esc(p.title)}">${esc(p.title)}</span><span class="draft-tag" title="${seriesOf(p) ? esc(seriesOf(p).name + ', ' + bookLabel(p).toLowerCase()) : ''}">${seriesOf(p) ? `${bookLabel(p)} · ` : ''}${esc(p.draftName || 'Draft 1')}</span>` : ''}
       ${mid}
       ${saveButton()}${syncPill()}${backupPill()}<button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${themeLabel(document.documentElement.dataset.theme)}</button>
@@ -92,14 +93,15 @@ function bookCard(b) {
   const home = projectWords(b) ? 'write' : 'plan'; // nothing written yet: open on the planning
   return `
         <article class="book velvet">
-          <a href="#/b/${b.id}/${home}" class="book-link">
-            <span class="label eyebrow">${ser ? `${bookLabel(b)} · ` : ''}${fmt(projectWords(b))} words · ${allScenes(b).length} scenes</span>
-            <h2 class="display">${esc(b.title)}</h2>
-            ${b.author ? `<p class="muted">by ${esc(b.author)}</p>` : ''}
+          <a href="#/b/${b.id}/${home}" class="book-link" style="--cover:${coverOf(b)}">
+            <span class="book-face"><h2 class="display">${esc(b.title)}</h2>
+            ${b.author ? `<span class="small">by ${esc(b.author)}</span>` : ''}</span>
+            <span class="small">${ser ? `${bookLabel(b)} · ` : ''}${fmt(projectWords(b))} words · ${allScenes(b).length} scenes</span>
             <p class="muted small">${esc(b.draftName || 'Draft 1')}${b.drafts?.length ? ` · ${b.drafts.length} earlier draft${b.drafts.length === 1 ? '' : 's'}` : ''} · edited ${ago(b.updated)}</p>
           </a>
           <div class="book-tools">
             <a class="btn btn-gold sm" href="#/b/${b.id}/${home}">Open</a>
+            <button class="btn btn-outline sm" data-act="pop-open" data-id="${b.id}">Pop it up</button>
             <select class="field xs" data-act="book-series" data-id="${b.id}" title="Put this book in a series">
               <option value="">${ser ? 'Take out of series' : 'Series: none'}</option>
               ${(state.series || []).map(s => `<option value="${s.id}" ${s.id === b.seriesId ? 'selected' : ''}>Series: ${esc(s.name)}</option>`).join('')}
@@ -119,12 +121,16 @@ function renderLibrary(main) {
   }).catch(() => {});
   const books = [...state.projects].sort((a, b) => b.updated - a.updated);
   const loose = books.filter(b => !seriesOf(b));
+  const popped = books.find(b => b.id === state.ui.popBook) || books[0] || null;
   main.innerHTML = `
-    <div class="library wrap-wide">
+    <div class="pb-band"><div class="wrap-wide">
       <div class="lib-head">
         <h1 class="display">Your books</h1>
         <p class="muted">For writers with the whole story in their head and nothing on the page. Tell Bookmagic who is in it and what happens, and it helps you turn the plan into chapters.</p>
       </div>
+      ${popupBook(popped)}
+    </div></div>
+    <div class="library wrap-wide">
       <div class="lib-actions velvet">
         <input id="new-title" class="field" placeholder="Title of your new book" maxlength="120">
         <button class="btn btn-gold" data-act="new-book">Start a new book</button>
@@ -157,6 +163,8 @@ function renderLibrary(main) {
       : !books.length ? '<div class="empty-lib velvet"><p>No books yet. Start one above, or open the sample book to see how it all works.</p></div>' : ''}
       ${!suggestedModel(state.settings, 'chat') ? `<div class="hint velvet"><div><b>Connect an AI to draft, chat and run deep voice checks.</b> Bring your own key for Groq, OpenRouter, Claude, OpenAI, Gemini and more. <a href="#/settings">Open AI settings</a></div></div>` : ''}
     </div>`;
+  mountPopup(main, popped, { openNow: !!state.ui.popNow });
+  state.ui.popNow = false;
 }
 
 async function route() {
@@ -228,6 +236,9 @@ document.addEventListener('click', async e => {
     const p = sampleProject();
     await addProject(p);
     go(`#/b/${p.id}/write`);
+  } else if (act === 'pop-open') {
+    state.ui.popBook = el.dataset.id; state.ui.popNow = true;
+    renderLibrary($('#main')); scrollTo({ top: 0, behavior: 'smooth' });
   } else if (act === 'delete-book') {
     const p = project(el.dataset.id);
     if (p && confirm(`Delete "${p.title}"${signedIn() ? " from this browser and your account (every device)" : " from this browser"}? This cannot be undone. Export a backup first if you might want it.`)) {
@@ -309,7 +320,7 @@ function applyTheme(t) {
   if (t !== 'dark' && t !== 'light') return;
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('bm-theme', t); } catch {}
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#09080a' : '#f7f4ef');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0f1f2c' : '#ffffff');
   const b = document.querySelector('[data-act="theme"]'); if (b) b.innerHTML = themeLabel(t);
 }
 hooks.afterKeys = () => {
