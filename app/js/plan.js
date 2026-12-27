@@ -17,6 +17,7 @@ import { featureOn } from './app.js';
 import { enablePlanDrag, nameButton, handleRenameClick } from './plandrag.js';
 import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 import { fold, foldAll } from './fold.js';
+import { chapterCue, chapterName, chapterPanel, handleChapterClick, handleChapterInput, handleChapterKey, handleChapterSubmit } from './chapterplan.js';
 
 // The way from the plan to the book: one button that starts at the first unwritten scene.
 function writeCard(p) {
@@ -86,8 +87,9 @@ export function renderPlan(main, p) {
       '<b>Book layout</b> shows the whole set: singles, duets and trilogies, how long each book is, and which months it covers.',
       'Too much at once? Press the <b>arrow</b> beside any heading, act or chapter to close it, and again to open it. Bookmagic remembers what you left open.',
       'Type in a card to write a short summary of what happens. It saves as you type.',
+      '<b>Click a chapter</b> to open it and change it. Say what you want in it, have the AI look for plot holes, or pick from its options. Then it changes the cards to match, and you see every change first.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
-      'Click any act, chapter or scene name to change it.',
+      'Click an act or scene name to change it. A chapter\'s name is changed inside the opened chapter.',
       'Drag a card to move that scene, inside its chapter or into another one. Drag a chapter by its title to move the whole chapter. A line shows where it will land.',
       'Writing a whole series in one go? Press <b>⚑</b> beside a chapter to mark where a new book starts, then <b>Split into a series</b> to export each one to its own book.',
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
@@ -118,7 +120,8 @@ export function renderPlan(main, p) {
         <h2 class="display sm">${nameButton('act', a)}</h2>
         ${a.chapters.map(c => `
           <div class="plan-ch" data-chapter="${c.id}" ${fold(`ch:${c.id}`)}>${markLine(p, c.id)}
-            <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${nameButton('chapter', c)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + (Number(s.words) || 0), 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span></div>
+            <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${chapterName(c)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + (Number(s.words) || 0), 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span> ${chapterCue(c)}</div>
+            ${chapterPanel(p, c)}
             <div class="cards">
               ${c.scenes.map(s => {
                 const pov = p.codex.find(e => e.id === s.pov);
@@ -155,8 +158,12 @@ export function renderPlan(main, p) {
 
   enablePlanDrag(main, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); });
 
+  const keys = main.onkeydown;
+  main.onkeydown = e => { if (!handleChapterKey(e)) keys(e); };
+
   main.oninput = e => {
     const t = e.target;
+    if (handleChapterInput(e, p)) return;
     if (handleLayoutInput(e, p)) return;
     if (handleStoryInput(e, p)) { if (t.dataset.storyLen) refreshLayout(p); return; }
     if (handleTimelineInput(e, p)) return;
@@ -177,7 +184,9 @@ export function renderPlan(main, p) {
     if (t.dataset.plan === 'pov') { state.ui.povFilter = t.value; renderPlan(main, p); }
     if (t.dataset.goal) renderPlan(main, p);
   };
+  main.onsubmit = e => { handleChapterSubmit(e, p); };
   main.onclick = async e => {
+    if (handleChapterClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleSplitClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleLayoutClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleRenameClick(e, p)) return;

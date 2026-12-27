@@ -2,7 +2,7 @@
 // Scenes drag within a chapter or into another one; whole chapters drag by their title, also into another act.
 // Timeline moments drag the same way, into any chapter of the timeline.
 // Mouse: grab the card (or chapter title) anywhere that isn't a box you type in. Touch: use the ⠿ grip, so
-// scrolling still works. Keyboard: focus the grip and press the arrow keys. Click a name to rename it.
+// scrolling still works. Keyboard: focus the grip and press the arrow keys. Click an act or scene name to rename it.
 import { touch, toast, esc } from './app.js';
 import { findScene, findChapter } from './store.js';
 import { keepMark } from './split.js';
@@ -203,7 +203,7 @@ export function enablePlanDrag(main, p, rerender) {
   };
 }
 
-// ---- click a name to rename it ----
+// ---- click an act's or scene's name to rename it (a chapter opens instead: see chapterplan.js) ----
 export const nameButton = (kind, item) => `<button class="name" data-name="${kind}" data-id="${item.id}" title="Click to rename">${esc(item.title)}</button>`;
 
 /** Swaps the clicked name for a box to type in. Enter or clicking away saves, Escape puts the old name back. */
@@ -211,7 +211,7 @@ export function handleRenameClick(e, p) {
   const b = e.target.closest('[data-name]');
   if (!b) return false;
   const { name: kind, id } = b.dataset;
-  const item = kind === 'act' ? p.acts.find(a => a.id === id) : kind === 'chapter' ? findChapter(p, id)?.chapter : findScene(p, id)?.scene;
+  const item = kind === 'act' ? p.acts.find(a => a.id === id) : findScene(p, id)?.scene;
   if (!item) return true;
   const box = document.createElement('textarea'); // long names wrap instead of being cut off
   box.className = 'field name-box';
