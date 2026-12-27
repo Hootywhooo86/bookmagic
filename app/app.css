@@ -1170,3 +1170,6 @@ html[data-theme="dark"] .pb-table{background:#16060b;}
 body[data-view="new"] .save-btn{margin-left:auto;}
 .wrap-wide > h1.display{margin-bottom:16px;}
 .scene-title, .title-input{line-height:1.35;}
+.write-now{max-width:740px; width:100%; margin:16px auto 0; padding:0 36px; box-sizing:border-box;}
+.write-now .row-actions{flex-wrap:wrap; margin-top:8px;}
+body.ap-on .write-now{display:none;}

@@ -1,5 +1,5 @@
-// Autopilot, and the "Write my book" button on the Plan: writes scene after scene from their beats. Each scene is written with everything the
-// normal "Write from beats" uses: the plan, the Codex, the style guide, relationship stages, secrets,
+// "Write my book", on the Plan and on the Write page (called Autopilot in the code): writes scene after scene, for one
+// chapter or the whole book, from their beats. Each scene is written with everything the normal "Write from beats" uses: the plan, the Codex, the style guide, relationship stages, secrets,
 // the timeline and the story so far, so it remembers what came before.
 // It can pause after each scene or chapter, so you can read, edit, redo it with a note, or stop.
 import { state, esc, paras, touch, toast, recordWords, fmt } from './app.js';
@@ -22,7 +22,6 @@ function targets(p, sceneId, scope) {
   const here = list[at];
   let pick = list.slice(Math.max(0, at));
   if (scope === 'chapter') pick = list.filter(x => x.chapter.id === here.chapter.id);
-  else if (scope === 'act') pick = pick.filter(x => x.act.id === here.act.id);
   const todo = [], written = [], noBeats = [];
   for (const x of pick) {
     if (htmlToText(x.scene.html).trim() && !isHalf(x.scene)) written.push(x);
@@ -61,11 +60,22 @@ function nextChapter(a) {
   return later.filter(x => x.chapter === later[0]?.chapter);
 }
 
-// book: opened with "Write my book". It starts on the chapter of sceneId; the author can pick another, or the whole book.
-export function openAutopilot(p, sceneId, host, { book = false } = {}) {
+// Starts on the chapter of sceneId, or the next one with something to write. The author can pick another, or the whole book.
+export function openAutopilot(p, sceneId, host, { whole = false } = {}) {
   if (AP?.running) { panel(); return; }
-  AP = { p, sceneId, host, book, scope: 'chapter', words: wordsPerScene(p), pause: book ? 'chapter' : 'scene', moods: autoMode() !== 'off', moodSet: new Set(), running: false };
+  if (!targets(p, sceneId, 'chapter').todo.length) sceneId = (targets(p, sceneId, 'book').todo[0] || targets(p, allScenes(p)[0].scene.id, 'book').todo[0])?.scene.id || sceneId;
+  AP = { p, sceneId: whole ? allScenes(p)[0].scene.id : sceneId, host, scope: whole ? 'book' : 'chapter', words: wordsPerScene(p), pause: 'chapter', moods: autoMode() !== 'off', moodSet: new Set(), running: false };
   panel();
+}
+
+// The buttons on an empty scene of the Write page: what they say, or '' when there is nothing planned to write from.
+export function writeNowBox(p, sceneId) {
+  const loc = allScenes(p).find(x => x.scene.id === sceneId);
+  if (!loc || htmlToText(loc.scene.html).trim()) return '';
+  const t = targets(p, sceneId, 'chapter');
+  if (!t.todo.length) return `<p class="small">Want the AI to write this for you? First say what happens in this scene, under <b>Summary and beats</b> on the right, or build your <a href="#/b/${p.id}/plan">Plan</a>.</p>`;
+  return `<p class="small">Want the AI to write it for you, from your plan?</p>
+    <div class="row-actions"><button class="btn btn-gold" data-write-now="chapter">Write this chapter</button><button class="btn btn-outline" data-write-now="book">Write the whole book</button></div>`;
 }
 
 function panel() {
@@ -81,30 +91,29 @@ function panel() {
   // The page can't be typed on while a scene is arriving: the next words would wipe the typing out.
   const ed = document.getElementById('editor');
   if (ed) ed.contentEditable = String(!(a?.running && a.busy && !a.noting));
+  document.body.classList.toggle('ap-on', !!a?.running); // hides the buttons on the empty page while it writes
   if (!a) { el.remove(); return; }
-  const name = a.book ? 'Write my book' : 'Autopilot';
+  const name = 'Write my book';
   el.className = a.running ? 'ap-float velvet' : 'modal-back';
   if (!a.running) {
     const t = targets(a.p, a.sceneId, a.scope);
     el.innerHTML = `
-      <div class="modal velvet ap" role="dialog" aria-label="${a.book ? 'Is your full plan done?' : name}">
-        <div class="row-between"><h2 class="display sm">${a.book ? 'Is your full plan done?' : name}</h2><button class="btn-ghost label" data-ap="close">Close</button></div>
-        <p>${a.book ? 'Your book is written from your plan: everything below. Whatever is missing, the AI has to make up.' : 'Writes your scenes one after another from their beats (the summary in each scene\'s Scene tab), remembering everything before them: your plan and planning notes, Codex, style guide, relationships, secrets and the story so far.'}</p>
-        ${a.book ? '' : `<label class="lbl">Which scenes</label>
-        <div class="seg">${[['chapter', 'This chapter'], ['act', 'To the end of this act'], ['book', 'To the end of the book']].map(([v, l]) => `<button class="${a.scope === v ? 'on' : ''}" data-ap="scope" data-v="${v}">${l}</button>`).join('')}</div>`}
-        ${a.book ? planCheckList(a.p) : ''}
-        <p class="small"><b>${t.todo.length} scene${t.todo.length === 1 ? '' : 's'}</b> will be written.${t.written.length ? ` ${t.written.length} already have text and are left alone.` : ''}${t.noBeats.length && !a.book ? ` <span class="bad">${t.noBeats.length} have no beats yet and are skipped:</span> ${t.noBeats.slice(0, 4).map(x => esc(x.scene.title)).join(', ')}${t.noBeats.length > 4 ? '…' : ''}` : ''}</p>
-        ${a.book ? whatToWrite(a) : ''}
+      <div class="modal velvet ap" role="dialog" aria-label="Is your full plan done?">
+        <div class="row-between"><h2 class="display sm">Is your full plan done?</h2><button class="btn-ghost label" data-ap="close">Close</button></div>
+        <p>Your book is written from your plan: everything below. Whatever is missing, the AI has to make up.</p>
+        ${planCheckList(a.p)}
+        <p class="small"><b>${t.todo.length} scene${t.todo.length === 1 ? '' : 's'}</b> will be written.${t.written.length ? ` ${t.written.length} already have text and are left alone.` : ''}</p>
+        ${whatToWrite(a)}
         <label class="lbl" for="ap-pause">Stop so I can read and change things</label>
-        <select class="field sm" id="ap-pause">${(a.book && a.scope === 'chapter' ? [['chapter', 'When the chapter is written'], ['scene', 'After each scene']] : [['chapter', 'After each chapter'], ['scene', 'After each scene'], ['', 'Don\'t stop, write it all']]).map(([v, l]) => `<option value="${v}" ${v === a.pause ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <details class="ap-more" ${a.book && !a.more ? '' : 'open'}><summary class="small">Length and mode</summary>
+        <select class="field sm" id="ap-pause">${(a.scope === 'chapter' ? [['chapter', 'When the chapter is written'], ['scene', 'After each scene']] : [['chapter', 'After each chapter'], ['scene', 'After each scene'], ['', 'Don\'t stop, write it all']]).map(([v, l]) => `<option value="${v}" ${v === a.pause ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <details class="ap-more" ${a.more ? 'open' : ''}><summary class="small">Length and mode</summary>
         <label class="lbl" for="ap-words">About how many words per scene</label>
         <input class="field sm" id="ap-words" type="number" min="200" max="4000" step="100" value="${a.words}">
         <p class="muted small" id="ap-length">${lengthLine(a, t)}</p>
         <label class="check"><input type="checkbox" id="ap-moods" ${a.moods ? 'checked' : ''}> Pick each scene's mode from its beats (Steamy, Slow burn, Action and so on). A mode you set yourself stays.</label>
         </details>
         <p class="muted small">Keep this page open while it writes. Uses AI credits for each scene: see Account for what it costs.</p>
-        <div class="row-actions"><button class="btn btn-gold" data-ap="start" ${t.todo.length ? '' : 'disabled'}>${a.book ? (a.scope === 'chapter' ? 'Yes, write this chapter' : 'Yes, write my book') : 'Start writing'}</button>${a.book ? '<button class="btn btn-outline" data-ap="plan">Not yet, back to my plan</button>' : ''}</div>
+        <div class="row-actions"><button class="btn btn-gold" data-ap="start" ${t.todo.length ? '' : 'disabled'}>${a.scope === 'chapter' ? 'Yes, write this chapter' : 'Yes, write my book'}</button><button class="btn btn-outline" data-ap="plan">Not yet, back to my plan</button></div>
       </div>`;
     return;
   }
@@ -162,11 +171,10 @@ async function onClick(e) {
   const op = b.dataset.ap;
   if (op === 'plan') location.hash = `#/b/${a.p.id}/plan`;
   if (op === 'close' || op === 'plan') { AP = null; return panel(); }
-  if (op === 'scope') { a.scope = b.dataset.v; return panel(); }
   if (op === 'start') {
     if (!pickModel(state.settings, 'draft')) return toast('Connect an AI first, in AI settings.', 'error');
     a.queue = targets(a.p, a.sceneId, a.scope).todo;
-    a.oneByOne = a.book && a.scope === 'chapter' && a.pause === 'chapter';
+    a.oneByOne = a.scope === 'chapter' && a.pause === 'chapter';
     a.i = 0; a.running = true;
     return writeCurrent();
   }

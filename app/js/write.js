@@ -4,7 +4,7 @@ import { readMood, autoMode, MOOD_NAMES } from './mood.js';
 import { state, $, $$, esc, paras, touch, recordWords, go, toast, fmt, featureOn } from './app.js';
 import { balanceButton, openBalance } from './balance.js';
 import { startReading, stopReading, canSpeak } from './readaloud.js';
-import { openAutopilot, leaveAutopilot } from './autopilot.js';
+import { openAutopilot, leaveAutopilot, writeNowBox } from './autopilot.js';
 import { watchSelection, closeRedo, tighten, rangeText } from './redo.js';
 import { checkPanel, handleCheckClick } from './check.js';
 import { findScene, findChapter, newScene, newChapter, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
@@ -120,11 +120,12 @@ export function renderWrite(main, p, sceneId) {
           <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">Do [notes]</button>
           <button data-cmd="ai-fix" class="gold" title="Correct something once and fix it across the chapter or book">Fix everywhere</button>
           ${featureOn('check') ? '<button data-cmd="check" class="gold" title="A second AI reads a page, a chapter or the whole book and lists mistakes">Check</button>' : ''}
-          ${featureOn('autopilot') ? '<button data-cmd="autopilot" class="gold" title="Write scene after scene from their beats">Autopilot</button>' : ''}
+          ${featureOn('autopilot') ? '<button data-cmd="autopilot" class="gold" title="The AI writes a chapter, or the whole book, from your plan">Write my book</button>' : ''}
         </div>
         <div class="mood-tip" id="mood-tip" hidden></div>
+        <div class="write-now" id="write-now" hidden></div>
         <div class="paper">
-          <div id="editor" class="prose" contenteditable="true" spellcheck="true" data-placeholder="Start writing… or open the AI tab to write from your beats."></div>
+          <div id="editor" class="prose" contenteditable="true" spellcheck="true" data-placeholder="Start writing…"></div>
         </div>
         <div class="editor-foot muted small" id="editor-foot"></div>
         <div class="popover" id="cx-pop" hidden></div>
@@ -141,7 +142,7 @@ export function renderWrite(main, p, sceneId) {
   bindWrite(main);
   watchSelection(redoHost);
   if (state.ui.checkBook === p.id) { state.ui.checkBook = null; openCheck('book'); }
-  if (state.ui.writeBook === p.id) { state.ui.writeBook = null; openAutopilot(p, sceneId, writeHost, { book: true }); }
+  if (state.ui.writeBook === p.id) { state.ui.writeBook = null; openAutopilot(p, sceneId, writeHost); }
 }
 
 const cur = () => findScene(W.p, W.sceneId);
@@ -156,7 +157,7 @@ function renderWelcome() {
     <div class="how velvet welcome">
       <div class="how-head"><span class="label gold">Your book is ready. Here's where everything lives</span><button class="btn-ghost label" data-welcome-done>Got it</button></div>
       <ol>
-        <li><b>Write here</b> in the middle. It saves by itself as you type.</li>
+        <li><b>Write here</b> in the middle, or press <b>Write this chapter</b> and the AI writes it from your plan. It saves by itself.</li>
         <li><b>Left side:</b> your chapters and scenes. Press <b>+</b> to add one. Double-click a chapter name to rename it.</li>
         <li><b>Right side, Scene tab:</b> whose point of view this scene is in, and a short summary of what happens.</li>
         <li><b>Codex</b> (top): edit your characters and places, or add new ones. Their names get underlined in your writing.</li>
@@ -166,7 +167,7 @@ function renderWelcome() {
     </div>`;
   } else {
     box.innerHTML = `<div class="welcome-mini">${howBox('write', 'How writing works', [
-      'Type your story in the middle. It saves by itself.',
+      'Type your story in the middle, or press <b>Write my book</b> and the AI writes a chapter, or all of it, from your plan. It saves by itself.',
       'Your chapters and scenes are on the left. Click one to open it, press <b>+</b> to add, double-click a name to rename it.',
       'The tabs on the right: <b>Scene</b> (point of view, status, summary), <b>Codex</b> (who and what is in this scene), <b>AI</b> (help writing) <b>Voice</b> (does it sound like the POV character?) and <b>Check</b> (a second AI looks for mistakes).',
     ])}</div>`;
@@ -214,6 +215,15 @@ function renderTree() {
 }
 
 // ---------- editor ----------
+// An empty scene offers to write the chapter. It goes as soon as there are words.
+function writeNow() {
+  const box = $('#write-now');
+  if (!box) return;
+  const html = featureOn('autopilot') ? writeNowBox(W.p, W.sceneId) : '';
+  if (box.innerHTML !== html) box.innerHTML = html;
+  box.hidden = !html;
+}
+
 function openScene(id) {
   if (W.sceneId !== id) closeRedo();
   if (W.sceneId && W.sceneId !== id) { try { autoMemo(W.p, cur()?.scene); } catch (e) { /* best effort */ } }
@@ -227,6 +237,7 @@ function openScene(id) {
   ed.innerHTML = cleanHtml(scene.html);
   W.lastWords = scene.words || 0;
   updateFoot();
+  writeNow();
   heatButton();
   refreshMarks();
   renderPanel();
@@ -346,6 +357,7 @@ function onEditorInput() {
   if (scene.status === 'Idea' && words > 20) scene.status = 'Draft';
   touch(W.p);
   updateFoot();
+  writeNow();
   clearTimeout(markTimer); markTimer = setTimeout(refreshMarks, 250);
   clearTimeout(panelTimer); panelTimer = setTimeout(() => {
     if (!W) return;
@@ -1034,6 +1046,10 @@ function applyFixes() {
 // ---------- events ----------
 function bindWrite(main) {
   const ed = $('#editor');
+  $('#write-now').addEventListener('click', e => {
+    const b = e.target.closest('[data-write-now]');
+    if (b) openAutopilot(W.p, W.sceneId, writeHost, { whole: b.dataset.writeNow === 'book' });
+  });
   ed.addEventListener('input', onEditorInput);
   ed.addEventListener('paste', e => {
     e.preventDefault();
@@ -1233,6 +1249,7 @@ function bindWrite(main) {
       cur().scene[f] = e.target.value;
       touch(p);
       if (f === 'pov') { renderTree(); W.deep = null; }
+      if (f === 'summary') writeNow();
     }
   });
   main.addEventListener('change', e => {
