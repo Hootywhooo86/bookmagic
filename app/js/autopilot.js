@@ -40,10 +40,31 @@ export function bookProgress(p) {
   return { written: t.written.length, todo: t.todo.length, noBeats: t.noBeats.length, next: t.todo[0]?.scene.id || '' };
 }
 
-// book: opened with "Write my book", so it covers every scene still to write and asks as little as possible.
+// ---------- "Write my book": one chapter, or all of it ----------
+const chapterName = (c, i) => (/^(chapter|prologue|epilogue)/i.test(c.title) ? c.title : `${i + 1}. ${c.title}`);
+function whatToWrite(a) {
+  const scenes = allScenes(a.p), chs = [...new Set(scenes.map(x => x.chapter))];
+  const here = scenes.find(x => x.scene.id === a.sceneId)?.chapter;
+  const options = chs.map((c, i) => {
+    const t = targets(a.p, c.scenes[0].id, 'chapter');
+    return `<option value="${c.id}" ${a.scope === 'chapter' && c === here ? 'selected' : ''} ${t.todo.length ? '' : 'disabled'}>${esc(chapterName(c, i))}${t.todo.length ? '' : t.written.length ? ' (written)' : ' (nothing planned)'}</option>`;
+  });
+  const before = a.scope === 'chapter' ? new Set(scenes.slice(0, scenes.findIndex(x => x.chapter === here)).filter(x => !htmlToText(x.scene.html).trim() || isHalf(x.scene)).map(x => x.chapter)).size : 0;
+  return `<label class="lbl" for="ap-what">What should it write?</label>
+        <select class="field" id="ap-what">${options.join('')}<option value="" ${a.scope === 'book' ? 'selected' : ''}>The whole book</option></select>
+        ${before ? `<p class="small bad" id="ap-before">${before === 1 ? 'An earlier chapter isn\'t' : `${before} earlier chapters aren't`} fully written yet. The AI knows what you planned for ${before === 1 ? 'it' : 'them'}, but it can't follow on from words that aren't there. Writing in order works best.</p>` : ''}`;
+}
+// After a single chapter: the scenes of the next one that still has something to write.
+function nextChapter(a) {
+  const last = a.queue.at(-1);
+  const later = targets(a.p, last.scene.id, 'book').todo.filter(x => x.chapter !== last.chapter);
+  return later.filter(x => x.chapter === later[0]?.chapter);
+}
+
+// book: opened with "Write my book". It starts on the chapter of sceneId; the author can pick another, or the whole book.
 export function openAutopilot(p, sceneId, host, { book = false } = {}) {
   if (AP?.running) { panel(); return; }
-  AP = { p, sceneId: book ? allScenes(p)[0].scene.id : sceneId, host, book, scope: book ? 'book' : 'chapter', words: wordsPerScene(p), pause: book ? 'chapter' : 'scene', moods: autoMode() !== 'off', moodSet: new Set(), running: false };
+  AP = { p, sceneId, host, book, scope: 'chapter', words: wordsPerScene(p), pause: book ? 'chapter' : 'scene', moods: autoMode() !== 'off', moodSet: new Set(), running: false };
   panel();
 }
 
@@ -66,15 +87,16 @@ function panel() {
   if (!a.running) {
     const t = targets(a.p, a.sceneId, a.scope);
     el.innerHTML = `
-      <div class="modal velvet ap" role="dialog" aria-label="${a.book ? 'Is your full plan done?' : name.slice(2)}">
+      <div class="modal velvet ap" role="dialog" aria-label="${a.book ? 'Is your full plan done?' : name}">
         <div class="row-between"><h2 class="display sm">${a.book ? 'Is your full plan done?' : name}</h2><button class="btn-ghost label" data-ap="close">Close</button></div>
         <p>${a.book ? 'Your book is written from your plan: everything below. Whatever is missing, the AI has to make up.' : 'Writes your scenes one after another from their beats (the summary in each scene\'s Scene tab), remembering everything before them: your plan and planning notes, Codex, style guide, relationships, secrets and the story so far.'}</p>
         ${a.book ? '' : `<label class="lbl">Which scenes</label>
         <div class="seg">${[['chapter', 'This chapter'], ['act', 'To the end of this act'], ['book', 'To the end of the book']].map(([v, l]) => `<button class="${a.scope === v ? 'on' : ''}" data-ap="scope" data-v="${v}">${l}</button>`).join('')}</div>`}
         ${a.book ? planCheckList(a.p) : ''}
         <p class="small"><b>${t.todo.length} scene${t.todo.length === 1 ? '' : 's'}</b> will be written.${t.written.length ? ` ${t.written.length} already have text and are left alone.` : ''}${t.noBeats.length && !a.book ? ` <span class="bad">${t.noBeats.length} have no beats yet and are skipped:</span> ${t.noBeats.slice(0, 4).map(x => esc(x.scene.title)).join(', ')}${t.noBeats.length > 4 ? '…' : ''}` : ''}</p>
+        ${a.book ? whatToWrite(a) : ''}
         <label class="lbl" for="ap-pause">Stop so I can read and change things</label>
-        <select class="field sm" id="ap-pause">${[['chapter', 'After each chapter'], ['scene', 'After each scene'], ['', 'Don\'t stop, write it all']].map(([v, l]) => `<option value="${v}" ${v === a.pause ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select class="field sm" id="ap-pause">${(a.book && a.scope === 'chapter' ? [['chapter', 'When the chapter is written'], ['scene', 'After each scene']] : [['chapter', 'After each chapter'], ['scene', 'After each scene'], ['', 'Don\'t stop, write it all']]).map(([v, l]) => `<option value="${v}" ${v === a.pause ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <details class="ap-more" ${a.book && !a.more ? '' : 'open'}><summary class="small">Length and mode</summary>
         <label class="lbl" for="ap-words">About how many words per scene</label>
         <input class="field sm" id="ap-words" type="number" min="200" max="4000" step="100" value="${a.words}">
@@ -82,7 +104,7 @@ function panel() {
         <label class="check"><input type="checkbox" id="ap-moods" ${a.moods ? 'checked' : ''}> Pick each scene's mode from its beats (Steamy, Slow burn, Action and so on). A mode you set yourself stays.</label>
         </details>
         <p class="muted small">Keep this page open while it writes. Uses AI credits for each scene: see Account for what it costs.</p>
-        <div class="row-actions"><button class="btn btn-gold" data-ap="start" ${t.todo.length ? '' : 'disabled'}>${a.book ? (t.written.length ? 'Yes, keep writing' : 'Yes, write my book') : 'Start writing'}</button>${a.book ? '<button class="btn btn-outline" data-ap="plan">Not yet, back to my plan</button>' : ''}</div>
+        <div class="row-actions"><button class="btn btn-gold" data-ap="start" ${t.todo.length ? '' : 'disabled'}>${a.book ? (a.scope === 'chapter' ? 'Yes, write this chapter' : 'Yes, write my book') : 'Start writing'}</button>${a.book ? '<button class="btn btn-outline" data-ap="plan">Not yet, back to my plan</button>' : ''}</div>
       </div>`;
     return;
   }
@@ -117,6 +139,15 @@ function onChange(e) {
   if (!AP) return;
   if (e.target.id === 'ap-words') { AP.words = Math.max(200, Math.min(4000, Number(e.target.value) || 900)); const l = document.getElementById('ap-length'); if (l) l.innerHTML = lengthLine(AP, targets(AP.p, AP.sceneId, AP.scope)); }
   if (e.target.id === 'ap-moods') AP.moods = e.target.checked;
+  if (e.target.id === 'ap-what') {
+    const first = allScenes(AP.p).find(x => !e.target.value || x.chapter.id === e.target.value);
+    AP.sceneId = first.scene.id;
+    AP.scope = e.target.value ? 'chapter' : 'book';
+    if (AP.scope === 'chapter' && !AP.pause) AP.pause = 'chapter';
+    AP.more = !!document.querySelector('#ap-panel .ap-more')?.open;
+    panel();
+    document.getElementById('ap-what')?.focus();
+  }
   if (e.target.id === 'ap-pause') AP.pause = e.target.value;
 }
 
@@ -135,11 +166,16 @@ async function onClick(e) {
   if (op === 'start') {
     if (!pickModel(state.settings, 'draft')) return toast('Connect an AI first, in AI settings.', 'error');
     a.queue = targets(a.p, a.sceneId, a.scope).todo;
+    a.oneByOne = a.book && a.scope === 'chapter' && a.pause === 'chapter';
     a.i = 0; a.running = true;
     return writeCurrent();
   }
   if (op === 'stop') { a.abort?.abort(); a.stopped = true; if (!a.busy) finish(); return; }
-  if (op === 'next') { a.review = false; return nextScene(); }
+  if (op === 'next') {
+    a.review = false;
+    if (a.i + 1 === a.queue.length && a.oneByOne) a.queue.push(...nextChapter(a));
+    return nextScene();
+  }
   if (op === 'redo') { const note = document.getElementById('ap-note')?.value.trim(); a.review = false; return writeCurrent(note || 'Write it differently this time.'); }
 }
 
@@ -211,6 +247,7 @@ async function writeCurrent(note = '') {
   a.host.show(scene.id);
   if (a.stopped) return finish(a);
   const next = a.queue[a.i + 1];
+  if (a.oneByOne && !next && nextChapter(a).length) { a.review = true; return panel(); } // offer to go on with the next chapter
   if (a.pause === 'scene' || (a.pause === 'chapter' && next && next.chapter !== a.queue[a.i].chapter)) { a.review = true; return panel(); }
   return nextScene();
 }

@@ -32,7 +32,7 @@ function writeCard(p) {
   return `
     <section class="velvet card write-book">
       <div class="grow"><h2 class="display sm">${b.written ? 'Carry on with your book' : 'Ready to write your book?'}</h2>
-        <p class="small">${b.written ? `${fmt(b.written)} of ${fmt(all)} scenes are written. The AI picks up at the first one that isn't.` : 'The AI reads all your planning and writes the book for you, scene by scene. Then you edit it, or highlight any part to have it written again.'}</p></div>
+        <p class="small">${b.written ? `${fmt(b.written)} of ${fmt(all)} scenes are written. Write the next chapter, pick another one, or let it write the rest.` : 'The AI reads all your planning and writes one chapter, or the whole book. Then you edit it, or highlight any part to have it written again.'}</p></div>
       <button class="btn btn-gold" data-plan="write-book">${b.written ? 'Keep writing my book' : 'Write my book'}</button>${check}
     </section>`;
 }
@@ -92,7 +92,7 @@ export function renderPlan(main, p) {
       'Writing a whole series in one go? Press <b>⚑</b> beside a chapter to mark where a new book starts, then <b>Split into a series</b> to export each one to its own book.',
       'Press <b>Write</b> on a card to open that scene. Press <b>+ Scene</b> to add one.',
       'Fill in <b>Relationships</b> and <b>Layers</b> first: the plan is built from them and from the <b>Story map</b>. Then press <b>Build my plan</b>. Then <b>Fill the gaps</b> adds the scenes in between.',
-      'Happy with the plan? Press <b>Write my book</b> at the top.',
+      'Happy with the plan? Press <b>Write my book</b> at the top. It can write one chapter at a time, or the whole book.',
     ])}
     ${foldAll()}
     ${layoutView(p)}
