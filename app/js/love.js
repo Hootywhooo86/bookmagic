@@ -15,6 +15,7 @@ import { keepCopy } from './drafts.js';
 import { applyChanges, cardsNow, cleanChanges, isWritten } from './cardchanges.js';
 import { ensureTimeline, laneByName, rankedTimeline, timelineForPlanning } from './timeline.js';
 import { fold } from './fold.js';
+import { holdTellers } from './povview.js';
 
 const V = () => (state.ui.lv ||= {});
 const ROLE = 'You are a story architect for romance and fiction authors. You make every couple fall in love on the page, one earned step at a time. Reply with JSON only.';
@@ -252,6 +253,7 @@ async function previewChange(p, row, rerender) {
     const names = row.who.map(id => p.codex.find(e => e.id === id)?.name || '?');
     const steps = list(value.steps).map(x => { const s = cleanStep({ ...x, who: names }); return s && { stage: s.stage, how: s.how, chapterId: chIds[num(x.chapter)] }; }).filter(s => s?.chapterId);
     const changes = cleanChanges(p, value.changes, scenes);
+    await holdTellers(p, changes);
     if (v.edit === ed) ed.preview = { steps, changes, arc: String(value.arc || '').trim() };
   } catch (e) { toast(e.message, 'error'); }
   v.busy = false; v.changing = false; rerender();

@@ -9,6 +9,7 @@ import { readMood, autoMode } from './mood.js';
 import { refreshMemo, memoState, autoMemoOn } from './memory.js';
 import { beatsPrompt, isGroupScene } from './prompts.js';
 import { planCheckList } from './guide.js';
+import { settleTeller } from './pov.js';
 
 let AP = null;
 
@@ -207,6 +208,7 @@ async function writeCurrent(note = '') {
   const { scene } = a.queue[a.i];
   const before = htmlToText(scene.html); // with any changes the author made to it
   a.out = ''; a.busy = true; a.review = false;
+  settleTeller(a.p, scene); // only the author's POV characters tell the story
   a.host.show(scene.id);
   panel();
   // Each scene gets the AI that fits its beats, unless the author already chose a mode for it.

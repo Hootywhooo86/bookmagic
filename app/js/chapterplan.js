@@ -12,8 +12,10 @@ import { layerRows } from './couples.js';
 import { rankedTimeline, syncKnows } from './timeline.js';
 import { keepCopy } from './drafts.js';
 import { hasWish, wishText } from './chapterwish.js';
-import { applyChanges, cardsNow, charNamed, cleanChanges, isWritten } from './cardchanges.js';
+import { applyChanges, cardsNow, cleanChanges, isWritten } from './cardchanges.js';
 import { openFold } from './fold.js';
+import { chooseTeller, personNamed, tellerOf } from './pov.js';
+import { holdTellers } from './povview.js';
 
 // Previews, notes left after a change and half-typed lines are kept per chapter while the app is open.
 const C = () => (state.ui.chp ||= { open: '', busy: null, previews: {}, after: {}, typing: {} });
@@ -21,7 +23,6 @@ const QUICK = ['Find the plot holes', 'Give me 3 different ways this chapter cou
 const ROLE = 'You are a story architect and brainstorming partner helping a novelist rework one chapter of their plan. You follow the author\'s idea and never replace it. Reply with JSON only.';
 const list = v => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]);
 const num = t => Number(String(t || '').replace(/\D/g, '')) - 1;
-const nameOf = (p, id) => p.codex.find(e => e.id === id)?.name || '';
 const threadIds = (p, names) => list(names).map(n => (p.threads || []).find(t => t.name.toLowerCase() === String(n).toLowerCase())?.id).filter(Boolean);
 const PREFIX = /^\s*chapter\s+\d+\s*[:.\-–]?\s*/i;
 const wishOf = ch => (ch.wish ||= { text: '', points: [] });
@@ -34,7 +35,7 @@ const notesHere = (p, ch) => layerRows(p).filter(r => ch.layer?.[r.key]).map(r =
 function pictureFor(p, ch) {
   const chs = chaptersOf(p), n = chs.indexOf(ch) + 1;
   let k = 0;
-  const cards = chs.map((c, i) => `[C${i + 1}]${c === ch ? ' (THE CHAPTER TO WORK ON)' : ''} ${c.title}\n${c.scenes.map(s => `    [S${++k}]${isWritten(s) ? ' (ALREADY WRITTEN)' : ''} ${s.title}${nameOf(p, s.pov) ? ` (POV ${nameOf(p, s.pov)})` : ''}: ${s.summary.trim() || '(no summary)'}`).join('\n')}`).join('\n');
+  const cards = chs.map((c, i) => `[C${i + 1}]${c === ch ? ' (THE CHAPTER TO WORK ON)' : ''} ${c.title}\n${c.scenes.map(s => `    [S${++k}]${isWritten(s) ? ' (ALREADY WRITTEN)' : ''} ${s.title}${tellerOf(p, s) ? ` (POV ${tellerOf(p, s).name})` : ''}: ${s.summary.trim() || '(no summary)'}`).join('\n')}`).join('\n');
   const threads = (p.threads || []).map(t => `- ${t.name}${t.arc ? `: ${t.arc}` : ''}`).join('\n');
   return { n, text: `${wholeBook(p, { plan: false })}\n\n${threads ? `THREADS:\n${threads}\n\n` : ''}THE PLAN, CARD BY CARD:\n${cards}` };
 }
@@ -52,6 +53,7 @@ Talk this one chapter through with them.
 - Whenever ideas help, give 3 to 5 "options" they can pick from. Options are really different from each other, unless they ask for plot points or scenes in a row. Each has a short "title" and a "text" of one to three plain sentences: who does what, and what it changes. It must make sense on its own, because the author adds it to the chapter as it stands. Do not repeat the options in the reply.
 - Asked for plot holes, check this chapter against the cards before and after it, the timeline, the relationships, the storylines and who knows what: something with no cause, something set up and never used, somebody who knows or is somewhere they cannot, a big moment with no fallout, a step skipped between two people. Name each real hole in the reply, the worst first, and make the options ways to fix them, saying in the title which hole each one fixes. If there are none, say so.
 - Never suggest what the author said they do not want. If they are vague, work out what they mean, and ask at most two questions.
+- If they want a chapter told by somebody who does not tell the story, say they can click that person under "Who tells the story?" at the top of the Plan.
 - You cannot change the cards yourself. When they have decided, tell them to press "Change the cards to match".
 
 Return JSON exactly like: {"reply":"...","options":[{"title":"...","text":"..."}]}. "options" may be empty.`,
@@ -145,6 +147,7 @@ const workOut = (p, ch) => ask(p, ch, 'change', async s => {
   const { value, cut } = await completeJson({ settings: state.settings, task: 'chat', action: 'chapter-change', maxTokens: 8000, ...changePrompt(p, ch) }, 'changes', 'the changes to this chapter');
   if (cut) throw new Error('The AI stopped before it had gone through the whole plan, so nothing was changed. Press the button again.');
   const items = cleanChanges(p, value.changes, scenes, chapterIds);
+  await holdTellers(p, items);
   const name = String(value.chapterTitle || '').replace(PREFIX, '').trim();
   const pv = { items, leftovers: list(value.leftovers).filter(x => x?.what).slice(0, 5).map(x => ({ where: String(x.where || ''), what: String(x.what) })) };
   const newTitle = (title.match(PREFIX)?.[0].replace(/\s*[:.\-–]?\s*$/, ': ') || '') + name;
@@ -162,7 +165,7 @@ function apply(p, ch, rerender) {
   if (!pv) return;
   keepCopy(p, `changing ${ch.title}`);
   const { done, skipped } = applyChanges(p, pv.items, (scene, c) => {
-    if (c.kind === 'edit') scene.pov = charNamed(p, c.pov)?.id || scene.pov;
+    if (c.kind === 'edit' && c.pov) { const id = personNamed(p, c.pov)?.id; if (id && id !== scene.pov) chooseTeller(p, scene, id); }
     const ids = threadIds(p, c.raw.threads);
     if (ids.length || c.kind === 'add') scene.threads = ids;
   });
@@ -258,7 +261,7 @@ function countText(p, ch, pv) {
 function previewView(p, ch, pv) {
   const label = { edit: 'Change', add: 'New card', remove: 'Take out', written: 'Already written, so left alone' };
   const card = (c, i) => {
-    const pov = c.kind !== 'remove' && charNamed(p, c.pov)?.name;
+    const pov = c.kind !== 'remove' && personNamed(p, c.pov)?.name;
     return `
         <div class="gap-item ${c.on || c.kind === 'written' ? '' : 'off'}">
           <label class="check small">${c.kind === 'written' ? '' : tick('items', i, c.on)}<b>${label[c.kind]}: ${esc(c.title)}</b> <span class="muted">· ${esc(c.where)}${pov ? ` · POV ${esc(pov)}` : ''}</span></label>

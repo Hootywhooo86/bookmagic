@@ -22,6 +22,8 @@ import { chapterWishes } from './chapterwish.js';
 import { addCouple, fixedSteps, hasPlan } from './couples.js';
 import { LOVE_RULES, applyLove, cleanStep, connectLove, handleLoveClick, handleLoveInput, loveView, wishesForPlanning, missingLoveAsk, rowOf } from './love.js';
 import { fold, openFold } from './fold.js';
+import { povIdFor, tellerOf } from './pov.js';
+import { holdTellers } from './povview.js';
 
 const COLORS = ['#d7b58c', '#e3a99b', '#a9c3a0', '#9fb4d6', '#c9a3d4', '#e0c872', '#8fd0c4', '#d99a6c', '#b8b0a6', '#f0a0b8', '#a8c8e8', '#c8d890'];
 const S = () => (state.ui.story ||= {});
@@ -33,7 +35,6 @@ export function ensureStory(p) {
   return p;
 }
 
-const charName = (p, id) => p.codex.find(e => e.id === id)?.name || '';
 const isWritten = s => !!htmlToText(s.html).trim();
 const isEmptyScene = s => !htmlToText(s.html).trim() && !s.summary.trim();
 
@@ -154,6 +155,8 @@ async function planBook(p, chapters, fixed, onStep) {
       if (cut && got.length > 1) got = got.slice(0, -1); // the last one may be missing scenes
       got = got.slice(0, count).map((c, i) => ({ title: `Chapter ${done.length + i + 1}: ${String(c.title || '').replace(/^\s*chapter\s*\d*\s*[:.\-–]?\s*/i, '') || 'Untitled'}`, act: sections[k].act, scenes: c.scenes.filter(x => x?.title || x?.summary).map(x => ({ ...x, love: [].concat(x.love || []).map(cleanStep).filter(Boolean) })) }));
       if (!got.length && ++empty > 1) throw new Error(`The AI got stuck after chapter ${done.length}. Your book is unchanged. Press the button again to carry on from there.`);
+      // Scenes the AI gave to somebody who doesn't tell the story are told again by somebody who does.
+      await holdTellers(p, got.flatMap(c => c.scenes), { context: `${planFacts(p, fixed)}THE CHAPTERS AROUND THEM:\n${[...done.slice(-4), ...got].map(c => `${c.title}: ${c.scenes.map(x => x.summary).join(' ')}`).join('\n')}` });
       done.push(...got);
     }
   }
@@ -162,7 +165,7 @@ async function planBook(p, chapters, fixed, onStep) {
 
 function gapPrompt(p, direction) {
   const scenes = allScenes(p);
-  const outline = scenes.map((x, i) => `[S${i + 1}] ${x.chapter.title} / ${x.scene.title}${x.scene.major ? ' (MAJOR)' : ''} · POV ${charName(p, x.scene.pov) || 'none'} · threads: ${(x.scene.threads || []).map(id => p.threads.find(t => t.id === id)?.name).filter(Boolean).join(', ') || 'none'}\n    ${sceneLine(x.scene) || '(no summary)'}`).join('\n');
+  const outline = scenes.map((x, i) => `[S${i + 1}] ${x.chapter.title} / ${x.scene.title}${x.scene.major ? ' (MAJOR)' : ''} · POV ${tellerOf(p, x.scene)?.name || 'none'} · threads: ${(x.scene.threads || []).map(id => p.threads.find(t => t.id === id)?.name).filter(Boolean).join(', ') || 'none'}\n    ${sceneLine(x.scene) || '(no summary)'}`).join('\n');
   const threads = p.threads.map(t => `- ${t.name} [${t.kind}]: ${t.arc || ''}`).join('\n');
   return {
     system: bookSystem(p, PLAN_ROLE),
@@ -216,7 +219,7 @@ export async function buildPlan(p, rerender) {
       for (const sc of c.scenes) {
         const scene = newScene(String(sc.title || 'Scene'));
         scene.summary = String(sc.summary || '');
-        scene.pov = findChar(p, String(sc.pov || ''), true)?.id || '';
+        scene.pov = povIdFor(p, sc.pov, `${scene.title}\n${scene.summary}`) || findChar(p, String(sc.pov || ''), true)?.id || '';
         scene.threads = threadIds(p, [].concat(sc.threads || []));
         scene.major = sc.major !== false;
         [].concat(sc.covers || []).forEach(n => { const ev = tl[Number(n) - 1]; if (ev && !ev.backstory) ev.chapterId = ch.id; });
@@ -275,6 +278,7 @@ export async function fillGaps(p, rerender) {
       const at = scenes[Math.max(0, Math.min(scenes.length - 1, isNaN(idx) ? scenes.length - 1 : idx))];
       return { ...x, afterId: at?.scene.id, afterTitle: at ? `${at.chapter.title} / ${at.scene.title}` : '', on: true };
     });
+    await holdTellers(p, s.proposals);
     if (!s.proposals.length) toast('The AI found no gaps this time. Try adding a direction.');
   } catch (e) { toast(e.message, 'error'); }
   s.busy = null; rerender();
@@ -288,7 +292,7 @@ export function applyGaps(p, rerender) {
     const loc = allScenes(p).find(x => x.scene.id === g.afterId);
     const scene = newScene(g.title);
     scene.summary = g.summary;
-    scene.pov = findChar(p, g.pov, false)?.id || '';
+    scene.pov = povIdFor(p, g.pov, `${g.title}\n${g.summary}`, loc?.scene.pov);
     scene.threads = threadIds(p, g.threads);
     scene.gap = true;
     if (loc) loc.chapter.scenes.splice(loc.chapter.scenes.indexOf(loc.scene) + 1, 0, scene);

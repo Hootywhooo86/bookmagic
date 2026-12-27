@@ -16,6 +16,7 @@ import { KINDS, layerRows, addCouple, removeCouple, swapPerson, otherCouples, ha
 import { stepsBar } from './guide.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 import { fold, foldAll, openFold } from './fold.js';
+import { tellersCard, handleTellerClick } from './povview.js';
 
 export const STAGES = ['Strangers', 'Noticing', 'Flirting', 'First kiss', 'Hooked up', 'Jealousy or conflict', 'Falling', 'Committed'];
 export const PACES = [
@@ -218,6 +219,8 @@ export function renderRelations(main, p) {
       </div>` : ''}
     </section>
 
+    ${tellersCard(p, { short: true })}
+
     ${rows.length ? `
     <section class="velvet card" ${fold('rel-board')}>
       <div class="row-between"><h2 class="display sm">The board</h2>
@@ -302,6 +305,7 @@ export function renderRelations(main, p) {
     setTimeout(() => document.querySelector('.love-edit')?.scrollIntoView({ block: 'center' }), 150);
   };
   main.onclick = async e => {
+    if (handleTellerClick(e, p, rerender)) return;
     if (await handleHowClick(e, rerender)) return;
     const b = e.target.closest('[data-rel]');
     if (!b || b.tagName === 'SELECT') return;

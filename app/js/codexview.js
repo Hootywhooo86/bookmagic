@@ -7,10 +7,9 @@ import { howBox } from './help.js';
 import { mountDevelop } from './develop.js';
 import { rolesFor, ROLES, roleLabel } from './roles.js';
 import { extrasBox, extrasClick } from './coach.js';
-import { narrationById } from './setup.js';
+import { povStyle } from './pov.js';
 import { fold } from './fold.js';
 
-const povStyle = p => narrationById(p.narration?.style)?.pov || 'multi';
 
 export function renderCodex(main, p, entryId) {
   const q = (state.ui.codexFilter || '').toLowerCase();
@@ -75,7 +74,7 @@ export function renderCodex(main, p, entryId) {
     if (sr && entry) {
       const pv = povStyle(p);
       if (sr.dataset.setRole === 'pov' && pv === 'single') p.codex.forEach(x => { if (x !== entry && x.role === 'pov') x.role = 'main'; });
-      entry.role = sr.dataset.setRole;
+      entry.role = sr.dataset.setRole; delete entry.wasRole;
       if (['bg', 'second'].includes(entry.role) && p.seriesId) entry.shared = true;
       touch(p); return renderCodex(main, p, entry.id);
     }

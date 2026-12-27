@@ -17,6 +17,8 @@ import { featureOn } from './app.js';
 import { enablePlanDrag, nameButton, handleRenameClick } from './plandrag.js';
 import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 import { fold, foldAll } from './fold.js';
+import { chooseTeller, tellerOptions } from './pov.js';
+import { tellersCard, handleTellerClick, handleTellerInput } from './povview.js';
 import { chapterCue, chapterName, chapterPanel, handleChapterClick, handleChapterInput, handleChapterKey, handleChapterSubmit } from './chapterplan.js';
 
 // The way from the plan to the book: one button that starts at the first unwritten scene.
@@ -86,6 +88,7 @@ export function renderPlan(main, p) {
       'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
       '<b>Book layout</b> shows the whole set: singles, duets and trilogies, how long each book is, and which months it covers.',
       'Too much at once? Press the <b>arrow</b> beside any heading, act or chapter to close it, and again to open it. Bookmagic remembers what you left open.',
+      '<b>Who tells the story?</b> Click your POV characters. Nobody else gets chapters from their point of view. To change one scene, use the name on its card.',
       'Type in a card to write a short summary of what happens. It saves as you type.',
       '<b>Click a chapter</b> to open it and change it. Say what you want in it, have the AI look for plot holes, or pick from its options. Then it changes the cards to match, and you see every change first.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
@@ -97,6 +100,7 @@ export function renderPlan(main, p) {
       'Happy with the plan? Press <b>Write my book</b> at the top. It can write one chapter at a time, or the whole book.',
     ])}
     ${foldAll()}
+    ${tellersCard(p)}
     ${layoutView(p)}
     ${storyMap(p)}
     ${timelineView(p)}
@@ -124,7 +128,6 @@ export function renderPlan(main, p) {
             ${chapterPanel(p, c)}
             <div class="cards">
               ${c.scenes.map(s => {
-                const pov = p.codex.find(e => e.id === s.pov);
                 const dim = povFilter && s.pov !== povFilter;
                 return `
                 <article class="scard velvet ${dim ? 'dim' : ''}" data-scene="${s.id}" ${pen(s.pov)}>
@@ -133,7 +136,7 @@ export function renderPlan(main, p) {
                     ${nameButton('scene', s)}
                     <span class="chip st-${esc(String(s.status).toLowerCase())}">${esc(s.status)}</span>
                   </header>
-                  <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}${pov ? `<b class="pov">${esc(pov.name)}</b>` : 'No POV'} · ${fmt(s.words)} words</div>
+                  <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}<select class="pov pov-sel" data-pov-for="${s.id}" aria-label="Who tells ${esc(s.title)}" title="Click to change who tells this scene">${tellerOptions(p, s.pov, esc)}</select> · ${fmt(s.words)} words</div>
                   ${threadChips(p, s)}
                   <textarea class="field plain" rows="4" data-summary="${s.id}" placeholder="What happens here?">${esc(s.summary)}</textarea>
                   <div class="row-actions">
@@ -163,6 +166,7 @@ export function renderPlan(main, p) {
 
   main.oninput = e => {
     const t = e.target;
+    if (handleTellerInput(e)) return;
     if (handleChapterInput(e, p)) return;
     if (handleLayoutInput(e, p)) return;
     if (handleStoryInput(e, p)) { if (t.dataset.storyLen) refreshLayout(p); return; }
@@ -178,7 +182,13 @@ export function renderPlan(main, p) {
     if (handleLayoutChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleTimelineChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleCalendarChange(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
-    if (t.dataset.told) { p.narration = { ...(p.narration || { tense: 'past' }), [t.dataset.told]: t.value }; touch(p); return; }
+    if (t.dataset.povFor) {
+      const s = findScene(p, t.dataset.povFor).scene;
+      chooseTeller(p, s, t.value); touch(p);
+      if (s.povOk) toast(`Only this scene. To give ${p.codex.find(x => x.id === s.pov).name} more, click them under Who tells the story.`);
+      const y = scrollY; renderPlan(main, p); scrollTo(0, y); return;
+    }
+    if (t.dataset.told) { p.narration = { ...(p.narration || { tense: 'past' }), [t.dataset.told]: t.value }; touch(p); const y = scrollY; renderPlan(main, p); scrollTo(0, y); return; }
     if (t.dataset.statusFor) { findScene(p, t.dataset.statusFor).scene.status = t.value; touch(p); renderPlan(main, p); }
     if (t.dataset.plan === 'chapters') { setChapters(p, t.value); touch(p); const y = scrollY; renderPlan(main, p); scrollTo(0, y); toast('The number of chapters is set. Build the plan again to plan that many.'); return; }
     if (t.dataset.plan === 'pov') { state.ui.povFilter = t.value; renderPlan(main, p); }
@@ -186,6 +196,7 @@ export function renderPlan(main, p) {
   };
   main.onsubmit = e => { handleChapterSubmit(e, p); };
   main.onclick = async e => {
+    if (handleTellerClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleChapterClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleSplitClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleLayoutClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
