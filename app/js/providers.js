@@ -29,6 +29,7 @@ export const BADGES = {
   polish: { emoji: '✏', label: 'Final polish', task: 'polish' },
   memory: { emoji: '📋', label: 'Memory & summaries', task: 'memory' },
   plan: { emoji: '🧠', label: 'Planning & chat', task: 'chat' },
+  check: { emoji: '🔎', label: 'Catching mistakes', task: 'check' },
   voice: { emoji: '🎯', label: 'Voice checks', task: 'voice' },
   cheap: { emoji: '💰', label: 'Cheap for its quality' },
 };
@@ -57,7 +58,7 @@ export const PROVIDERS = [
       { id: 'z-ai/glm-5.3', label: 'GLM 5.3 (good banter and action, cheap)', tags: ['spicy', 'value'], good: ['action', 'banter', 'cheap'], checked: true },
       { id: 'z-ai/glm-5.3-flash', label: 'GLM 5.3 Flash (fast, keeps a story moving)', tags: ['spicy', 'value', 'fast'], good: ['action', 'banter', 'cheap'], checked: true },
       { id: 'x-ai/grok-4.7', label: 'Grok 4.7 (no extra filter)', tags: ['spicy'], good: ['dark'], checked: true },
-      { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (finest prose of the open models, few refusals)', tags: ['spicy'], good: ['spicy', 'group', 'slow', 'polish'], checked: true },
+      { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (finest prose of the open models, few refusals)', tags: ['spicy'], good: ['spicy', 'group', 'slow', 'polish', 'check'], checked: true },
       { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro (richer prose)', tags: ['spicy'], good: ['spicy', 'group'], checked: false },
       { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (plays dark, mature drama fully)', tags: ['spicy'], good: ['dark', 'spicy', 'romance'], checked: false },
       { id: 'nousresearch/hermes-4-405b', label: 'Hermes 4 405B (emotional, stays in the moment, few refusals)', tags: ['spicy'], good: ['romance', 'spicy'], checked: true },
@@ -216,6 +217,7 @@ export function baseUrlFor(provider, settings) {
 
 // The model the app would pick for a task when the writer has not chosen one.
 export function suggestedModel(settings, task) {
+  if (task === 'check') return readerFor(settings);
   if (task === 'romance' || task === 'polish' || task === 'memory') {
     // Romance: Hermes 4 405B; Final polish: GLM 5.4; Memory: DeepSeek V4.1 Flash (all through OpenRouter).
     const or = PROVIDERS.find(p => p.id === 'openrouter');
@@ -286,4 +288,22 @@ export function suggestedModel(settings, task) {
     if (m) return { provider: p.id, model: m.id };
   }
   return null;
+}
+
+// The read-through's AI: one that did not write the text (avoid: model ids that did), and that reads adult scenes.
+const READERS = ['z-ai/glm-5.4', 'x-ai/grok-4.7', 'deepseek/deepseek-v4.1-flash'];
+export function readerFor(settings, avoid = []) {
+  const or = providerById('openrouter');
+  if (isConnected(or, settings)) {
+    const live = settings.providers.openrouter?.liveModels;
+    const id = READERS.find(id => !avoid.some(a => a.startsWith(id)) && (!live?.length || live.includes(id)));
+    if (id) return { provider: 'openrouter', model: id };
+  }
+  const on = PROVIDERS.filter(p => isConnected(p, settings)).sort((a, b) => (a.adult === 'no') - (b.adult === 'no'));
+  for (const p of on) {
+    const list = modelsFor(p, settings).filter(m => !m.missing && !avoid.includes(m.id));
+    const m = ['best', 'deep', 'value'].map(t => list.find(m => m.tags.includes(t))).find(Boolean) || list[0];
+    if (m) return { provider: p.id, model: m.id };
+  }
+  return avoid.length ? readerFor(settings) : null;
 }

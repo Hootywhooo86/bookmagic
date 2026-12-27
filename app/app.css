@@ -1103,3 +1103,13 @@ html[data-theme="light"] .modal-back{background:rgba(43,37,33,.28);}
 .plan-check li{display:flex; gap:10px;}
 .plan-check li>span{color:var(--gold);}
 .plan-check .bad{margin-top:2px;}
+.check-what{margin:10px 0;}
+.check-head{padding-bottom:12px;}
+.check-scene{margin-top:12px;}
+.slip .chip{display:inline-block; margin:0 6px 4px 0;}
+.slip .slip-problem{color:var(--champagne);}
+.slip .row-actions{flex-wrap:wrap; margin-top:6px;}
+.check-fine summary{cursor:pointer;}
+.check-fine p{margin-top:8px;}
+.ptabs button{min-width:0; letter-spacing:.1em;}
+[data-check="start"], [data-check="stop"]{margin:10px 0;}

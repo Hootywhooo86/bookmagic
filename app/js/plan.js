@@ -20,15 +20,20 @@ import { fold, foldAll } from './fold.js';
 
 // The way from the plan to the book: one button that starts at the first unwritten scene.
 function writeCard(p) {
-  if (!featureOn('autopilot')) return '';
   const b = bookProgress(p);
-  if (!b.todo) return '';
+  const check = featureOn('check') && b.written ? `<button class="btn ${b.todo && featureOn('autopilot') ? 'btn-outline' : 'btn-gold'}" data-plan="check-book">🔎 Check for mistakes</button>` : '';
+  if (!featureOn('autopilot') || !b.todo) return check && `
+    <section class="velvet card write-book">
+      <div class="grow"><h2 class="display sm">Read it through</h2>
+        <p class="small">A second AI reads your book and lists slips, loose ends and facts that don't match your Codex and plan. Nothing changes until you say so, and you see a rough cost first.</p></div>
+      ${check}
+    </section>`;
   const all = b.written + b.todo;
   return `
     <section class="velvet card write-book">
       <div class="grow"><h2 class="display sm">${b.written ? 'Carry on with your book' : 'Ready to write your book?'}</h2>
         <p class="small">${b.written ? `${fmt(b.written)} of ${fmt(all)} scenes are written. The AI picks up at the first one that isn't.` : 'The AI reads all your planning and writes the book for you, scene by scene. Then you edit it, or highlight any part to have it written again.'}</p></div>
-      <button class="btn btn-gold" data-plan="write-book">✦ ${b.written ? 'Keep writing my book' : 'Write my book'}</button>
+      <button class="btn btn-gold" data-plan="write-book">✦ ${b.written ? 'Keep writing my book' : 'Write my book'}</button>${check}
     </section>`;
 }
 
@@ -196,6 +201,9 @@ export function renderPlan(main, p) {
       if (!next) return;
       state.ui.writeBook = p.id;
       go(`#/b/${p.id}/write/${next}`);
+    } else if (op === 'check-book') {
+      state.ui.checkBook = p.id;
+      go(`#/b/${p.id}/write`);
     } else if (op === 'add-scene') {
       const ch = p.acts.flatMap(a => a.chapters).find(c => c.id === b.dataset.id);
       ch.scenes.push(newScene(`Scene ${ch.scenes.length + 1}`)); touch(p); renderPlan(main, p);
