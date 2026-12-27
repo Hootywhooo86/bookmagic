@@ -63,6 +63,13 @@ export function arcsBlock(p, focus) {
   }).join('\n')}`;
 }
 
+// Storylines whose people are not in this scene, in a line each, so nothing written here contradicts them.
+export function arcsElsewhere(p, focus) {
+  const cast = new Set(focus.cast.map(e => e.id));
+  return arcsOf(p).filter(a => filled(a) && people(p, a).length && !carriers(p, a).some(e => cast.has(e.id)))
+    .map(a => `- ${nameLine(p, a)}: ${[a.text.trim(), ...a.points.map(x => x.text.trim())].filter(Boolean).join(' / ').slice(0, 400)}`);
+}
+
 // ---------- plot points from the AI ----------
 function ideasPrompt(p, a, context) {
   return {

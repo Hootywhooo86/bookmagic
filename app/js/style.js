@@ -28,6 +28,7 @@ At least one strong sensory anchor in every scene.
 It ends on a hook, a question or heat.`;
 
 export function blendBlock(p) { return ensureStyle(p).blend === false ? '' : BLEND; }
+import { wholeBook } from './prompts.js';
 import { tasteBlock, marksForSheet, markCard, handleMarkClick, ensureMarks, renderReader } from './taste.js';
 import { laddersCard, handleLadderClick, handleLadderChange } from './ladder.js';
 import { fold, foldAll } from './fold.js';
@@ -256,7 +257,7 @@ function mustCheckPrompt(p, ch) {
   const musts = (s.musts || '').split('\n').map(x => x.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
   return {
     system: 'You are a sharp, kind developmental and line editor of commercial romance. You check a chapter against the author\'s own checklist and point to exact passages. Reply with JSON only.',
-    messages: [{ role: 'user', content: `THE CHAPTER: ${ch.title}\n"""\n${text}\n"""\n\n${musts.length ? `THE AUTHOR'S CHECKLIST (every chapter must):\n${musts.map((m, i) => `${i + 1}. ${m}`).join('\n')}\n\nFor each item: is it there (yes, partly, no), where (quote a few words), and if not fully, one concrete way to add it in this chapter.\n\n` : ''}${s.blend === false ? '' : `BLEND CHECK: find up to 5 places where the writing goes in blocks (a run of pure action, then a separate block of inner thought or feeling, or dialogue with no reaction). Quote the first few words of each and say how to weave it.\n\n`}Return JSON exactly like: {"summary":"one line","musts":[{"item":"...","ok":"yes|partly|no","where":"...","fix":"..."}],"blocks":[{"quote":"...","fix":"..."}]}` }],
+    messages: [{ role: 'user', content: `${wholeBook(p, { talk: false })}\n\nEverything you suggest must fit all of that.\n\nTHE CHAPTER: ${ch.title}\n"""\n${text}\n"""\n\n${musts.length ? `THE AUTHOR'S CHECKLIST (every chapter must):\n${musts.map((m, i) => `${i + 1}. ${m}`).join('\n')}\n\nFor each item: is it there (yes, partly, no), where (quote a few words), and if not fully, one concrete way to add it in this chapter.\n\n` : ''}${s.blend === false ? '' : `BLEND CHECK: find up to 5 places where the writing goes in blocks (a run of pure action, then a separate block of inner thought or feeling, or dialogue with no reaction). Quote the first few words of each and say how to weave it.\n\n`}Return JSON exactly like: {"summary":"one line","musts":[{"item":"...","ok":"yes|partly|no","where":"...","fix":"..."}],"blocks":[{"quote":"...","fix":"..."}]}` }],
   };
 }
 

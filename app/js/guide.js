@@ -75,7 +75,7 @@ export function planCheck(p) {
       [noNotes.length && `nothing written about ${some(noNotes)}`, unused.length && `not in any planned scene: ${some(unused)}`].filter(Boolean).join('; ')),
     (rows.length || isLoveStory(p)) && row('love', 'Relationships', rows.length && some(rows.map(r => r.label), 6), noDyn.length ? `no dynamic or story yet for ${some(noDyn)}` : ''),
     row('layers', 'Layers', layers.length && layers.join(', '), looseArcs(p) ? 'a storyline has nobody picked for it' : ''),
-    row('plan', 'Timeline', time.length && count(time.length, 'moment'), loose ? `${count(loose, 'moment has', 'moments have')} no chapter yet, so the AI won't know when to use ${loose === 1 ? 'it' : 'them'}` : ''),
+    row('plan', 'Timeline', time.length && count(time.length, 'moment'), loose ? `${count(loose, 'moment has', 'moments have')} no chapter yet, so the AI has to guess where ${loose === 1 ? 'it goes' : 'they go'}` : ''),
     row('style', 'Style', style.length && style.join(', ')),
   ].filter(Boolean);
 }

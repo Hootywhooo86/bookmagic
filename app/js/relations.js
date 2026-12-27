@@ -10,7 +10,7 @@ import { allScenes, htmlToText, newScene, uid } from './store.js';
 import { countMentions } from './codex.js';
 import { relevant } from './focus.js';
 import { completeText, completeJson, parseJsonLoose, pickModel } from './ai.js';
-import { bookSystem, codexForPlanning } from './prompts.js';
+import { bookSystem, codexForPlanning, wholeBook } from './prompts.js';
 import { howBox, handleHowClick } from './help.js';
 import { KINDS, layerRows, addCouple, removeCouple, swapPerson, otherCouples, hasPlan } from './couples.js';
 import { stepsBar } from './guide.js';
@@ -126,7 +126,7 @@ function outline(p) {
 function setupsPrompt(p) {
   return {
     system: bookSystem(p, ROLE),
-    messages: [{ role: 'user', content: `LOVE INTERESTS: ${lovers(p).map(e => e.name).join(', ')}\nLEAD: ${leadOf(p)?.name || 'the narrator'}\n${otherCouples(p)}\n\nTHE PLAN, BY CHAPTER:\n${outline(p)}\n\nList the setups: big moments that should have consequences later (a hookup, a lie, a betrayal, a secret, a promise). For each, give the chapter, and what it leads to if the plan already shows it (with that chapter), or an empty list if nothing pays it off yet.\n\nReturn JSON exactly like: {"setups":[{"cause":"...","chapter":"C2","effects":[{"text":"...","chapter":"C4"}]}]}` }],
+    messages: [{ role: 'user', content: `LOVE INTERESTS: ${lovers(p).map(e => e.name).join(', ')}\nLEAD: ${leadOf(p)?.name || 'the narrator'}\n${otherCouples(p)}\n\n${codexForPlanning(p, { max: 15000 })}\n\nTHE PLAN, BY CHAPTER:\n${outline(p)}\n\nList the setups: big moments that should have consequences later (a hookup, a lie, a betrayal, a secret, a promise). For each, give the chapter, and what it leads to if the plan already shows it (with that chapter), or an empty list if nothing pays it off yet.\n\nReturn JSON exactly like: {"setups":[{"cause":"...","chapter":"C2","effects":[{"text":"...","chapter":"C4"}]}]}` }],
   };
 }
 
@@ -134,7 +134,7 @@ function followPrompt(p, s) {
   const chs = chaptersOf(p);
   return {
     system: bookSystem(p, ROLE),
-    messages: [{ role: 'user', content: `LOVE INTERESTS: ${lovers(p).map(e => `${e.name} (${stageAt(p, e.id, s.chapterId) || 'Strangers'})`).join(', ')}\n${otherCouples(p)}\n\n${codexForPlanning(p)}\n\nTHE PLAN, BY CHAPTER:\n${outline(p)}\n\nTHIS HAPPENS in ${chs.find(c => c.id === s.chapterId)?.title || 'the book'}:\n${s.cause}\n${s.effects.length ? `Already planned to follow: ${s.effects.map(f => f.text).join('; ')}\n` : ''}\nSuggest 4 different consequences that should follow, each rippling through the other love interests (jealousy, rivalry, protectiveness, a confrontation, a secret kept, a make-up). Each gets a 1 to 2 sentence description and the chapter tag it fits best (after the setup).\n\nReturn JSON exactly like: {"options":[{"text":"...","chapter":"C4"}]}` }],
+    messages: [{ role: 'user', content: `LOVE INTERESTS: ${lovers(p).map(e => `${e.name} (${stageAt(p, e.id, s.chapterId) || 'Strangers'})`).join(', ')}\n${otherCouples(p)}\n\n${wholeBook(p, { plan: false })}\n\nTHE PLAN, BY CHAPTER:\n${outline(p)}\n\nTHIS HAPPENS in ${chs.find(c => c.id === s.chapterId)?.title || 'the book'}:\n${s.cause}\n${s.effects.length ? `Already planned to follow: ${s.effects.map(f => f.text).join('; ')}\n` : ''}\nSuggest 4 different consequences that should follow, each rippling through the other love interests (jealousy, rivalry, protectiveness, a confrontation, a secret kept, a make-up). Each gets a 1 to 2 sentence description and the chapter tag it fits best (after the setup).\n\nReturn JSON exactly like: {"options":[{"text":"...","chapter":"C4"}]}` }],
   };
 }
 

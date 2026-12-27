@@ -7,9 +7,8 @@
 import { state, $, esc, touch, toast } from './app.js';
 import { uid, htmlToText } from './store.js';
 import { completeText, parseJsonLoose, pickModel } from './ai.js';
-import { bookSystem } from './prompts.js';
+import { bookSystem, wholeBook } from './prompts.js';
 import { chaptersOf } from './relations.js';
-import { layoutForPlanning } from './layout.js';
 import { fold } from './fold.js';
 
 const C = () => (state.ui.cal ||= {});
@@ -283,7 +282,7 @@ async function suggestDates(p, rerender) {
   try {
     const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 3000,
       system: bookSystem(p, 'You are a continuity planner who places a novel\'s chapters on a real calendar. Reply with JSON only.'),
-      messages: [{ role: 'user', content: `The book starts on ${c.start || '(pick a sensible start date)'}.${c.school || c.setting ? ` Setting: ${[c.school, c.setting].filter(Boolean).join(', ')}.` : ''}\n\nREAL DATES TO RESPECT:\n${rulesText(p)}${layoutForPlanning(p) ? `\n\n${layoutForPlanning(p)}` : ''}\n\nCHAPTERS (keep any date already given):\n${chaptersText(p)}\n\nGive every chapter a date in story order, so each event lands when it can really happen (games in season, parties on the right holiday, exams in exam weeks). Leave sensible gaps; a chapter may span a few days. Reply exactly like: {"chapters":[{"n":1,"date":"YYYY-MM-DD","end":"YYYY-MM-DD or empty","why":"one short line"}]}` }] });
+      messages: [{ role: 'user', content: `The book starts on ${c.start || '(pick a sensible start date)'}.${c.school || c.setting ? ` Setting: ${[c.school, c.setting].filter(Boolean).join(', ')}.` : ''}\n\nREAL DATES TO RESPECT:\n${rulesText(p)}\n\n${wholeBook(p, { plan: false })}\n\nCHAPTERS (keep any date already given):\n${chaptersText(p)}\n\nGive every chapter a date in story order, so each event lands when it can really happen (games in season, parties on the right holiday, exams in exam weeks). Leave sensible gaps; a chapter may span a few days. Reply exactly like: {"chapters":[{"n":1,"date":"YYYY-MM-DD","end":"YYYY-MM-DD or empty","why":"one short line"}]}` }] });
     const list = parseJsonLoose(out)?.chapters || [];
     let n = 0;
     for (const it of list) {
@@ -303,7 +302,7 @@ async function aiCheck(p, rerender) {
   try {
     const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 3000,
       system: bookSystem(p, 'You are a sharp continuity editor who checks a novel against the real calendar and real-world schedules (school terms, holidays, sports seasons, weather, daylight). Reply with JSON only.'),
-      messages: [{ role: 'user', content: `${calendarForPlanning(p)}\n\nCHAPTERS:\n${chaptersText(p, true)}\n\nFind every place where the timing does not work: an event out of its real season, a holiday on the wrong date, a sport played when it isn't in season (including real practice and game schedules), exams or breaks in the wrong weeks, weather or daylight wrong for the date and place, "two weeks later" that doesn't match the dates, characters in two places at once, or too little time for something to happen. Only real problems. For each give the chapter tag, the problem in one sentence, and a fix in one sentence.\n\nReply exactly like: {"problems":[{"chapter":"C3","problem":"...","fix":"..."}]}` }] });
+      messages: [{ role: 'user', content: `${wholeBook(p, { plan: false })}\n\nCHAPTERS:\n${chaptersText(p, true)}\n\nFind every place where the timing does not work: an event out of its real season, a holiday on the wrong date, a sport played when it isn't in season (including real practice and game schedules), exams or breaks in the wrong weeks, weather or daylight wrong for the date and place, "two weeks later" that doesn't match the dates, characters in two places at once, or too little time for something to happen. Only real problems. For each give the chapter tag, the problem in one sentence, and a fix in one sentence.\n\nReply exactly like: {"problems":[{"chapter":"C3","problem":"...","fix":"..."}]}` }] });
     const list = parseJsonLoose(out)?.problems || [];
     const chs = chaptersOf(p);
     C().ai = list.map(x => ({ ch: chs[Number(String(x.chapter || '').replace(/\D/g, '')) - 1]?.title || x.chapter || '', problem: x.problem, fix: x.fix }));
