@@ -143,8 +143,7 @@ export function renderSettings(main) {
   main.innerHTML = `
   <div class="settings wrap-wide">
     <div class="page-head">
-      <div class="eyebrow label">AI settings</div>
-      <h1 class="display">Bring your own AI</h1>
+      <h1 class="display">AI settings</h1>
       <p class="lede">Connect any provider with your own key. Bookmagic sends your words straight from this browser to the provider you choose.</p>
       ${!signedIn() ? '<div class="hint velvet small"><div><b>Save these settings to your account:</b> <a href="#/account">sign in</a> and every provider, model choice and setting here follows you to your other computers.</div></div>'
         : '<p class="muted small"><span class="good">☁ Saved to your account</span>, keys included (stored encrypted). They load by themselves on any device where you sign in.</p>'}

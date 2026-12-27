@@ -111,17 +111,22 @@ export function renderWrite(main, p, sceneId) {
           <button data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
           <button data-cmd="break" title="Insert a scene break">⁂</button>
           <span class="sep"></span>
-          <button data-cmd="highlight" class="${state.ui.noHighlight ? '' : 'on'}" title="Underline Codex names in the text">Codex marks</button>
-          <button data-cmd="focus" title="Hide the side panels">Focus</button>
-          ${featureOn('readAloud') && canSpeak() ? '<button data-cmd="read-aloud" title="Read this scene out loud, a voice per character">Read aloud</button>' : ''}
-          <span class="grow"></span>
-          <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">Find the word</button>
           <button data-cmd="heat" class="heat-btn" id="heat-btn" title="Click to switch Banter, Slow burn, Romance, Steamy, Action, Dark (Ctrl+Shift+B slow burn, Ctrl+Shift+L romance, Ctrl+Shift+H steamy, Ctrl+Shift+F action, Ctrl+Shift+K dark). Only the AI model changes; the beats, voice and story so far stay the same.">Banter</button>
           <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">Continue</button>
           <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">Rewrite</button>
-          <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">Do [notes]</button>
-          <button data-cmd="ai-fix" class="gold" title="Correct something once and fix it across the chapter or book">Fix everywhere</button>
-          ${featureOn('check') ? '<button data-cmd="check" class="gold" title="A second AI reads a page, a chapter or the whole book and lists mistakes">Check</button>' : ''}
+          <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">Find the word</button>
+          <span class="menu-wrap">
+            <button data-tools aria-expanded="false" aria-controls="tools-menu">More tools</button>
+            <span class="menu tools-menu" id="tools-menu" hidden>
+              ${tool('ai-brackets', 'Do [notes]', 'Carries out every [note in square brackets] in this scene')}
+              ${tool('ai-fix', 'Fix everywhere', 'Correct something once, across the chapter or book')}
+              ${featureOn('check') ? tool('check', 'Check', 'A second AI lists mistakes in a page, a chapter or the book') : ''}
+              ${featureOn('readAloud') && canSpeak() ? tool('read-aloud', 'Read aloud', 'Reads this scene out, with a voice for each character') : ''}
+              ${tool('highlight', 'Codex marks', 'Underlines Codex names in the text', state.ui.noHighlight ? '' : 'on')}
+              ${tool('focus', 'Focus', 'Hides the side panels')}
+            </span>
+          </span>
+          <span class="grow"></span>
           ${featureOn('autopilot') ? '<button data-cmd="autopilot" class="gold" title="The AI writes a chapter, or the whole book, from your plan">Write my book</button>' : ''}
         </div>
         <div class="mood-tip" id="mood-tip" hidden></div>
@@ -148,6 +153,7 @@ export function renderWrite(main, p, sceneId) {
 }
 
 const cur = () => findScene(W.p, W.sceneId);
+const tool = (cmd, name, does, cls = '') => `<button data-cmd="${cmd}" class="${cls}"><b>${name}</b><span>${does}</span></button>`;
 
 // ---------- first-visit guide ----------
 function renderWelcome() {
@@ -233,7 +239,7 @@ function openScene(id) {
   W.sceneId = id;
   const { act, chapter, scene } = cur();
   $('#editor-head').innerHTML = `
-    <div class="crumbs label">${esc(act.title)}  ${esc(chapter.title)}${chapterDateLabel(W.p, chapter.id) ? `  📅 ${esc(chapterDateLabel(W.p, chapter.id))}` : ''}</div>
+    <div class="crumbs label">${esc(act.title)} / ${esc(chapter.title)}${chapterDateLabel(W.p, chapter.id) ? `  📅 ${esc(chapterDateLabel(W.p, chapter.id))}` : ''}</div>
     <input class="scene-title display" id="scene-title" value="${esc(scene.title)}" aria-label="Scene title" title="Click to rename this scene">
     <span class="edit-cue">✎ Click the title to rename this scene</span>`;
   const ed = $('#editor');
@@ -345,7 +351,7 @@ function markBrackets() {
   }
   if (vague.length) CSS.highlights.set('vague-word', new Highlight(...vague)); else CSS.highlights.delete('vague-word');
   W.vague = vague.length;
-  const b = $('[data-cmd="ai-brackets"]');
+  const b = $('[data-cmd="ai-brackets"] b');
   if (b) b.textContent = ranges.length ? `Do [notes] (${ranges.length})` : 'Do [notes]';
 }
 
@@ -1098,18 +1104,21 @@ function bindWrite(main) {
   });
 
   // Pressing one of these must not lose the highlighted part: it may be what the author wants checked.
-  main.addEventListener('mousedown', e => { if (e.target.closest('button[data-check], [data-cmd="check"], [data-ptab]')) e.preventDefault(); });
+  main.addEventListener('mousedown', e => { if (e.target.closest('button[data-check], [data-tools], .tools-menu, [data-ptab]')) e.preventDefault(); });
 
   main.addEventListener('click', async e => {
     const t = e.target;
     const p = W.p;
     if (t.closest('[data-balance]')) return openBalance(p, cur().chapter.id);
+    const tools = $('#tools-menu'), toolsBtn = t.closest('[data-tools]');
+    if (tools) { tools.hidden = !(toolsBtn && tools.hidden); $('[data-tools]').setAttribute('aria-expanded', String(!tools.hidden)); }
+    if (toolsBtn) return;
     const cmd = t.closest('[data-cmd]')?.dataset.cmd;
     if (cmd) {
       e.preventDefault();
       if (cmd === 'bold' || cmd === 'italic') { ed.focus(); document.execCommand(cmd); onEditorInput(); }
       else if (cmd === 'break') { ed.focus(); document.execCommand('insertHTML', false, '<p class="scene-break">⁂</p><p><br></p>'); onEditorInput(); }
-      else if (cmd === 'highlight') { state.ui.noHighlight = !state.ui.noHighlight; t.classList.toggle('on', !state.ui.noHighlight); refreshMarks(); }
+      else if (cmd === 'highlight') { state.ui.noHighlight = !state.ui.noHighlight; t.closest('[data-cmd]').classList.toggle('on', !state.ui.noHighlight); refreshMarks(); }
       else if (cmd === 'focus') { document.body.classList.toggle('focus-mode'); }
       else if (cmd === 'heat') { setMood(nextMood()); }
       else if (cmd === 'read-aloud') { startReading(p, cur().scene, ed); }

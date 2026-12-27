@@ -330,8 +330,7 @@ export function renderLayers(main, p) {
 
   main.innerHTML = `
   <div class="relpage layerpage wrap-wide">
-    <div class="eyebrow label">Layers</div>
-    <h1 class="display">Brainstorm the layers</h1>
+    <h1 class="display">Layers</h1>
     ${stepsBar(p, 'layers')}
     ${howBox('layers', 'What is this page?', [
       'In a harem book the relationships stack up: she is with several of them, and <b>they get together with each other</b> too. This is where you work out every layer.',

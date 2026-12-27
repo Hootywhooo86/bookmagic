@@ -182,7 +182,6 @@ export function renderBackup(main) {
   const words = state.projects.reduce((n, p) => n + p.acts.flatMap(a => a.chapters.flatMap(c => c.scenes)).reduce((k, s) => k + (s.words || 0), 0), 0);
   main.innerHTML = `
   <div class="backup-page wrap-wide">
-    <div class="eyebrow label">Keep your writing safe</div>
     <h1 class="display">Backups</h1>
     <p class="lede">Your books are saved inside this browser as you type. That is fast and private, but if the browser's data is cleared, or you change computers, they would be gone. Backups keep a copy as a file you own.</p>
 

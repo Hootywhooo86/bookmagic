@@ -191,8 +191,7 @@ export function renderRelations(main, p) {
 
   main.innerHTML = `
   <div class="relpage wrap-wide">
-    <div class="eyebrow label">Relationships</div>
-    <h1 class="display">Every relationship, at a glance</h1>
+    <h1 class="display">Relationships</h1>
     ${stepsBar(p, 'love')}
     ${howBox('rel', 'What is this page?', [
       'Each relationship gets a <b>lane</b>. Chapters run left to right. A filled square means they are in that chapter.',
