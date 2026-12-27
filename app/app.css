@@ -1227,3 +1227,11 @@ body.ap-on .write-now{display:none;}
 #main .book-score.card{border-top:0; padding:14px 0; text-align:left;}
 .book-tools summary, .series-new > summary{list-style:none;}
 .book-tools summary::-webkit-details-marker, .series-new > summary::-webkit-details-marker{display:none;}
+/* Plan: a new direction for several chapters (stretch.js) */
+.stretch{scroll-margin-top:90px;}
+.stretch-pick{flex-wrap:wrap;}
+.stretch-pick select{max-width:260px;}
+.stretch textarea.field{width:100%; font-family:var(--body); line-height:1.5;}
+.stretch-ideas, .stretch-aims{margin-top:12px;}
+.stretch details{margin-top:6px;}
+.stretch summary{cursor:pointer;}

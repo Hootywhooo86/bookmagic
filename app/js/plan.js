@@ -20,6 +20,7 @@ import { fold, foldAll } from './fold.js';
 import { addAct, addChapter, addEnd, dropOldChapterLinks, endButtons, endLine, endsSwitches, handleEndChange } from './ends.js';
 import { hasPlan } from './couples.js';
 import { chooseTeller, tellerOptions } from './pov.js';
+import { stretchView, handleStretchClick, handleStretchInput } from './stretch.js';
 import { tellersCard, handleTellerClick, handleTellerInput } from './povview.js';
 import { chapterCue, chapterName, chapterPanel, showChapter, handleChapterClick, handleChapterChange, handleChapterInput, handleChapterKey, handleChapterSubmit } from './chapterplan.js';
 
@@ -118,6 +119,7 @@ export function renderPlan(main, p) {
       'To delete a chapter, press <b>✕</b> beside its name, or open it and press <b>Delete this chapter</b>. It asks first, and keeps a copy under Drafts.',
       'Type in a card to write a short summary of what happens. It saves as you type.',
       '<b>Click a chapter</b> to open it and change it. Say what you want in it, have the AI look for plot holes, or pick from its options. Then it changes the cards to match, and you see every change first.',
+      'Several chapters not going the way you want? Use <b>Change the direction of several chapters</b>, just above your acts. Pick the first and last one and say what you want in your own words. The AI works out what happens in each chapter.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
       'Click an act or scene name to change it. A chapter\'s name is changed inside the opened chapter.',
       'Drag a card to move that scene, inside its chapter or into another one. Drag a chapter by its title to move the whole chapter. A line shows where it will land.',
@@ -146,6 +148,7 @@ export function renderPlan(main, p) {
       <button class="btn btn-outline sm" data-plan="summarise-all">Summarise scenes that have no summary</button>
       <button class="btn btn-outline sm" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>
     </div>
+    ${stretchView(p)}
     ${p.acts.map(a => `${endLine(p, a, 'prologue')}
       <section class="plan-act" data-act="${a.id}" ${fold(`act:${a.id}`)}>
         <h2 class="display sm">${nameButton('act', a)}</h2>
@@ -203,7 +206,7 @@ export function renderPlan(main, p) {
   main.oninput = e => {
     const t = e.target;
     if (handleTellerInput(e)) return;
-    if (handleChapterInput(e, p)) return;
+    if (handleStretchInput(e, p) || handleChapterInput(e, p)) return;
     if (handleLayoutInput(e, p)) return;
     if (handleStoryInput(e, p)) { if (t.dataset.storyLen) refreshLayout(p); return; }
     if (handleTimelineInput(e, p)) return;
@@ -242,6 +245,7 @@ export function renderPlan(main, p) {
   main.onsubmit = e => { handleChapterSubmit(e, p); };
   main.onclick = async e => {
     if (handleTellerClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
+    if (handleStretchClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleChapterClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleSplitClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleLayoutClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;

@@ -9,7 +9,7 @@
 import { allScenes, htmlToText, uid, regulars } from './store.js';
 import { chaptersOf, leadOf, lovers } from './relations.js';
 import { dynList } from './dynamics.js';
-import { hasWish, wishText } from './chapterwish.js';
+import { aimsOf, hasWish, wishText } from './chapterwish.js';
 
 export const KINDS = ['Romance', 'Hooking up', 'Falling for each other', 'Rivalry / jealousy', 'Friendship', 'Exes / history', 'Family', 'Group (3 or more)', 'Unspoken tension'];
 const LOVE_KINDS = ['Romance', 'Hooking up', 'Falling for each other'];
@@ -98,13 +98,18 @@ export function fixedSteps(p, chapters) {
     }
     if (hasWish(c)) out.push({ key: '', who: [], stage: '', note: wishText(c.wish), wish: c.wish, n: place(Math.max(0, i - start)) });
   });
+  // A direction for several chapters in a row, for those that will be planned again.
+  for (const a of aimsOf(p)) {
+    const at = a.chapters.filter(c => !c.scenes.some(s => htmlToText(s.html).trim())).map(c => chs.indexOf(c)).filter(i => i >= 0).map(i => place(Math.max(0, i - start)));
+    if (at.length) out.push({ key: '', who: [], stage: '', note: a.text.trim(), aim: { id: a.id, text: a.text }, n: Math.min(...at), to: Math.max(...at) });
+  }
   return out;
 }
 
 // What the author decided for a prologue or epilogue, as lines for the planner.
 export function endWishes(p, c) {
   const steps = layerRows(p).filter(r => r.who.length > 1).map(r => ({ r, ...authorStep(p, c, r.key) })).filter(x => x.stage || x.note);
-  return [hasWish(c) && wishText(c.wish), ...steps.map(x => `${x.r.who.map(id => nameOf(p, id)).join(' & ')}${x.stage ? `: ${x.stage}` : ''}${x.note ? `. ${x.note}` : ''}`)].filter(Boolean);
+  return [hasWish(c) && wishText(c.wish), c.aim?.text.trim() && `The direction for this part of the book: ${c.aim.text.trim()}`, ...steps.map(x => `${x.r.who.map(id => nameOf(p, id)).join(' & ')}${x.stage ? `: ${x.stage}` : ''}${x.note ? `. ${x.note}` : ''}`)].filter(Boolean);
 }
 // Before it is planned again: keep only what the author decided about the couples in it.
 export function dropAutoSteps(p, c) {
