@@ -1198,3 +1198,11 @@ body.ap-on .write-now{display:none;}
 .chapter-talk .msg{padding:10px 14px;}
 .plan-ch{scroll-margin-top:90px;}
 .scene-gone{display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:8px; padding:14px; border:1px dashed var(--hair-strong); border-radius:10px; color:var(--muted);}
+/* Plan: a new direction for several chapters (stretch.js) */
+.stretch{scroll-margin-top:90px;}
+.stretch-pick{flex-wrap:wrap;}
+.stretch-pick select{max-width:260px;}
+.stretch textarea.field{width:100%; font-family:var(--body); line-height:1.5;}
+.stretch-ideas, .stretch-aims{margin-top:12px;}
+.stretch details{margin-top:6px;}
+.stretch summary{cursor:pointer;}
