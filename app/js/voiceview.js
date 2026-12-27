@@ -19,8 +19,7 @@ export function renderVoice(main, p) {
 
   main.innerHTML = `
   <div class="voicepage wrap-wide">
-    <div class="eyebrow label">Voice</div>
-    <h1 class="display">Every voice stays its own</h1>
+    <h1 class="display">Voice check</h1>
     ${howBox('voice', 'How the voice check works', [
       'Give each POV character a <b>voice sample</b> in the Codex: a few lines that sound exactly like them.',
       'Set each scene\'s <b>point of view</b> (Write, then the Scene tab on the right).',

@@ -570,7 +570,6 @@ export function renderAccount(main) {
   const mode = state.ui.accountMode || 'in';
   if (state.ui.recovery && signedIn()) {
     main.innerHTML = `<div class="account-page wrap-narrow">
-      <div class="eyebrow label">Account</div>
       <h1 class="display">Choose a new password</h1>
       <section class="velvet card">
         <label class="lbl" for="acc-pass">New password</label>
@@ -579,8 +578,7 @@ export function renderAccount(main) {
       </section></div>`;
   } else if (signedIn()) {
     main.innerHTML = `<div class="account-page wrap-narrow">
-      <div class="eyebrow label">Account</div>
-      <h1 class="display">Your books, on every device</h1>
+      <h1 class="display">Account</h1>
       <p class="lede">You're signed in as <b>${esc(userEmail())}</b>. Every book, series and draft is saved to your private account and appears on any computer where you sign in.</p>
       ${foldAll()}
       <section class="velvet card" ${fold('acc-saving')}>
@@ -614,7 +612,6 @@ export function renderAccount(main) {
       </section></div>`;
   } else {
     main.innerHTML = `<div class="account-page wrap-narrow">
-      <div class="eyebrow label">Account</div>
       <h1 class="display">${mode === 'up' ? 'Create your account' : mode === 'reset' ? 'Reset your password' : 'Sign in'}</h1>
       <p class="lede">Sign in and your books follow you: write on one computer, carry on from another. Without an account, Bookmagic still works, but books stay in this browser only.</p>
       <section class="velvet card">

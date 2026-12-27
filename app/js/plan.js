@@ -79,7 +79,6 @@ export function renderPlan(main, p) {
   <div class="plan wrap-wide">
     <div class="plan-head">
       <div>
-        <div class="eyebrow label">Plan</div>
         <input class="display title-input" data-book="title" value="${esc(p.title)}" aria-label="Book title" title="Click to rename your book">
         <span class="edit-cue">✎ Click the title or your name to change them</span>
         <input class="field author-input" data-book="author" value="${esc(p.author)}" placeholder="Author name">
@@ -162,7 +161,6 @@ export function renderPlan(main, p) {
                   <header>
                     <button class="grip" title="Drag to move this scene" aria-label="Move ${esc(s.title)}. Drag it, or press the arrow keys.">⠿</button>
                     ${nameButton('scene', s)}
-                    <span class="chip st-${esc(String(s.status).toLowerCase())}">${esc(s.status)}</span>
                     <button class="x scene-del" data-plan="del-scene" data-id="${s.id}" title="Delete this scene" aria-label="Delete ${esc(s.title)}">✕</button>
                   </header>
                   <div class="small muted">${s.major ? '<span class="gold" title="Major moment">★</span> ' : ''}<select class="pov pov-sel" data-pov-for="${s.id}" aria-label="Who tells ${esc(s.title)}" title="Click to change who tells this scene">${tellerOptions(p, s.pov, esc)}</select> · ${fmt(s.words)} words</div>

@@ -27,6 +27,7 @@ import { suggestedModel } from './providers.js';
 import { startFolds } from './fold.js';
 import { cleanBook } from './safe.js';
 import { popupBook, mountPopup, coverOf, LOGO } from './popup.js';
+import { PROPS, propsFor } from './props.js';
 
 const TABS = [
   { id: 'write', label: 'Write' },
@@ -57,13 +58,10 @@ function topbar() {
   let mid = '';
   if (p) {
     const g = goalLine(p);
-    const pct = Math.min(100, Math.round(g.done / Math.max(g.goal, 1) * 100));
     mid = `
       <nav class="tabs">${TABS.map(t => `<a href="#/b/${p.id}/${t.id}" class="tab label ${r.name === t.id ? 'on' : ''}">${t.label}</a>`).join('')}</nav>
-      <div class="bar-right">
-        <div class="goal" title="Words today against your daily goal. Book so far: ${fmt(g.total)} words.">
+      <div class="goal" title="Words today against your daily goal. Book so far: ${fmt(g.total)} words.">
           <span class="label">Today</span> <b>${fmt(g.done)}</b><span class="muted"> / ${fmt(g.goal)}</span>
-          <span class="goal-track"><span style="width:${pct}%"></span></span>
         </div>
         <span id="save-status" class="save label" data-state="ok">Saved</span>
         <div class="menu-wrap">
@@ -73,41 +71,60 @@ function topbar() {
             <button data-act="export" data-fmt="md">Markdown (.md)</button>
             <button data-act="export" data-fmt="txt">Plain text (.txt)</button>
             <button data-act="export" data-fmt="json">Full backup (.json)</button>
-            <button data-act="split" title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series…</button>
+            <button data-act="split" title="Mark where each new book starts, and export them to books of their own">Split into a series…</button>
           </div>
-        </div>
-      </div>`;
+        </div>`;
   }
   return `
     <header class="topbar">
       <a href="#/" class="brand">${LOGO}<span>Bookmagic</span></a>
       ${p ? `<span class="book-title" title="${esc(p.title)}">${esc(p.title)}</span><span class="draft-tag" title="${seriesOf(p) ? esc(seriesOf(p).name + ', ' + bookLabel(p).toLowerCase()) : ''}">${seriesOf(p) ? `${bookLabel(p)} · ` : ''}${esc(p.draftName || 'Draft 1')}</span>` : ''}
       ${mid}
-      ${saveButton()}${syncPill()}${backupPill()}<button class="theme-btn" data-act="theme" title="Switch between a white page and dark mode">${themeLabel(document.documentElement.dataset.theme)}</button>
-      <a href="#/settings" class="ai-pill label ${aiReady ? 'ok' : ''}" title="Connect your AI">${aiReady ? 'AI on' : 'Connect AI'}</a>
+      <div class="bar-end">
+        ${aiReady ? '' : '<a href="#/settings" class="ai-pill label">Connect AI</a>'}
+        ${saveButton()}
+        <div class="menu-wrap">
+          <button class="btn-ghost label more-btn" data-act="more-menu" aria-expanded="false" aria-controls="more-menu">Menu</button>
+          <div class="menu" id="more-menu" hidden>
+            ${syncPill()}${backupPill()}
+            <a href="#/settings">AI settings</a>
+            <button class="theme-btn" data-act="theme">${themeLabel(document.documentElement.dataset.theme)}</button>
+          </div>
+        </div>
+      </div>
     </header>`;
+}
+
+// Each cover carries one paper piece from its own story, the same ones that spring out of the pop-up book.
+function coverArt(b) {
+  const plan = [b.title, ...allScenes(b).map(x => x.scene.summary)].join('\n');
+  return `<svg class="cover-art" viewBox="0 0 100 100" aria-hidden="true">${PROPS[propsFor(b, plan, '', 1)[0]][2]}</svg>`;
 }
 
 function bookCard(b) {
   const ser = seriesOf(b);
   const home = projectWords(b) ? 'write' : 'plan'; // nothing written yet: open on the planning
   return `
-        <article class="book velvet">
-          <a href="#/b/${b.id}/${home}" class="book-link" style="--cover:${coverOf(b)}">
-            <span class="book-face"><h2 class="display">${esc(b.title)}</h2>
-            ${b.author ? `<span class="small">by ${esc(b.author)}</span>` : ''}</span>
-            <span class="small">${ser ? `${bookLabel(b)} · ` : ''}${fmt(projectWords(b))} words · ${allScenes(b).length} scenes</span>
-            <p class="muted small">${esc(b.draftName || 'Draft 1')}${b.drafts?.length ? ` · ${b.drafts.length} earlier draft${b.drafts.length === 1 ? '' : 's'}` : ''} · edited ${ago(b.updated)}</p>
+        <article class="book">
+          <a href="#/b/${b.id}/${home}" class="book-link" style="--cover:${coverOf(b)}; --tall:${222 + b.title.length * 7 % 34}px">
+            <span class="book-face"><h2 class="display">${esc(b.title)}</h2>${coverArt(b)}
+            <span class="small book-by">${esc(b.author || '')}</span></span>
           </a>
-          <div class="book-tools">
-            <a class="btn btn-gold sm" href="#/b/${b.id}/${home}">Open</a>
-            <button class="btn btn-outline sm" data-act="pop-open" data-id="${b.id}">Pop it up</button>
-            <select class="field xs" data-act="book-series" data-id="${b.id}" title="Put this book in a series">
-              <option value="">${ser ? 'Take out of series' : 'Series: none'}</option>
-              ${(state.series || []).map(s => `<option value="${s.id}" ${s.id === b.seriesId ? 'selected' : ''}>Series: ${esc(s.name)}</option>`).join('')}
-            </select>
-            ${ser && !b.fullManuscript ? `<label class="small muted">Book <input class="field xs book-no" type="number" min="1" data-act="book-no" data-id="${b.id}" value="${b.bookNo || 1}"></label>` : ''}
-            <button class="btn btn-outline sm" data-act="delete-book" data-id="${b.id}">Delete</button>
+          <div class="book-about small">
+            <span>${ser ? `${bookLabel(b)}, ` : ''}${fmt(projectWords(b))} words, ${allScenes(b).length} scenes</span>
+            <span class="muted">${esc(b.draftName || 'Draft 1')}${b.drafts?.length ? `, ${b.drafts.length} earlier` : ''}. Edited ${ago(b.updated)}</span>
+            <div class="book-tools">
+              <a class="link-btn" href="#/b/${b.id}/${home}">Open</a>
+              <button class="link-btn" data-act="pop-open" data-id="${b.id}">Pop it up</button>
+              <details><summary class="link-btn">More</summary>
+                <label>Series <select class="field xs" data-act="book-series" data-id="${b.id}">
+                  <option value="">${ser ? 'Take out of series' : 'None'}</option>
+                  ${(state.series || []).map(s => `<option value="${s.id}" ${s.id === b.seriesId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+                </select></label>
+                ${ser && !b.fullManuscript ? `<label>Book number <input class="field xs book-no" type="number" min="1" data-act="book-no" data-id="${b.id}" value="${b.bookNo || 1}"></label>` : ''}
+                <button class="link-btn danger" data-act="delete-book" data-id="${b.id}">Delete this book</button>
+              </details>
+            </div>
           </div>
         </article>`;
 }
@@ -126,25 +143,13 @@ function renderLibrary(main) {
     <div class="pb-band"><div class="wrap-wide">
       <div class="lib-head">
         <h1 class="display">Your books</h1>
-        <p class="muted">For writers with the whole story in their head and nothing on the page. Tell Bookmagic who is in it and what happens, and it helps you turn the plan into chapters.</p>
+        ${books.length ? '' : '<p>Tell Bookmagic who is in your story and what happens, and it helps you turn the plan into chapters.</p>'}
       </div>
       ${popupBook(popped)}
     </div></div>
     <div class="library wrap-wide">
-      <div class="lib-actions velvet">
-        <input id="new-title" class="field" placeholder="Title of your new book" maxlength="120">
-        <button class="btn btn-gold" data-act="new-book">Start a new book</button>
-        <button class="btn btn-outline" data-act="sample-book">Open the sample book</button>
-        <label class="btn btn-outline">Import a backup<input type="file" id="import-file" accept=".json,application/json" hidden></label>
-      </div>
       ${backupReminder()}
       <div id="setup-resume"></div>
-      <div class="series-new velvet">
-        <span class="label small">Writing a series?</span>
-        <input id="series-name" class="field" placeholder="Series name, e.g. The Last Call Boys" maxlength="80">
-        <button class="btn btn-outline sm" data-act="new-series">Create series</button>
-        <span class="muted small">Books in a series share one universe: characters, places, style guide and story facts.</span>
-      </div>
       ${(state.series || []).map(s => {
         const bs = booksIn(s), count = bs.filter(b => !b.fullManuscript).length;
         return `
@@ -156,11 +161,24 @@ function renderLibrary(main) {
             <button class="btn btn-gold sm" data-act="series-book" data-id="${s.id}">+ New book in this series</button>
             ${bs.length ? '' : `<button class="btn-ghost label" data-act="series-delete" data-id="${s.id}">Delete series</button>`}
           </div>
-          ${bs.length ? `<div class="books">${bs.map(bookCard).join('')}</div>` : '<p class="empty">No books yet. Start one here, or move a book in with its "Series" menu.</p>'}
+          ${bs.length ? `<div class="books">${bs.map(bookCard).join('')}</div>` : '<p class="empty">No books yet. Start one here, or press More under a book to move it in.</p>'}
         </section>`;
       }).join('')}
       ${loose.length ? `${state.series?.length ? '<h2 class="display sm lib-sub">Other books</h2>' : ''}<div class="books">${loose.map(bookCard).join('')}</div>`
-      : !books.length ? '<div class="empty-lib velvet"><p>No books yet. Start one above, or open the sample book to see how it all works.</p></div>' : ''}
+      : ''}
+      <section class="lib-add">
+        <h2 class="display sm">${books.length ? 'Start another book' : 'Start your first book'}</h2>
+        <div class="lib-actions">
+          <input id="new-title" class="field" placeholder="Title of your new book" aria-label="Title of your new book" maxlength="120">
+          <button class="btn btn-gold" data-act="new-book">Start a new book</button>
+        </div>
+        <p class="small lib-or">Or <button class="link-btn" data-act="sample-book">open the sample book</button> to see how it all works, or <label class="link-btn" tabindex="0">import a backup<input type="file" id="import-file" accept=".json,application/json" hidden></label>.</p>
+        <details class="series-new small"><summary class="link-btn">Writing a series?</summary>
+          <p class="muted">Books in a series share one universe: characters, places, style guide and story facts.</p>
+          <div class="lib-actions"><input id="series-name" class="field" placeholder="Series name, e.g. The Last Call Boys" aria-label="Series name" maxlength="80">
+          <button class="btn btn-outline" data-act="new-series">Create series</button></div>
+        </details>
+      </section>
       ${!suggestedModel(state.settings, 'chat') ? `<div class="hint velvet"><div><b>Connect an AI to draft, chat and run deep voice checks.</b> Bring your own key for Groq, OpenRouter, Claude, OpenAI, Gemini and more. <a href="#/settings">Open AI settings</a></div></div>` : ''}
     </div>`;
   mountPopup(main, popped, { openNow: !!state.ui.popNow });
@@ -219,8 +237,12 @@ document.addEventListener('click', async e => {
     return;
   }
   const el = e.target.closest('[data-act]');
-  const menu = $('#export-menu');
-  if (menu && !e.target.closest('.menu-wrap')) menu.hidden = true;
+  const menu = $('#export-menu'), more = $('#more-menu');
+  if (menu && !el?.matches('[data-act="export-menu"]')) menu.hidden = true;
+  if (more) {
+    more.hidden = !(el?.dataset.act === 'more-menu' && more.hidden);
+    $('[data-act="more-menu"]').setAttribute('aria-expanded', String(!more.hidden));
+  }
   if (!el) return;
   const act = el.dataset.act;
   if (act === 'resume-setup') { state.ui.newTitle = ''; go('#/new'); }
@@ -249,7 +271,7 @@ document.addEventListener('click', async e => {
   } else if (act === 'new-series') {
     const name = $('#series-name').value.trim();
     if (!name) { toast('Give the series a name first.'); return; }
-    newSeries(name); toast(`Series "${name}" created. Move books into it with their Series menu.`); route();
+    newSeries(name); toast(`Series "${name}" created. To put a book in it, press More under the book.`); route();
   } else if (act === 'series-book') {
     state.ui.newSeries = el.dataset.id; state.ui.newTitle = ''; go('#/new');
   } else if (act === 'series-delete') {
@@ -315,7 +337,7 @@ window.addEventListener('bm-ai-switched', e => {
 window.addEventListener('beforeunload', () => { state.projects.forEach(p => { if ($('#save-status')?.dataset.state === 'busy') touch(p, { now: true }); }); });
 
 // When synced AI keys arrive, refresh pages that show them.
-function themeLabel(t) { return t === 'dark' ? '<b>☀</b><span class="pill-text"> Light</span>' : '<b>☾</b><span class="pill-text"> Dark</span>'; }
+function themeLabel(t) { return t === 'dark' ? 'Light page' : 'Dark mode'; }
 function applyTheme(t) {
   if (t !== 'dark' && t !== 'light') return;
   document.documentElement.dataset.theme = t;

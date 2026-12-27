@@ -25,7 +25,7 @@ export function renderCodex(main, p, entryId) {
         if (!items.length) return '';
         const item = e => `
           <a class="cx-item t-${e.type} ${entry === e ? 'on' : ''}" href="#/b/${p.id}/codex/${e.id}">
-            <span>${esc(e.name)}</span>${e.type === 'character' && e.role && e.role !== 'bg' ? `<span class="chip role-chip">${esc(roleLabel(e.role, povStyle(p)))}</span>` : ''}${e.type === 'character' && e.voiceSample ? '<span class="chip gold" title="Has a voice sample">voice</span>' : ''}
+            <span>${esc(e.name)}</span>${e.type === 'character' && e.role && e.role !== 'bg' ? `<span class="chip role-chip">${esc(roleLabel(e.role, povStyle(p)))}</span>` : ''}${e.type === 'character' && e.voiceSample ? '<span class="small muted" title="Has a voice sample">voice</span>' : ''}
           </a>`;
         if (t.id !== 'character') return `<div class="cx-group" ${group(t.id)}><div class="label small muted">${t.plural}</div>${items.map(item).join('')}</div>`;
         const order = id => { const i = ROLES.findIndex(r => r.id === id); return i < 0 ? 4.5 : i; };
@@ -115,8 +115,7 @@ function appearances(p, entry) {
 function overview(p) {
   const chars = p.codex.filter(e => e.type === 'character');
   return `
-    <div class="eyebrow label">Codex</div>
-    <h1 class="display">The world of ${esc(p.title)}</h1>
+    <h1 class="display">Codex</h1>
     ${howBox('codex', 'What is the Codex?', [
       'The Codex is your story bible: one page for each <b>character</b>, <b>place</b>, <b>object</b>, piece of <b>lore</b> (history, magic, rules of your world) or <b>faction</b> (a group, family or gang).',
       '<b>To add one</b>, press a <b>+</b> button on the left, like <b>+ Character</b>. Type a name and a few notes. It saves as you type.',
@@ -127,16 +126,24 @@ function overview(p) {
       'Each character has a <b>part in the story</b>: Main / POV, Secondary main (gets their own book later), Villain (with or without a redemption arc), Side, or Background (teammates, classmates). The AI treats each one differently.',
       'On a character\'s page, the <b>Character coach</b> on the right helps you make them stronger. Tell it who you picture them as, from a book you love, and upload that book: it studies that character for you.',
     ], { always: true })}
-    <div class="cx-stats">
-      ${CODEX_TYPES.map(t => `<div class="velvet stat"><span class="display gold-text">${p.codex.filter(e => e.type === t.id).length}</span><span class="label small">${t.plural}</span></div>`).join('')}
-    </div>
-    ${chars.length ? extrasBox(p) : ''}
-    ${chars.length ? `<section class="fold-group" ${fold('codex-voices')}><h2 class="display sm">Voices</h2><div class="voice-grid">${chars.map(c => `
-      <a class="velvet voice-card" href="#/b/${p.id}/codex/${c.id}">
-        <span class="label">${esc(c.name)}</span>
-        <span class="small ${c.voiceSample ? 'gold' : 'muted'}">${c.voiceSample ? `Voice sample: ${countWords(c.voiceSample)} words` : 'No voice sample yet'}</span>
-        <span class="small muted">${appearances(p, c).length} scene${appearances(p, c).length === 1 ? '' : 's'}</span>
-      </a>`).join('')}</div></section>` : ''}`;
+    ${CODEX_TYPES.map(t => castList(p, t)).join('')}
+    ${chars.length ? extrasBox(p) : ''}`;
+}
+
+// Everyone and everything of one kind, like the cast list at the front of a play.
+function castList(p, t) {
+  const all = p.codex.filter(e => e.type === t.id && e.role !== 'bg'); // background characters have their own section
+  if (!all.length) return '';
+  return `<section class="fold-group" ${fold(`codex-cast-${t.id}`)}><h2 class="display sm">${t.plural}</h2><div class="cast">${all.map(e => {
+    const n = appearances(p, e).length;
+    const says = (e.description || '').trim().replace(/\s+/g, ' ');
+    return `
+      <a class="cast-row" href="#/b/${p.id}/codex/${e.id}">
+        <span class="cast-name">${esc(e.name)}</span>
+        <span class="cast-says">${says ? esc(says) : '<span class="muted">Nothing written yet</span>'}</span>
+        <span class="small muted">${n ? `${n} scene${n === 1 ? '' : 's'}` : 'Not in a scene yet'}${t.id === 'character' ? `<br>${e.voiceSample ? `${countWords(e.voiceSample)}-word voice sample` : 'No voice sample yet'}` : ''}</span>
+      </a>`;
+  }).join('')}</div></section>`;
 }
 
 function rolePicker(p, e) {

@@ -11,11 +11,10 @@ document.addEventListener('toggle', e => {
 
 export function howBox(key, title, steps, { always = false } = {}) {
   const dismissed = state.settings.dismissed || [];
-  if (!always && dismissed.includes(key)) return `<button class="how-again link-btn" data-how-show="${key}">? How does this page work</button>`;
+  if (!always && dismissed.includes(key)) return `<button class="how-again link-btn" data-how-show="${key}">How does this page work?</button>`;
   return `
-  <div class="how velvet" data-how="${key}">
-    <div class="how-head"><span class="label gold">${esc(title)}</span>${always ? '' : `<button class="btn-ghost label" data-how-hide="${key}">Hide</button>`}</div>
-    <p>${steps[0]}</p>
+  <div class="how" data-how="${key}" role="note" aria-label="${esc(title)}">
+    <p>${steps[0]}${always ? '' : ` <button class="how-hide" data-how-hide="${key}">Hide this</button>`}</p>
     ${steps.length > 1 ? `<details data-how-more="${key}" ${opened.has(key) ? 'open' : ''}><summary class="link-btn">Show me how, step by step</summary>
       <ol>${steps.slice(1).map(s => `<li>${s}</li>`).join('')}</ol></details>` : ''}
   </div>`;

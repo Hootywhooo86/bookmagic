@@ -95,8 +95,7 @@ export function renderStyle(main, p, item = null) {
   const marks = ensureMarks(p);
   main.innerHTML = `
   <div class="stylepage wrap-wide">
-    <div class="eyebrow label">Style guide</div>
-    <h1 class="display">How your book is written</h1>
+    <h1 class="display">Style guide</h1>
     ${howBox('style', 'What is the Style Guide?', [
       'It is the rulebook the AI follows <b>every single time</b> it writes, in every chapter. That is what stops the style drifting.',
       '<b>House rules</b> are things that are always true, like "explicit scenes are welcome, write them fully" or "never use the word orbs".',
