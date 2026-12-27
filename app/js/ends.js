@@ -11,7 +11,7 @@ import { keepCopy } from './drafts.js';
 export const KINDS = ['prologue', 'epilogue'];
 const NAME = { prologue: 'Prologue', epilogue: 'Epilogue' };
 const hasText = c => c.scenes.some(s => htmlToText(s.html).trim());
-const hasPlanIn = c => c.scenes.some(s => (s.summary || '').trim()) || !!c.wish?.text?.trim() || !!c.wish?.points?.length || !!c.talk?.length;
+const hasPlanIn = c => c.scenes.some(s => (s.summary || '').trim()) || !!c.wish?.text?.trim() || !!c.wish?.points?.length || !!c.aim || !!c.talk?.length;
 const partOf = (p, ch) => bookParts(p).find(x => x.chapters.includes(ch));
 
 /** The prologue or epilogue of one book in this manuscript: only the very first, or the very last, chapter counts. */

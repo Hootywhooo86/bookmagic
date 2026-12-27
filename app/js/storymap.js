@@ -78,7 +78,7 @@ function planFacts(p, fixed) {
   const rel = [relationshipsForPlanning(p), arcsForPlanning(p)].filter(Boolean).join('\n\n');
   return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise.trim() || '(see how the relationships fit together, below)'}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\n${codexForPlanning(p) || 'CAST: (none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${rel ? rel + '\n\n' : ''}${endFacts(p)}${fixed.length ? `THE AUTHOR ALREADY DECIDED WHAT HAPPENS IN THESE CHAPTERS (keep each one in its chapter; plan everything else around them):\n${fixed.map(fixedLine).join('\n')}\n\n` : ''}${authorTalk(p, { ai: false }) ? authorTalk(p, { ai: false }) + '\n\n' : ''}${wishesForPlanning(p)}`;
 }
-const fixedLine = x => x.wish ? `- Chapter ${x.n}, the whole chapter: ${x.note}` : `- Chapter ${x.n}, ${x.who.join(' & ')}${x.stage ? `: ${x.stage}` : ''}${x.note ? `. ${x.note}` : ''}`;
+const fixedLine = x => x.aim ? `- Chapters ${x.n} to ${x.to}, the direction they take together (spread it over them; what is set for one chapter wins): ${x.note}` : x.wish ? `- Chapter ${x.n}, the whole chapter: ${x.note}` : `- Chapter ${x.n}, ${x.who.join(' & ')}${x.stage ? `: ${x.stage}` : ''}${x.note ? `. ${x.note}` : ''}`;
 
 // The prologue at the start and the epilogue at the end of the manuscript: { prologue: chapter, epilogue: chapter }.
 function endsNow(p) {
@@ -124,8 +124,8 @@ function lovePrompt(p, plan, fixed) {
 
 // Step 3: the chapters of one section.
 function sectionPrompt(p, plan, k, first, count, done, fixed) {
-  const here = fixed.filter(x => x.n >= first && x.n < first + count);
-  const settled = here.length ? `THE AUTHOR DECIDED THIS FOR THE CHAPTERS YOU ARE PLANNING NOW (show each one on the page, in exactly that chapter):\n${here.map(fixedLine).join('\n')}\n\n` : '';
+  const here = fixed.filter(x => (x.to || x.n) >= first && x.n < first + count);
+  const settled = here.length ? `THE AUTHOR DECIDED THIS FOR THE CHAPTERS YOU ARE PLANNING NOW (show each one on the page, in exactly that chapter; a direction for several chapters is shared out over all of them):\n${here.map(fixedLine).join('\n')}\n\n` : '';
   const due = plan.loves.filter(x => x.section === k + 1);
   const did = done.flatMap(c => c.scenes.flatMap(x => x.love || []));
   const love = due.length ? `LOVE STORY STEPS THAT HAPPEN IN THIS SECTION (show each one on the page, in a scene that causes it):\n${due.map(x => `- ${x.who.join(' & ')}: ${x.stage}. ${x.how}`).join('\n')}\n${did.length ? `Steps already shown in earlier chapters (do not repeat them): ${did.slice(-20).map(x => `${x.who.join(' & ')}: ${x.stage}`).join('; ')}\n` : ''}\n` : '';
@@ -293,6 +293,7 @@ export async function buildPlan(p, rerender) {
     const fresh = regulars(chaptersOf(p)).slice(-plan.done.length);
     p.planStart = fresh[0]?.id || '';
     for (const f of fixed) {
+      if (f.aim) { fresh.slice(f.n - 1, f.to).forEach(c => { c.aim = { ...f.aim }; }); continue; }
       const ch = fresh[f.n - 1];
       if (!ch) continue;
       if (f.wish) { ch.wish = ch.wish ? { text: [ch.wish.text, f.wish.text].filter(x => x.trim()).join('\n'), points: [...ch.wish.points, ...f.wish.points] } : structuredClone(f.wish); continue; }
