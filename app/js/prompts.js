@@ -8,14 +8,14 @@ import { mentionsIn } from './codex.js';
 import { narrationText, genreText } from './setup.js';
 import { styleBlock, blendBlock } from './style.js';
 import { relationsBlock, setupsForPlanning, secretsForPlanning, sceneLine } from './relations.js';
-import { layersBlock, layersForPlanning, relationshipsForPlanning, talkText } from './layers.js';
+import { layersBlock, layersForPlanning, talkText } from './layers.js';
 import { wishLines } from './couples.js';
-import { arcsBlock, arcsForPlanning, looseArcs } from './arcs.js';
+import { arcsBlock, arcsForPlanning, arcsElsewhere, looseArcs } from './arcs.js';
 import { earlierBooks } from './series.js';
-import { timelineBlock, timelineForPlanning } from './timeline.js';
-import { calendarBlock } from './calendar.js';
-import { layoutBlock } from './layout.js';
-import { tensionBlock } from './ladder.js';
+import { timelineBlock, timelineForPlanning, unplacedMoments } from './timeline.js';
+import { calendarBlock, calendarForPlanning } from './calendar.js';
+import { layoutBlock, layoutForPlanning } from './layout.js';
+import { tensionBlock, laddersForPlanning } from './ladder.js';
 import { makeFocus, relevant, involvesCast } from './focus.js';
 import { roleWords, roleGuide, rolesForPlanning } from './roles.js';
 import { refsLine } from './coach.js';
@@ -51,12 +51,42 @@ export function codexForPlanning(p, { max = 40000 } = {}) {
     rolesForPlanning(p), rest.length && `PLACES, OBJECTS AND LORE (from the Codex, also canon; use them by name where they fit):\n${rest.map(line).join('\n')}`].filter(Boolean).join('\n\n');
 }
 
-// The story around one Codex entry, for the AIs that help fill the Codex in: they build on the plan and the relationships.
-export function storyForCodex(p) {
-  const moments = p.keyMoments?.trim(), rel = relationshipsForPlanning(p), arcs = arcsForPlanning(p);
-  const parts = [p.premise?.trim() && `What the book is about: ${clip(p.premise, 6000)}`, moments && `Moments the author already knows happen: ${clip(moments, 6000)}`, rel && clip(rel, 8000), arcs && clip(arcs, 5000)].filter(Boolean);
-  return parts.length ? `THE STORY THIS BELONGS TO (stay true to it):\n${parts.join('\n\n')}` : '';
+// What the author talked through on the Chat page and with the Codex coach. AI replies are cut short: they are suggestions.
+//   ai: false   only the author's own lines (for building a plan: an AI reply may just repeat the old plan)
+//   who         only the coach talks about these entries;  skip: the chat or entry this very request belongs to
+export function authorTalk(p, { ai = true, who = null, skip = '', max = 12000 } = {}) {
+  const lines = (list, n) => tail((list || []).filter(m => (ai || m.role === 'user') && m.content?.trim()).slice(-12).map(m => `  ${m.role === 'user' ? 'AUTHOR' : 'AI'}: ${clip(m.content, m.role === 'user' ? 1500 : 500)}`).join('\n'), n);
+  const chats = (p.chats || []).filter(c => c.id !== skip).slice(-4).map(c => [`Chat "${c.title}"`, lines(c.messages, Math.floor(max / 4))]);
+  const coach = p.codex.filter(e => e.devChat?.length && e.id !== skip && (!who || who.includes(e))).map(e => [`About ${e.name}`, e]);
+  const all = [...chats, ...coach.map(([t, e]) => [t, lines(e.devChat, Math.min(3000, Math.floor(max / 2 / coach.length)))])].filter(x => x[1]);
+  return all.length ? `WHAT THE AUTHOR TALKED THROUGH WITH AN AI (what AUTHOR says or agrees to counts${ai ? '; what AI says is only a suggestion' : ''}. Where it differs from the Codex, the plan or the author's notes, the talk is older and they are right):\n${all.map(([t, x]) => `${t}:\n${x}`).join('\n')}` : '';
 }
+
+// The one full picture of the book. Every AI that plans, helps with the Codex, chats or checks reads this, so they all
+// work from the same information. A job that lists part of it in its own way leaves that part out here.
+export function wholeBook(p, { plan = true, codex = true, talk = true, layerTalk = talk, skip = '', max = 40000 } = {}) {
+  const quote = (title, text) => (text?.trim() ? `${title}:\n"""\n${clip(text, 24000)}\n"""` : '');
+  const chs = p.acts.flatMap(a => a.chapters);
+  const outline = (n = Infinity) => chs.map((c, i) => `C${i + 1} ${c.title}: ${c.scenes.map(s => clip(sceneLine(s) || s.title, n)).filter(Boolean).join(' / ')}`).join('\n');
+  let lines = plan ? outline() : '';
+  if (lines.length > max) lines = outline(Math.max(80, Math.floor(max / Math.max(1, chs.reduce((n, c) => n + c.scenes.length, 0))))); // a very long book: every scene, shorter
+  return [
+    quote('WHAT THE BOOK IS ABOUT (the author\'s words)', p.premise),
+    quote('MOMENTS THE AUTHOR ALREADY KNOWS HAPPEN', p.keyMoments),
+    quote('HOW THE RELATIONSHIPS FIT TOGETHER (the author\'s words, may be loose)', p.layers?.concept),
+    codex && codexForPlanning(p, { max }),
+    layersForPlanning(p), arcsForPlanning(p),
+    wishLines(p) && `HOW EACH LOVE STORY SHOULD GO (the author decided this):\n${wishLines(p)}`,
+    setupsForPlanning(p), secretsForPlanning(p), timelineForPlanning(p, { where: true }), laddersForPlanning(p),
+    layoutForPlanning(p), calendarForPlanning(p),
+    lines && `THE PLAN SO FAR, CHAPTER BY CHAPTER:\n${lines}`,
+    layerTalk && p.layers?.chat?.length && `THE AUTHOR TALKED THE RELATIONSHIPS THROUGH WITH AN AI (what AUTHOR says or agrees to counts; what YOU says is only a suggestion):\n${talkText(p)}`,
+    talk && authorTalk(p, { skip }),
+  ].filter(Boolean).join('\n\n');
+}
+
+// For the AIs that help fill in one Codex entry.
+export const storyForCodex = (p, e) => [earlierBooks(p), `THE WHOLE BOOK (stay true to all of it, and never contradict another entry):\n${wholeBook(p, { skip: e.id })}`].filter(Boolean).join('\n\n');
 
 // Everyone and everything named in the text, plus whoever their notes mention (their connections).
 export function codexFor(p, text) {
@@ -151,6 +181,15 @@ export function bookSystem(p, role, focus = null) {
     p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', earlierBooks(p), styleBlock(p, { focus })].filter(Boolean).join('\n\n');
 }
 
+// Everyone and everything that is not in this scene, in a line each. Enough to never contradict them, too little to pull them in.
+function elsewhereBlock(p, focus, inPlay, max = 6000) {
+  const facts = (p.facts || []).filter(f => !relevant(focus, f.text)).map(f => `- ${f.text}`);
+  const rest = p.codex.filter(e => !inPlay.includes(e));
+  const n = Math.max(60, Math.min(220, Math.floor(max / Math.max(1, rest.length))));
+  const lines = [...rest.map(e => `- ${e.name} (${[roleWords(e), e.love ? 'love interest' : '', e.type === 'character' ? '' : e.type].filter(Boolean).join(', ') || 'character'}): ${clip((e.description || '').replace(/\s+/g, ' '), n) || 'no notes yet'}`), ...arcsElsewhere(p, focus), ...facts];
+  return lines.length ? `ELSEWHERE IN THE BOOK (not in this scene. Only here so that nothing you write contradicts it: do not bring any of it in, mention it or explain it unless the beats do):\n${lines.join('\n')}` : '';
+}
+
 export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
   const loc = findScene(p, sceneId);
   const scene = loc.scene;
@@ -181,6 +220,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
     calendarBlock(p, loc.chapter.id),
     tensionBlock(p, loc.chapter.id, focus),
     correctionsBlock(p, scene.pov),
+    elsewhereBlock(p, focus, [...mentioned, ...linkedOnly]),
     prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
     scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',
     stagingBlock(p, scene),
@@ -209,15 +249,15 @@ export function continuePrompt(p, sceneId, { words = 250, instruction = '' } = {
     system: writerSystem(p, focus),
     messages: [{
       role: 'user',
-      content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 7000) || '(the scene is empty: start it)'}\n"""\n\nContinue the scene from exactly where it stops, for about ${words} words. Do not repeat what is already written. ${FLOW}${instruction ? ` Direction from the author: ${instruction}` : ''}`,
+      content: `${[planningNotes(p, focus, { max: SHORT_NOTES }), context].filter(Boolean).join('\n\n')}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 7000) || '(the scene is empty: start it)'}\n"""\n\nContinue the scene from exactly where it stops, for about ${words} words. Do not repeat what is already written. ${FLOW}${instruction ? ` Direction from the author: ${instruction}` : ''}`,
     }],
   };
 }
 
 // The author's own planning notes, whole, for drafting: what they wrote in the Story map and in Layers. The plan was
 // made from these, but details that never reached a scene card (a look, a line, a reason) live only here.
-const NOTES_MAX = 24000;
-function planningNotes(p) {
+const NOTES_MAX = 24000, SHORT_NOTES = 10000; // the shorter one for a few paragraphs at a time
+function planningNotes(p, focus, { max = NOTES_MAX } = {}) {
   const l = p.layers || {};
   const parts = [
     (p.premise || '').length > 1500 && `What the book is about, in full:\n${p.premise.trim()}`, // shorter ones are already in the system prompt
@@ -225,10 +265,12 @@ function planningNotes(p) {
     l.concept?.trim() && `How the relationships fit together:\n${l.concept.trim()}`,
     wishLines(p) && `How each love story should go:\n${wishLines(p)}`,
     looseArcs(p) && `Storylines:\n${looseArcs(p)}`,
+    unplacedMoments(p) && `Moments with no chapter yet, in story order (use one only if this scene's beats are clearly that moment):\n${unplacedMoments(p)}`,
   ].filter(Boolean).join('\n\n');
-  const talk = l.chat?.length ? talkText(p) : '';
-  return [parts && `THE AUTHOR'S PLANNING NOTES FOR THE WHOLE BOOK (background. Use whatever belongs to this scene: details, reasons, how people are with each other. Most of it happens in other scenes: do not bring it forward, hint at it or explain it. Where the notes and this scene's beats differ, the beats are right):\n"""\n${clip(parts, NOTES_MAX)}\n"""`,
-    talk && `THE AUTHOR TALKED THE RELATIONSHIPS THROUGH WITH AN AI (background, used the same way. What AUTHOR says or agrees to counts; what YOU says is only a suggestion; anything the plan or the beats say differently was changed later):\n"""\n${talk}\n"""`].filter(Boolean).join('\n\n');
+  const talk = l.chat?.length ? tail(talkText(p), max / 2) : '';
+  return [parts && `THE AUTHOR'S PLANNING NOTES FOR THE WHOLE BOOK (background. Use whatever belongs to this scene: details, reasons, how people are with each other. Most of it happens in other scenes: do not bring it forward, hint at it or explain it. Where the notes and this scene's beats differ, the beats are right):\n"""\n${clip(parts, max)}\n"""`,
+    talk && `THE AUTHOR TALKED THE RELATIONSHIPS THROUGH WITH AN AI (background, used the same way. What AUTHOR says or agrees to counts; what YOU says is only a suggestion; anything the plan or the beats say differently was changed later):\n"""\n${talk}\n"""`,
+    authorTalk(p, { who: focus.cast, max: max / 3 })].filter(Boolean).join('\n\n');
 }
 // The next few scenes, so this one leads into them and does not use them up.
 function comingNext(p, sceneId) {
@@ -242,7 +284,7 @@ export function beatsPrompt(p, sceneId, { words = wordsPerScene(p) } = {}) {
   return {
     maxTokens: Math.max(4000, words * 2 + 1000), // enough for the whole scene, also when the key can't take a bigger limit
     system: writerSystem(p, focus),
-    messages: [{ role: 'user', content: `${[planningNotes(p), context, comingNext(p, sceneId)].filter(Boolean).join('\n\n')}\n\nWrite this whole scene from its beats, about ${words} words. Hit every beat, in order. Keep the narrator voice, tense, rhythm and vocabulary of the end of the previous scene, even if this scene's mood is different: one writer, start to finish.` }],
+    messages: [{ role: 'user', content: `${[planningNotes(p, focus), context, comingNext(p, sceneId)].filter(Boolean).join('\n\n')}\n\nWrite this whole scene from its beats, about ${words} words. Hit every beat, in order. Keep the narrator voice, tense, rhythm and vocabulary of the end of the previous scene, even if this scene's mood is different: one writer, start to finish.` }],
   };
 }
 
@@ -319,18 +361,9 @@ export function summaryPrompt(p, sceneId) {
   };
 }
 
-export function chatSystem(p, { includeCodex, includeOutline, sceneId, talk = '' }) {
+export function chatSystem(p, { includeCodex, includeOutline, sceneId, talk = '', chatId = '' }) {
   const parts = [bookSystem(p, `You are a creative partner for a novelist. Be specific and honest. Brainstorm, question, and help them think. Keep answers focused. Respect the house rules and story facts.`)];
-  if (includeOutline) {
-    const outline = p.acts.map(a => `${a.title}\n` + a.chapters.map(c => `  ${c.title}\n` + c.scenes.map(s =>
-      `    - ${s.title}${s.pov ? ` (POV ${p.codex.find(e => e.id === s.pov)?.name || '?'})` : ''}: ${sceneLine(s) || 'no summary'}`).join('\n')).join('\n')).join('\n');
-    parts.push('OUTLINE OF THE BOOK:\n' + outline);
-    const layers = layersForPlanning(p);
-    if (layers) parts.push(layers);
-    const arcs = arcsForPlanning(p);
-    if (arcs) parts.push(arcs);
-    parts.push(...[(p.keyMoments || '').trim() && `MOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n${p.keyMoments.trim()}`, (p.premise || '').length > 1500 && `WHAT THE BOOK IS ABOUT, IN FULL:\n${p.premise.trim()}`, p.layers?.concept?.trim() && `HOW THE RELATIONSHIPS FIT TOGETHER:\n${p.layers.concept.trim()}`, wishLines(p) && `HOW EACH LOVE STORY SHOULD GO:\n${wishLines(p)}`, setupsForPlanning(p), secretsForPlanning(p), timelineForPlanning(p)].filter(Boolean));
-  }
+  if (includeOutline) parts.push(wholeBook(p, { codex: false, skip: chatId }));
   if (includeCodex && p.codex.length) parts.push(codexBlock(p.codex));
   else if (talk) {
     // Codex switched off: still bring in whoever the conversation is about, and their connections.
@@ -369,7 +402,7 @@ export function sayWritePrompt(p, sceneId, idea, answers, words = 300) {
   const { context, text, focus } = sceneContext(p, sceneId, { extra: idea + '\n' + qa });
   return {
     system: writerSystem(p, focus),
-    messages: [{ role: 'user', content: `${context}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 5000) || '(the scene is empty: start it)'}\n"""\n\nWHAT THE AUTHOR SEES IN THEIR HEAD:\n"""\n${idea}\n"""\n${qa ? `\nTHEIR ANSWERS:\n${qa}\n` : ''}\n${LOOSE}\n\n${connectionGuide(p)}\n\nWrite this moment as the next part of the scene, about ${words} words, continuing from exactly where the scene stops. ${FLOW} Match the style sheet and the POV voice. Output only prose.` }],
+    messages: [{ role: 'user', content: `${[planningNotes(p, focus, { max: SHORT_NOTES }), context].filter(Boolean).join('\n\n')}\n\nTHE SCENE SO FAR:\n"""\n${tail(text, 5000) || '(the scene is empty: start it)'}\n"""\n\nWHAT THE AUTHOR SEES IN THEIR HEAD:\n"""\n${idea}\n"""\n${qa ? `\nTHEIR ANSWERS:\n${qa}\n` : ''}\n${LOOSE}\n\n${connectionGuide(p)}\n\nWrite this moment as the next part of the scene, about ${words} words, continuing from exactly where the scene stops. ${FLOW} Match the style sheet and the POV voice. Output only prose.` }],
   };
 }
 
@@ -423,7 +456,8 @@ export function checkPrompt(p, chapter, items, { details = [], fine = [], before
   const context = [
     codexBlock(found, linked.filter(e => !found.includes(e))),
     relationsBlock(p, chapter.id, focus), layersBlock(p, chapter.id, focus), arcsBlock(p, focus),
-    timelineBlock(p, chapter.id, focus), calendarBlock(p, chapter.id),
+    timelineBlock(p, chapter.id, focus), layoutBlock(p, chapter.id), calendarBlock(p, chapter.id),
+    elsewhereBlock(p, focus, [...found, ...linked]),
     ...[...new Set(items.map(x => x.scene.pov))].map(id => correctionsBlock(p, id)),
     storySoFar(p, idx, focus),
     known.length && `DETAILS ALREADY ON THE PAGE IN EARLIER SCENES:\n${known.map(d => `- ${d}`).join('\n')}`,
@@ -463,7 +497,7 @@ Return JSON exactly like: {"slips":[{"scene":"S1","quote":"...","kind":"fact","p
 
 // After the last chapter: what was started and never finished, which no single chapter can show.
 export function looseEndsPrompt(p, scenes, { fine = [], unwritten = 0 } = {}) {
-  const plan = [setupsForPlanning(p), secretsForPlanning(p), arcsForPlanning(p), timelineForPlanning(p)].filter(Boolean).join('\n\n');
+  const plan = wholeBook(p, { plan: false, talk: false });
   const body = scenes.map(x => `[${x.tag}] ${x.chapter.title} / ${x.scene.title}: ${x.said || '(no summary)'}${x.details.length ? `\n${x.details.map(d => `    · ${d}`).join('\n')}` : ''}`).join('\n');
   return {
     system: readerSystem(p, null),

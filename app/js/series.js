@@ -3,6 +3,7 @@
 // story facts. Every book in the series pulls them in when it opens and pushes changes back when it
 // saves, so Book 3 knows what Book 1 established. Each book can also keep a recap that the AI reads
 // when writing the later books.
+import { wholeBook } from './prompts.js';
 import { state, hooks, touch, toast } from './app.js';
 import { idb, uid } from './store.js';
 
@@ -149,7 +150,7 @@ export function earlierBooks(p) {
 export function recapPrompt(p, scenesText) {
   return {
     system: 'You write series recaps for a novelist: what a later book must remember. Plain, specific, past tense. No preamble.',
-    messages: [{ role: 'user', content: `Book: "${p.title}"\n\nSCENE SUMMARIES, IN ORDER:\n${scenesText}\n\nWrite a recap for the next book in the series, about 250 to 400 words: how each relationship stands at the end, what everyone knows and does not know, secrets, injuries, promises, where everyone lives and works, and any open threads. Use names.` }],
+    messages: [{ role: 'user', content: `Book: "${p.title}"\n\n${wholeBook(p, { plan: false, talk: false })}\n\nSCENE SUMMARIES, IN ORDER:\n${scenesText}\n\nWrite a recap for the next book in the series, about 250 to 400 words: how each relationship stands at the end, what everyone knows and does not know, secrets, injuries, promises, where everyone lives and works, and any open threads. Use names.` }],
   };
 }
 

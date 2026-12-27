@@ -52,8 +52,6 @@ export function pullPassages(text, name) {
 
 // ---------- the coach's brief ----------
 export function coachSystem(p, e) {
-  const others = p.codex.filter(x => x !== e && x.type === 'character' && x.role !== 'bg')
-    .map(x => `- ${x.name}${roleWords(x) ? ` [${roleWords(x)}${x.love ? ', love interest' : ''}]` : x.love ? ' [love interest]' : ''}: ${clip(x.description, 500) || 'no notes'}`).join('\n');
   const refs = (e.refs || []).filter(r => r.as);
   const perRef = refs.length ? Math.floor(7000 / refs.length) : 0;
   const role = e.role || '';
@@ -75,8 +73,8 @@ export function coachSystem(p, e) {
     e.interview?.length ? `Already decided in interviews:\n${e.interview.slice(-15).map(x => `- ${x.q} ${x.a}`).join('\n')}` : '',
     e.docs?.length ? `From the author's documents about ${e.name}:\n${clip(e.docs.map(d => d.text).join('\n\n'), 2500)}` : '',
     refs.length ? `WHO THE AUTHOR PICTURES ${e.name.toUpperCase()} AS (reference characters from other books):\n${refs.map(r => `## ${r.as}${r.book ? ` from "${r.book}"` : ''}${r.study ? `\nWhat makes them work:\n${clip(r.study, 1800)}` : ''}${r.text ? `\nPassages where they appear:\n"""\n${clip(r.text, perRef)}\n"""` : '\n(No book uploaded: use what you know of this character, and say so if you do not know them.)'}`).join('\n\n')}\n\nUse these to understand what the author loves about that character, then help translate it into ${e.name}'s own version. Never copy their lines or make ${e.name} the same person.` : '',
-    storyForCodex(p),
-    others ? `The rest of the cast (keep ${e.name} distinct from them):\n${others}` : '',
+    storyForCodex(p, e),
+    `Keep ${e.name} distinct from everyone else in the cast above.`,
     styleBlock(p, { withSample: false }),
     roleCoach, loveCoach,
     `How to coach: build on the author's notes and never contradict them unless asked. Push for what makes a character strong: a clear want, a deeper need, a wound and the false belief it left, a flaw that causes real trouble, contradictions, specific habits, a voice nobody else in the cast has, and an arc. When something important is undecided, ask the author one or two sharp questions instead of deciding for them. When they are stuck, offer 3 numbered, clearly different options. Be concrete and specific, never vague. Plain words, no jargon unless you explain it. Keep answers easy to skim, under about 300 words unless asked for more. No markdown headings.`,

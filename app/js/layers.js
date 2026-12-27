@@ -9,19 +9,16 @@
 import { state, $, esc, paras, touch, toast } from './app.js';
 import { chapterTarget, uid, newChapter, newAct, newCodexEntry } from './store.js';
 import { streamText, completeJson, pickModel } from './ai.js';
-import { bookSystem, codexForPlanning } from './prompts.js';
-import { STAGES, PACES, leadOf, chaptersOf, stageAt, setupsForPlanning, secretsForPlanning, sceneLine } from './relations.js';
-import { timelineForPlanning } from './timeline.js';
-import { calendarForPlanning } from './calendar.js';
-import { layoutForPlanning } from './layout.js';
+import { bookSystem, wholeBook } from './prompts.js';
+import { STAGES, PACES, leadOf, chaptersOf, stageAt } from './relations.js';
 import { relevant } from './focus.js';
 import { howBox, handleHowClick } from './help.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 import { dueSteps } from './ladder.js';
-import { KINDS, ensureLayers, layerRows, removeCouple, hasPlan, wishLines } from './couples.js';
+import { KINDS, ensureLayers, layerRows, removeCouple, hasPlan } from './couples.js';
 import { stepsBar } from './guide.js';
 import { fold, foldAll, openFold } from './fold.js';
-import { arcsForPlanning, arcsView, hasArcs, handleArcClick, handleArcInput, handleArcChange, handleArcSubmit } from './arcs.js';
+import { arcsView, hasArcs, handleArcClick, handleArcInput, handleArcChange, handleArcSubmit } from './arcs.js';
 
 const L = () => (state.ui.layers ||= {});
 const chars = p => p.codex.filter(e => e.type === 'character');
@@ -117,22 +114,10 @@ CONNECTIVE TISSUE (the author has asked for real, hands-on help here):
 
 const SPARK = `For each chapter moment, include the small connection beat that sells it (a look, a tease, a protective act, an almost-touch, a line held back), named concretely, so the chapter never falls flat.`;
 
+// The talk itself is sent as the conversation, or added by the job that needs it.
 function context(p) {
-  const l = ensureLayers(p);
   const lead = leadOf(p);
-  const outline = chaptersOf(p).map((c, i) => `C${i + 1} ${c.title}: ` + c.scenes.map(s => sceneLine(s) || s.title).filter(Boolean).join(' / ')).join('\n');
-  const story = [p.premise, p.keyMoments].map(x => (x || '').trim()).filter(Boolean).join('\n\n');
-  return [
-    story ? `THE STORY (the author's words, from the Story map):\n"""\n${story.slice(0, 24000)}\n"""` : '',
-    codexForPlanning(p) || 'CAST: (no characters yet)',
-    layerRows(p).length ? `THE LEAD: ${lead?.name || '(not chosen)'}` : '',
-    l.concept.trim() ? `THE AUTHOR'S WHOLE CONCEPT (their own words, may be loose):\n"""\n${l.concept.trim().slice(0, 16000)}\n"""` : '',
-    arcsForPlanning(p),
-    layersForPlanning(p),
-    outline.trim() ? `THE PLAN SO FAR:\n${outline}` : '',
-    wishLines(p) && `HOW EACH LOVE STORY SHOULD GO (the author decided this):\n${wishLines(p)}`,
-    setupsForPlanning(p), secretsForPlanning(p), timelineForPlanning(p), layoutForPlanning(p), calendarForPlanning(p),
-  ].filter(Boolean).join('\n\n');
+  return `${lead && layerRows(p).length ? `THE LEAD: ${lead.name}\n\n` : ''}${wholeBook(p, { layerTalk: false })}`;
 }
 
 export const QUICK = [
