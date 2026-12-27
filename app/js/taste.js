@@ -18,7 +18,7 @@ export const KINDS = [
   { id: 'spice', label: '🔥 Touch & heat', hint: 'how touch and desire are written' },
   { id: 'setting', label: '🌙 Senses & setting', hint: 'smell, sound, the room around them' },
   { id: 'rhythm', label: '🎵 Rhythm & pacing', hint: 'short lines, long lines, where it breathes' },
-  { id: 'other', label: '✦ Something else', hint: '' },
+  { id: 'other', label: 'Something else', hint: '' },
 ];
 const kindLabel = id => KINDS.find(k => k.id === id)?.label || id;
 const PAGE_WORDS = 2500;
@@ -152,7 +152,7 @@ export function markCard(m, { reader = false } = {}) {
       ${a.how?.length ? `<ol class="small">${a.how.map(h => `<li>${esc(h)}</li>`).join('')}</ol>` : ''}
       ${a.avoid ? `<p class="small muted">Avoid: ${esc(a.avoid)}</p>` : ''}
       ${a.example ? `<p class="small tmark-ex"><span class="label gold">In your book it could read</span><br>${esc(a.example)}</p>` : ''}
-    </div>` : `<button class="btn btn-outline sm" data-t="explain" data-id="${m.id}">✦ What is this? Ask the AI</button>`}
+    </div>` : `<button class="btn btn-outline sm" data-t="explain" data-id="${m.id}">What is this? Ask the AI</button>`}
   </div>`;
 }
 
@@ -164,7 +164,7 @@ export async function handleMarkClick(e, p, rerender) {
   if (b.dataset.t === 'del' && m) { ensureStyle(p).marks = marks.filter(x => x !== m); touch(p); rerender(); return true; }
   if (b.dataset.t === 'explain' && m) {
     if (!pickModel(state.settings, 'taste')) { toast('Connect an AI first, in AI settings.', 'error'); return true; }
-    b.disabled = true; b.textContent = '✦ Looking closely…';
+    b.disabled = true; b.textContent = 'Looking closely…';
     try { await explainMark(p, m); touch(p); } catch (err) { toast(err.message, 'error'); }
     rerender(); return true;
   }
@@ -200,7 +200,7 @@ export function renderReader(main, p, sourceId) {
           </div>
         </div>
         <h1 class="display sm">${esc(src.name)}</h1>
-        <p class="muted small reader-tip">Select any words that grab you, then press <b>✦ I like this</b> (or <b>Not my style</b>). Tell it what you noticed if you can. Loose words are fine.</p>
+        <p class="muted small reader-tip">Select any words that grab you, then press <b>I like this</b> (or <b>Not my style</b>). Tell it what you noticed if you can. Loose words are fine.</p>
         <article class="reader-text" id="reader-text">${pages[page].map(x => `<p>${esc(x)}</p>`).join('')}</article>
         <div class="pager bottom">
           <button class="btn btn-outline sm" data-r="prev" ${page ? '' : 'disabled'}>‹ Back</button>
@@ -218,7 +218,7 @@ export function renderReader(main, p, sourceId) {
           <p class="muted small">It reads this page and points out moments like the ones you love. Keep the ones that feel right.</p>
           <div class="kind-chips">${KINDS.filter(k => k.id !== 'other').map(k => `<button class="chip-btn ${find.kinds.includes(k.id) ? 'on' : ''}" data-r="fk" data-k="${k.id}" title="${esc(k.hint)}">${k.label}</button>`).join('')}</div>
           <input class="field" id="find-note" placeholder="Anything else, in your words (optional)" value="${esc(find.note)}">
-          <button class="btn btn-gold sm" data-r="scan">✦ Find moments on this page</button>
+          <button class="btn btn-gold sm" data-r="scan">Find moments on this page</button>
           <div id="finds">${finds.map(f => `
             <div class="tmark find" data-find="${f.id}">
               <div class="tmark-head"><span class="chip gold">${esc(kindLabel(f.kind))}</span><span class="grow"></span></div>
@@ -277,7 +277,7 @@ export function renderReader(main, p, sourceId) {
     const rect = sel.getRangeAt(0).getBoundingClientRect();
     let f = floater();
     if (!f) { f = document.createElement('div'); f.id = 'taste-float'; f.className = 'taste-float velvet'; document.body.append(f); }
-    f.innerHTML = `<button class="btn btn-gold sm" data-f="love">✦ I like this</button><button class="btn btn-outline sm" data-f="not">Not my style</button>`;
+    f.innerHTML = `<button class="btn btn-gold sm" data-f="love">I like this</button><button class="btn btn-outline sm" data-f="not">Not my style</button>`;
     f.style.top = `${Math.max(8, rect.top + scrollY - 48)}px`;
     f.style.left = `${Math.min(innerWidth - 260, Math.max(8, rect.left + scrollX))}px`;
     f.dataset.text = text;
@@ -297,7 +297,7 @@ export function renderReader(main, p, sourceId) {
         <p class="muted small">Tap what it is${dislike ? ' that you don\'t want' : ''}. Pick more than one, or none if you're not sure: the AI will work it out.</p>
         <div class="kind-chips">${KINDS.map(k => `<button class="chip-btn" data-k="${k.id}" title="${esc(k.hint)}">${k.label}${k.hint ? `<span class="muted small"> ${esc(k.hint)}</span>` : ''}</button>`).join('')}</div>
         <textarea class="field" id="taste-note" rows="3" placeholder="${dislike ? 'What puts you off? Any words are fine, e.g. too much telling, he sounds like a robot' : 'In your own words, any way you like, e.g. the way his hand stops on the door, you know he wants her but he doesn\'t say it'}"></textarea>
-        <div class="row-actions"><button class="btn btn-gold" data-save>${pickModel(state.settings, 'taste') ? '✦ Save and explain it to me' : 'Save'}</button></div>
+        <div class="row-actions"><button class="btn btn-gold" data-save>${pickModel(state.settings, 'taste') ? 'Save and explain it to me' : 'Save'}</button></div>
       </div>`;
     back.addEventListener('click', ev => {
       if (ev.target === back || ev.target.closest('[data-close]')) return back.remove();
@@ -335,7 +335,7 @@ export function renderReader(main, p, sourceId) {
     if (r === 'fk') { const k = b.dataset.k; find.kinds = find.kinds.includes(k) ? find.kinds.filter(x => x !== k) : [...find.kinds, k]; b.classList.toggle('on'); }
     if (r === 'scan') {
       if (!pickModel(state.settings, 'taste')) return toast('Connect an AI first, in AI settings.', 'error');
-      b.disabled = true; b.textContent = '✦ Reading the page…';
+      b.disabled = true; b.textContent = 'Reading the page…';
       try {
         const list = await scanPage(p, src, pages[page].join('\n\n'), find.kinds, find.note);
         state.ui.tasteFinds = { src: src.id, page, list };

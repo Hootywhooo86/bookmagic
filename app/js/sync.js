@@ -570,20 +570,20 @@ export function renderAccount(main) {
   const mode = state.ui.accountMode || 'in';
   if (state.ui.recovery && signedIn()) {
     main.innerHTML = `<div class="account-page wrap-narrow">
-      <div class="eyebrow label"><span class="diamond"></span>Account</div>
+      <div class="eyebrow label">Account</div>
       <h1 class="display">Choose a new password</h1>
-      <section class="velvet card corners glow">
+      <section class="velvet card">
         <label class="lbl" for="acc-pass">New password</label>
         <input class="field" id="acc-pass" type="password" autocomplete="new-password" minlength="8">
         <button class="btn btn-gold" data-acc="set-pass">Save new password</button>
       </section></div>`;
   } else if (signedIn()) {
     main.innerHTML = `<div class="account-page wrap-narrow">
-      <div class="eyebrow label"><span class="diamond"></span>Account</div>
+      <div class="eyebrow label">Account</div>
       <h1 class="display">Your books, on every device</h1>
       <p class="lede">You're signed in as <b>${esc(userEmail())}</b>. Every book, series and draft is saved to your private account and appears on any computer where you sign in.</p>
       ${foldAll()}
-      <section class="velvet card corners glow" ${fold('acc-saving')}>
+      <section class="velvet card" ${fold('acc-saving')}>
         <h2 class="display sm">Saving to your account</h2>
         <p id="sync-state">${stateLine()}</p>
         <p class="muted small">Bookmagic saves to your account by itself: 10 seconds after you stop typing, when you come back to the tab, and every couple of minutes. Without internet you keep writing as normal, and it catches up when you're back online.</p>
@@ -614,10 +614,10 @@ export function renderAccount(main) {
       </section></div>`;
   } else {
     main.innerHTML = `<div class="account-page wrap-narrow">
-      <div class="eyebrow label"><span class="diamond"></span>Account</div>
+      <div class="eyebrow label">Account</div>
       <h1 class="display">${mode === 'up' ? 'Create your account' : mode === 'reset' ? 'Reset your password' : 'Sign in'}</h1>
       <p class="lede">Sign in and your books follow you: write on one computer, carry on from another. Without an account, Bookmagic still works, but books stay in this browser only.</p>
-      <section class="velvet card corners glow">
+      <section class="velvet card">
         <label class="lbl" for="acc-email">Email</label>
         <input class="field" id="acc-email" type="email" autocomplete="email" value="${esc(state.ui.accEmail || '')}">
         ${mode === 'reset' ? '' : `<label class="lbl" for="acc-pass">Password${mode === 'up' ? ' <span class="muted small">(at least 8 characters)</span>' : ''}</label>
@@ -626,7 +626,7 @@ export function renderAccount(main) {
           <button class="btn btn-gold" data-acc="${mode}">${mode === 'up' ? 'Create account' : mode === 'reset' ? 'Email me a reset link' : 'Sign in'}</button>
         </div>
         <p class="small">${mode === 'in' ? '<a href="#" data-acc-mode="up">New here? Create an account</a> · <a href="#" data-acc-mode="reset">Forgot password?</a>' : '<a href="#" data-acc-mode="in">I already have an account</a>'}</p>
-        ${state.ui.accMsg ? `<p class="hint velvet small"><span class="diamond"></span>${esc(state.ui.accMsg)}</p>` : ''}
+        ${state.ui.accMsg ? `<p class="hint velvet small">${esc(state.ui.accMsg)}</p>` : ''}
       </section>
       ${mode === 'reset' ? '' : costsCard() + featuresCard() + importCard()}
       ${state.projects.length ? `<p class="muted small">The ${state.projects.length} book${state.projects.length === 1 ? '' : 's'} already in this browser will be added to your account when you sign in.</p>` : ''}

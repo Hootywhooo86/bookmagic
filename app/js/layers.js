@@ -341,7 +341,7 @@ export function renderLayers(main, p) {
 
   main.innerHTML = `
   <div class="relpage layerpage wrap-wide">
-    <div class="eyebrow label"><span class="diamond"></span>Layers</div>
+    <div class="eyebrow label">Layers</div>
     <h1 class="display">Brainstorm the layers</h1>
     ${stepsBar(p, 'layers')}
     ${howBox('layers', 'What is this page?', [
@@ -362,14 +362,14 @@ export function renderLayers(main, p) {
         <p class="muted small">Everything in your head: who is with whom, who gets together with each other later, the history, the jealousy, how it all ends. Saved as you type.</p>
         <textarea class="field" id="lay-concept" rows="16" placeholder="e.g. Rosa moves into the house with four guys. Jax and Rook were best friends until Rook slept with Jax's sister. Rosa hooks up with Jax first, then falls for Rook slowly. Halfway through, Jax and Rook start something of their own, and Rosa is into it. Callum is the quiet one who watches all of it…">${esc(l.concept)}</textarea>
         <div class="row-actions">
-          <button class="btn btn-gold sm" data-lay="map" ${r.busy ? 'disabled' : ''}>${r.busy === 'map' ? 'Mapping your layers…' : '✦ Map it into chapters'}</button>
+          <button class="btn btn-gold sm" data-lay="map" ${r.busy ? 'disabled' : ''}>${r.busy === 'map' ? 'Mapping your layers…' : 'Map it into chapters'}</button>
           <span class="muted small">Uses your concept, your storylines, everything said in the talk, and what you wrote in the Story map.</span>
         </div>
       </section>
 
       <section class="velvet card dev lay-chat" ${fold('layers-chat')}>
         <div class="dev-head"><span class="label gold">Talk it through</span>${l.chat.length ? '<button class="btn-ghost label" data-lay="clear">Start over</button>' : ''}</div>
-        ${pick ? `<p class="muted small model-line">Using <b>${esc(pick.model)}</b> · <a href="#/settings">change</a></p>` : '<div class="hint velvet small"><span class="diamond"></span><div><a href="#/settings">Connect an AI</a> to brainstorm here.</div></div>'}
+        ${pick ? `<p class="muted small model-line">Using <b>${esc(pick.model)}</b> · <a href="#/settings">change</a></p>` : '<div class="hint velvet small"><div><a href="#/settings">Connect an AI</a> to brainstorm here.</div></div>'}
         <div class="dev-msgs" id="lay-msgs">
           ${l.chat.length ? l.chat.map(m => `<div class="msg ${m.role}">${paras(m.content)}</div>`).join('') : `<div class="dev-empty"><p class="small muted">Start with one of these, or say anything:</p>${QUICK.map(s => `<button class="chip-btn" data-lay="quick">${esc(s)}</button>`).join('')}</div>`}
         </div>
@@ -383,7 +383,7 @@ export function renderLayers(main, p) {
 
     ${arcsView(p)}
 
-    <section class="velvet card corners glow" ${fold('layers-map')}>
+    <section class="velvet card" ${fold('layers-map')}>
       <div class="row-between"><h2 class="display sm">The map</h2><span class="muted small">${rows.length} layer${rows.length === 1 ? '' : 's'} · ${chs.length} chapter${chs.length === 1 ? '' : 's'}</span></div>
       <p class="muted small">Every relationship down the side, chapters across. Click a square to see that chapter below.</p>
       ${rows.length && chs.length ? `<div class="board-wrap"><table class="board layers">
@@ -413,7 +413,7 @@ export function renderLayers(main, p) {
         <select class="field sm" data-lay="lens-sel">${chs.map((c, i) => `<option value="${c.id}" ${c === lens ? 'selected' : ''}>${i + 1}. ${esc(short(c.title) || c.title)}</option>`).join('')}</select></div>
       <p class="muted small">What is happening in each relationship in this chapter. The AI follows this when it writes any scene here. Leave a box empty if nothing happens between them.</p>
       <div class="row-actions">
-        <button class="btn btn-gold sm" data-lay="check" ${r.busy ? 'disabled' : ''}>${r.busy === 'check' ? 'Reading this chapter…' : '✦ Check the connection'}</button>
+        <button class="btn btn-gold sm" data-lay="check" ${r.busy ? 'disabled' : ''}>${r.busy === 'check' ? 'Reading this chapter…' : 'Check the connection'}</button>
         <span class="muted small">Finds where the chemistry is thin or the chapter falls flat, and suggests small moments that fix it, with why each one works.</span>
       </div>
       ${checkView(p, lens)}

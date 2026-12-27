@@ -77,8 +77,8 @@ function draw() {
     ${shown ? `<div class="label small gold">New version${R.busy ? ' <span class="pulse">writing…</span>' : ''}</div><div class="redo-new" id="redo-new">${paras(R.out)}</div>` : ''}
     ${R.busy ? '<div class="row-actions"><button class="btn btn-outline sm" data-redo="stop">Stop</button></div>' : `
       ${R.out ? '<div class="row-actions"><button class="btn btn-gold sm" data-redo="use">Use this</button><button class="btn-ghost label" data-redo="close">Keep mine</button></div>' : ''}
-      <div class="ai-row"><input class="field sm" id="redo-note" maxlength="600" value="${esc(R.note)}" aria-label="What should change?" placeholder="What should change? (optional)"><button class="btn ${R.out ? 'btn-outline' : 'btn-gold'} sm" data-redo="write">${R.out ? 'Try again' : '✦ Write this again'}</button></div>
-      ${R.out ? '' : '<button class="link-btn small" data-redo="more">More ways to rewrite it</button>' + (featureOn('check') ? '<button class="link-btn small" data-redo="check">🔎 Check it for mistakes</button>' : '')}`}`;
+      <div class="ai-row"><input class="field sm" id="redo-note" maxlength="600" value="${esc(R.note)}" aria-label="What should change?" placeholder="What should change? (optional)"><button class="btn ${R.out ? 'btn-outline' : 'btn-gold'} sm" data-redo="write">${R.out ? 'Try again' : 'Write this again'}</button></div>
+      ${R.out ? '' : '<button class="link-btn small" data-redo="more">More ways to rewrite it</button>' + (featureOn('check') ? '<button class="link-btn small" data-redo="check">Check it for mistakes</button>' : '')}`}`;
 }
 
 // Under the selection, or above it when there is no room below.

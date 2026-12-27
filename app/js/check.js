@@ -330,7 +330,7 @@ export function checkPanel(p, sceneId) {
 }
 
 function setup(p, scope, sceneId, pick, writers) {
-  if (!pick) return '<div class="hint velvet small"><span class="diamond"></span><div>No AI connected yet. <a href="#/settings">Connect one with your own key</a>.</div></div>';
+  if (!pick) return '<div class="hint velvet small"><div>No AI connected yet. <a href="#/settings">Connect one with your own key</a>.</div></div>';
   const e = estimate(p, scope, sceneId, pick, writers);
   const own = writers.some(w => w === pick.model);
   const some = allScenes(p).some(x => x.scene.checked?.done);
@@ -341,7 +341,7 @@ function setup(p, scope, sceneId, pick, writers) {
       <p class="small">Read by <b>${esc(modelName(pick))}</b> · <a href="#/settings">change</a>${writers.length && !own ? `<br><span class="muted">Not the AI that wrote it (${esc(writers.slice(0, 3).map(w => w.split('/').pop()).join(', '))}).</span>` : ''}</p>
       ${own ? '<p class="small bad">This AI also wrote part of what it will check, and an AI often misses its own mistakes. Pick another one, or Automatic, under Read-through in AI settings.</p>' : ''}
       ${e.pieces ? `<p class="small" id="check-cost">${scope === 'page' ? '' : `About ${e.words.toLocaleString()} words. `}${e.cost ? `Rough cost: <b>${e.cost.high < 0.01 ? money(e.cost.high) : e.cost.low < 0.01 ? `up to ${money(e.cost.high)}` : `${money(e.cost.low)} to ${money(e.cost.high)}`}</b>.` : pick.provider === 'openrouter' ? 'The price could not be looked up right now.' : `${esc(providerById(pick.provider).name)} doesn't share its prices here, so check them on their site.`}</p>` : ''}
-      <button class="btn btn-gold sm" data-check="start">🔎 Check ${{ page: 'this page', chapter: 'this chapter', book: 'the whole book' }[scope]}</button>`;
+      <button class="btn btn-gold sm" data-check="start">Check ${{ page: 'this page', chapter: 'this chapter', book: 'the whole book' }[scope]}</button>`;
 }
 
 function running(r) {

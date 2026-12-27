@@ -3,8 +3,8 @@ import { state, esc, persistSettings, toast } from './app.js';
 import { fold } from './fold.js';
 
 export const FEATURES = [
-  { id: 'balance', label: 'Balance check', what: 'A ⚖ Balance button under the page that shows how much of the book each love interest gets, one column per POV character.' },
-  { id: 'readAloud', label: 'Read aloud', what: 'A 🔊 Read aloud button that reads your scene out, with a different voice for each character and the narrator.' },
+  { id: 'balance', label: 'Balance check', what: 'A Balance button under the page that shows how much of the book each love interest gets, one column per POV character.' },
+  { id: 'readAloud', label: 'Read aloud', what: 'A Read aloud button that reads your scene out, with a different voice for each character and the narrator.' },
   { id: 'autopilot', label: 'Autopilot drafting', what: 'Writes scene after scene from your beats, with your whole plan, Codex and story so far in mind, pausing after each one so you can steer.' },
   { id: 'check', label: 'Read-through', what: 'A Check tab beside your writing, where a second AI reads a page, a chapter or the whole book and lists slips, loose ends and facts that don\'t match.' },
   { id: 'interview', label: 'Codex interview', what: 'The AI asks you questions about a Codex entry, finds new angles to explore, and lets you add photos and documents to it.' },

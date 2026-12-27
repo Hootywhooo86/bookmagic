@@ -377,7 +377,7 @@ export function timelineView(p) {
         <div class="seg">${['list', 'lanes'].map(v => `<button class="${t.view === v ? 'on' : ''}" data-tl="view" data-v="${v}">${v === 'list' ? 'In order' : 'Side by side'}</button>`).join('')}</div></div>
       <p class="muted small">Everything that happens, in order, across every layer: backstory, events, and who finds out what. The AI pulls it from your Story map and keeps it in the order you described. Drag a moment to put it in another chapter, press <b>Edit</b> to change it, or <b>Add a moment</b> of your own. When someone finds out something in a chapter, "Who knows what" updates too.</p>
       <div class="row-actions">
-        <button class="btn btn-gold sm" data-tl="extract" ${t.busy ? 'disabled' : ''}>${t.busy === 'extract' ? `Reading your brain dump…${t.found ? ` ${t.found} moments so far` : ''}` : p.timeline.length ? '✦ Read my brain dump again' : '✦ Build my timeline from the Story map'}</button>
+        <button class="btn btn-gold sm" data-tl="extract" ${t.busy ? 'disabled' : ''}>${t.busy === 'extract' ? `Reading your brain dump…${t.found ? ` ${t.found} moments so far` : ''}` : p.timeline.length ? 'Read my brain dump again' : 'Build my timeline from the Story map'}</button>
         ${addButton}
         ${p.lanes.length ? `<select class="field xs" data-tl="lane-filter"><option value="">All lanes</option>${p.lanes.map(l => `<option value="${l.id}" ${t.lane === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : ''}
         ${p.timeline.length ? '<button class="btn-ghost label" data-tl="clear">Clear timeline</button>' : ''}

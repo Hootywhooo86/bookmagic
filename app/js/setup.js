@@ -152,7 +152,7 @@ const povChars = () => W.chars.filter(c => c.role === 'pov');
 
 function body() {
   if (W.step === 0) return `
-    ${state.ui.newSeries && seriesById(state.ui.newSeries) ? `<p class="series-banner"><span class="diamond"></span> New book in <b>${esc(seriesById(state.ui.newSeries).name)}</b>. Characters, places, your style guide and story facts from the series come with it. Add the same names again and they'll link up.</p>` : ''}
+    ${state.ui.newSeries && seriesById(state.ui.newSeries) ? `<p class="series-banner"> New book in <b>${esc(seriesById(state.ui.newSeries).name)}</b>. Characters, places, your style guide and story facts from the series come with it. Add the same names again and they'll link up.</p>` : ''}
     <h1 class="display">What's your book called?</h1>
     <p class="lede">A working title is fine. You can change it any time.</p>
     <label class="lbl">Book title</label>
@@ -257,7 +257,6 @@ function body() {
 
   const n = narrationById(W.style);
   return `
-    <span class="script">ready when you are,</span>
     <h1 class="display">${esc(W.title || 'Untitled book')}</h1>
     <p class="lede">Here's what you set up. <b>Everything here can be changed later</b>, and each card shows where.</p>
     <div class="summary">
@@ -278,7 +277,7 @@ function draw(main) {
   main.innerHTML = `
   <div class="setup">
     ${stepper()}
-    <div class="setup-card velvet corners glow">
+    <div class="setup-card velvet">
       ${body()}
       <p class="w-err bad small" id="w-err"></p>
       <div class="setup-nav">

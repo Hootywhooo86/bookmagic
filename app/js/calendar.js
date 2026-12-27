@@ -346,7 +346,7 @@ export function calendarView(p) {
     const others = state.projects.filter(x => x.id !== p.id && x.calendar?.on);
     return `
     <section class="velvet card calendar" id="calendar" ${fold('calendar', { open: false })}>
-      <div class="row-between"><h2 class="display sm">📅 Story calendar</h2><span class="chip">Off for this book</span></div>
+      <div class="row-between"><h2 class="display sm">Story calendar</h2><span class="chip">Off for this book</span></div>
       <p class="muted small">Puts this book on a real calendar, so things happen at the right time of year: no Halloween party in September, no hockey game in July, finals in finals week. You give each chapter a date, and Bookmagic warns you when something doesn't fit. The AI is told the date every time it writes.</p>
       <p class="muted small">It's switched on <b>per book</b>. Books that don't need it (a spin-off that has nothing to do with school) just leave it off.</p>
       <div class="row-actions">
@@ -370,7 +370,7 @@ export function calendarView(p) {
   const groups = [...new Set(c.rules.map(r => r.pack || 'mine'))];
   return `
   <section class="velvet card calendar" id="calendar" ${fold('calendar', { open: false })}>
-    <div class="row-between"><h2 class="display sm">📅 Story calendar</h2>${issues.length ? `<span class="chip warn">${issues.length} to check</span>` : ''}<button class="btn-ghost label" data-cal="off">Switch off for this book</button></div>
+    <div class="row-between"><h2 class="display sm">Story calendar</h2>${issues.length ? `<span class="chip warn">${issues.length} to check</span>` : ''}<button class="btn-ghost label" data-cal="off">Switch off for this book</button></div>
     <p class="muted small">Give each chapter a date. Bookmagic checks for free that nothing happens at the wrong time of year, and tells the AI the date (and what's going on: week of the semester, hockey season, holidays coming up) whenever it writes.</p>
 
     <div class="cal-setup">
@@ -387,14 +387,14 @@ export function calendarView(p) {
         ${x.who && c.packs[x.id] ? `<input class="field xs" data-cal-who="${x.id}" value="${esc(c.packs[x.id].who || '')}" placeholder="Who plays? e.g. Knox">` : ''}</li>`).join('')}
     </ul>
     <div class="row-actions">
-      <button class="btn btn-outline sm" data-cal="school-ai" ${t.busy ? 'disabled' : ''}>${t.busy === 'school' ? '✦ Looking it up…' : '✦ Use my school\'s real calendar'}</button>
+      <button class="btn btn-outline sm" data-cal="school-ai" ${t.busy ? 'disabled' : ''}>${t.busy === 'school' ? 'Looking it up…' : 'Use my school\'s real calendar'}</button>
     </div>
 
     <div class="label small gold" style="margin-top:18px">When each chapter happens</div>
     <p class="muted small">Pick a date (and an end date if the chapter runs over several days). A chapter with no date sits between the ones around it.</p>
     <div class="row-actions">
-      <button class="btn btn-gold sm" data-cal="suggest" ${t.busy ? 'disabled' : ''}>${t.busy === 'dates' ? '✦ Placing your chapters…' : '✦ Suggest dates for my chapters'}</button>
-      <button class="btn btn-outline sm" data-cal="check" ${t.busy ? 'disabled' : ''}>${t.busy === 'check' ? '✦ Checking…' : '✦ Deep check with AI'}</button>
+      <button class="btn btn-gold sm" data-cal="suggest" ${t.busy ? 'disabled' : ''}>${t.busy === 'dates' ? 'Placing your chapters…' : 'Suggest dates for my chapters'}</button>
+      <button class="btn btn-outline sm" data-cal="check" ${t.busy ? 'disabled' : ''}>${t.busy === 'check' ? 'Checking…' : 'Deep check with AI'}</button>
     </div>
     ${issues.length ? `<p class="small bad">! ${issues.length} timing problem${issues.length === 1 ? '' : 's'} found (free check).</p>` : spans.some(s => s.dated) ? '<p class="small good">✓ No timing problems found in the free check.</p>' : ''}
     <div class="cal-chapters">${spans.map(s => {

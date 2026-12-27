@@ -61,7 +61,7 @@ function panel() {
   const ed = document.getElementById('editor');
   if (ed) ed.contentEditable = String(!(a?.running && a.busy && !a.noting));
   if (!a) { el.remove(); return; }
-  const name = a.book ? '✦ Write my book' : '✦ Autopilot';
+  const name = a.book ? 'Write my book' : 'Autopilot';
   el.className = a.running ? 'ap-float velvet' : 'modal-back';
   if (!a.running) {
     const t = targets(a.p, a.sceneId, a.scope);

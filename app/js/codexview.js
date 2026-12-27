@@ -116,7 +116,7 @@ function appearances(p, entry) {
 function overview(p) {
   const chars = p.codex.filter(e => e.type === 'character');
   return `
-    <div class="eyebrow label"><span class="diamond"></span>Codex</div>
+    <div class="eyebrow label">Codex</div>
     <h1 class="display">The world of ${esc(p.title)}</h1>
     ${howBox('codex', 'What is the Codex?', [
       'The Codex is your story bible: one page for each <b>character</b>, <b>place</b>, <b>object</b>, piece of <b>lore</b> (history, magic, rules of your world) or <b>faction</b> (a group, family or gang).',
@@ -172,8 +172,8 @@ function entryEditor(p, e) {
       <label class="lbl">Notes</label>
       <textarea class="field" rows="6" data-f="description" placeholder="Who or what is this? Appearance, history, secrets. The AI reads this when ${esc(e.name)} is in a scene.">${esc(e.description)}</textarea>
       ${isChar ? `
-      <div class="velvet card corners glow voice-box" ${fold('entry-voice')}>
-        <div class="eyebrow label"><span class="diamond"></span>Voice</div>
+      <div class="velvet card voice-box" ${fold('entry-voice')}>
+        <div class="eyebrow label">Voice</div>
         <label class="lbl">Voice sample <span class="muted" id="vs-count">${countWords(e.voiceSample)} words</span></label>
         <textarea class="field" rows="8" data-f="voiceSample" placeholder="Paste a paragraph or two that sounds exactly like ${esc(e.name)}. 100 to 400 words works best.">${esc(e.voiceSample)}</textarea>
         <label class="lbl">Voice notes</label>

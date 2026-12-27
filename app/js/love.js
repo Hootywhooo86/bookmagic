@@ -145,14 +145,14 @@ export function loveView(p) {
     <section class="velvet card love-card" id="love-story" ${fold('love-story', { open: false })}>
       <h2 class="display sm">Falling in love</h2>
       <p class="muted small">Every step each couple takes, and the chapter where it happens. The same steps show in Relationships and in your timeline, and the AI follows them when it writes. Hover over a step to see what causes it. Not how you want it? Press <b>Change</b> next to a couple.</p>
-      <div class="row-actions"><button class="btn btn-gold sm" data-love="connect" ${v.busy ? 'disabled' : ''}>${v.busy ? `Reading your plan… ${esc(v.step || '')}` : any ? '✦ Look for more love moments' : '✦ Connect the love story'}</button>
+      <div class="row-actions"><button class="btn btn-gold sm" data-love="connect" ${v.busy ? 'disabled' : ''}>${v.busy ? `Reading your plan… ${esc(v.step || '')}` : any ? 'Look for more love moments' : 'Connect the love story'}</button>
         <a class="link-btn small" href="#/b/${p.id}/love">Change who is with whom, or a step, in Relationships</a></div>
       ${all.map(({ row, steps }) => `
         <div class="love-row"><b>${esc(row.label)}</b>
           <span class="love-steps">${steps.map(s => `<a class="love-step ${s.stage === 'Falling' ? 'falling' : ''}" href="#/b/${p.id}/write/${s.ch.scenes[0]?.id || ''}" title="${esc(s.how || s.ch.title)}">${s.stage === 'Falling' ? '💕 ' : ''}${esc(s.stage)} <span class="muted">ch ${s.n}</span></a>`).join('<span class="muted">→</span>') || '<span class="muted small">No steps yet</span>'}</span>
           <button class="link-btn small" data-love-edit="open" data-key="${row.key}" ${v.busy ? 'disabled' : ''}>✎ Change</button>
         </div>${v.edit?.key === row.key && v.edit.book === p.id ? editView(p, row) : ''}`).join('')}
-      ${miss.length ? `<div class="tl-warn"><p class="small">No falling-in-love moment yet for ${esc(miss.map(r => r.label).join(', '))}.</p><button class="btn btn-outline sm" data-love="fill" ${v.busy ? 'disabled' : ''}>✦ Suggest scenes for them</button></div>` : ''}
+      ${miss.length ? `<div class="tl-warn"><p class="small">No falling-in-love moment yet for ${esc(miss.map(r => r.label).join(', '))}.</p><button class="btn btn-outline sm" data-love="fill" ${v.busy ? 'disabled' : ''}>Suggest scenes for them</button></div>` : ''}
     </section>`;
 }
 
@@ -194,7 +194,7 @@ function editView(p, row) {
         </div>`).join('') || '<p class="muted small">No steps yet.</p>'}
       <button class="btn-ghost label" data-love-edit="add">+ Step</button>
       <div class="row-actions">
-        <button class="btn btn-gold sm" data-love-edit="plan" ${busy}>${v.changing ? 'Working out what changes…' : '✦ Change my plan to match'}</button>
+        <button class="btn btn-gold sm" data-love-edit="plan" ${busy}>${v.changing ? 'Working out what changes…' : 'Change my plan to match'}</button>
         <button class="btn btn-outline sm" data-love-edit="steps" ${busy}>Save the steps only</button>
         <button class="btn-ghost label" data-love-edit="close" ${busy}>Cancel</button>
       </div>

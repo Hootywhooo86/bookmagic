@@ -111,16 +111,16 @@ export function renderWrite(main, p, sceneId) {
           <span class="sep"></span>
           <button data-cmd="highlight" class="${state.ui.noHighlight ? '' : 'on'}" title="Underline Codex names in the text">Codex marks</button>
           <button data-cmd="focus" title="Hide the side panels">Focus</button>
-          ${featureOn('readAloud') && canSpeak() ? '<button data-cmd="read-aloud" title="Read this scene out loud, a voice per character">🔊 Read aloud</button>' : ''}
+          ${featureOn('readAloud') && canSpeak() ? '<button data-cmd="read-aloud" title="Read this scene out loud, a voice per character">Read aloud</button>' : ''}
           <span class="grow"></span>
-          <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">✦ Find the word</button>
+          <button data-cmd="ai-word" class="gold" title="Select a word or a vague bit like 'the thing', and get real word options">Find the word</button>
           <button data-cmd="heat" class="heat-btn" id="heat-btn" title="Click to switch Banter, Slow burn, Romance, Steamy, Action, Dark (Ctrl+Shift+B slow burn, Ctrl+Shift+L romance, Ctrl+Shift+H steamy, Ctrl+Shift+F action, Ctrl+Shift+K dark). Only the AI model changes; the beats, voice and story so far stay the same.">Banter</button>
-          <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">✦ Continue</button>
-          <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">✦ Rewrite</button>
-          <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">✦ Do [notes]</button>
-          <button data-cmd="ai-fix" class="gold" title="Correct something once and fix it across the chapter or book">✦ Fix everywhere</button>
-          ${featureOn('check') ? '<button data-cmd="check" class="gold" title="A second AI reads a page, a chapter or the whole book and lists mistakes">🔎 Check</button>' : ''}
-          ${featureOn('autopilot') ? '<button data-cmd="autopilot" class="gold" title="Write scene after scene from their beats">✦ Autopilot</button>' : ''}
+          <button data-cmd="ai-continue" class="gold" title="Have the AI continue from the end of the scene">Continue</button>
+          <button data-cmd="ai-rewrite" class="gold" title="Select text, then rewrite it">Rewrite</button>
+          <button data-cmd="ai-brackets" class="gold" title="Carry out every [note in square brackets] in this scene">Do [notes]</button>
+          <button data-cmd="ai-fix" class="gold" title="Correct something once and fix it across the chapter or book">Fix everywhere</button>
+          ${featureOn('check') ? '<button data-cmd="check" class="gold" title="A second AI reads a page, a chapter or the whole book and lists mistakes">Check</button>' : ''}
+          ${featureOn('autopilot') ? '<button data-cmd="autopilot" class="gold" title="Write scene after scene from their beats">Autopilot</button>' : ''}
         </div>
         <div class="mood-tip" id="mood-tip" hidden></div>
         <div class="paper">
@@ -220,7 +220,7 @@ function openScene(id) {
   W.sceneId = id;
   const { act, chapter, scene } = cur();
   $('#editor-head').innerHTML = `
-    <div class="crumbs label">${esc(act.title)} <span class="diamond"></span> ${esc(chapter.title)}${chapterDateLabel(W.p, chapter.id) ? ` <span class="diamond"></span> 📅 ${esc(chapterDateLabel(W.p, chapter.id))}` : ''}</div>
+    <div class="crumbs label">${esc(act.title)}  ${esc(chapter.title)}${chapterDateLabel(W.p, chapter.id) ? `  📅 ${esc(chapterDateLabel(W.p, chapter.id))}` : ''}</div>
     <input class="scene-title display" id="scene-title" value="${esc(scene.title)}" aria-label="Scene title" title="Click to rename this scene">
     <span class="edit-cue">✎ Click the title to rename this scene</span>`;
   const ed = $('#editor');
@@ -332,7 +332,7 @@ function markBrackets() {
   if (vague.length) CSS.highlights.set('vague-word', new Highlight(...vague)); else CSS.highlights.delete('vague-word');
   W.vague = vague.length;
   const b = $('[data-cmd="ai-brackets"]');
-  if (b) b.textContent = ranges.length ? `✦ Do [notes] (${ranges.length})` : '✦ Do [notes]';
+  if (b) b.textContent = ranges.length ? `Do [notes] (${ranges.length})` : 'Do [notes]';
 }
 
 function onEditorInput() {
@@ -430,7 +430,7 @@ function scenePanel() {
       <label class="lbl">Status</label>
       <p class="muted small help">How finished is it? Just for you to keep track.</p>
       <div class="seg">${SCENE_STATUSES.map(s => `<button class="${scene.status === s ? 'on' : ''}" data-status="${s}">${s}</button>`).join('')}</div>
-      <label class="lbl">Summary and beats <button class="link-btn" data-ai="summary" title="Write the summary from the scene text">✦ Summarise</button></label>
+      <label class="lbl">Summary and beats <button class="link-btn" data-ai="summary" title="Write the summary from the scene text">Summarise</button></label>
       <p class="muted small help">A few lines on what happens. It shows on your Plan, and the AI follows it when it helps you write.</p>
       <textarea class="field" rows="6" data-scene-field="summary" placeholder="e.g. Mara meets the clerk at the dock and decides she doesn't like him.">${esc(scene.summary)}</textarea>
       <label class="check small"><input type="checkbox" data-scene-spicy ${scene.spicy ? 'checked' : ''}> Steamy scene <span class="muted">(writes with your Steamy model, and the Spice check compares these for repeated moves)</span></label>
@@ -479,7 +479,7 @@ function codexPanel() {
 
 function modelLine(task) {
   const pick = pickModel(state.settings, task);
-  if (!pick) return `<div class="hint velvet small"><span class="diamond"></span><div>No AI connected yet. <a href="#/settings">Connect Groq, OpenRouter or another provider</a> with your own key.</div></div>`;
+  if (!pick) return `<div class="hint velvet small"><div>No AI connected yet. <a href="#/settings">Connect Groq, OpenRouter or another provider</a> with your own key.</div></div>`;
   return `<p class="muted small model-line">Using <b>${esc(pick.model)}</b> on ${esc(providerById(pick.provider).name)} · <a href="#/settings">change</a></p>`;
 }
 
@@ -588,17 +588,17 @@ function aiPanel() {
       <label class="lbl">Continue the scene</label>
       <div class="ai-row">
         <select class="field sm" id="ai-words"><option value="120">~120 words</option><option value="250" selected>~250 words</option><option value="500">~500 words</option></select>
-        <button class="btn btn-gold sm" data-ai="continue">✦ Continue</button>
+        <button class="btn btn-gold sm" data-ai="continue">Continue</button>
       </div>
       <input class="field" id="ai-direction" placeholder="Optional direction, e.g. 'she lies about the lantern'">
-      ${empty ? `<button class="btn btn-outline sm wide" data-ai="beats" ${scene.summary ? '' : 'disabled title="Add a summary in the Scene tab first"'}>✦ Write this scene from its beats</button>` : ''}
+      ${empty ? `<button class="btn btn-outline sm wide" data-ai="beats" ${scene.summary ? '' : 'disabled title="Add a summary in the Scene tab first"'}>Write this scene from its beats</button>` : ''}
       <div ${fold('ai-rewrite')}><label class="lbl">Rewrite a passage</label>
       <p class="muted small">Select text in the editor, then pick how to rewrite it. If the AI barely changes it, Bookmagic makes it try again.</p>
       <div class="chips-row">${Object.entries(REWRITE_MODES).map(([m, v]) => `<button class="chip-btn" data-ai="rewrite" data-mode="${m}">${v.label}</button>`).join('')}</div>
       <div class="ai-row"><input class="field" id="ai-custom" placeholder="Or say what to do, e.g. make her flirt back"><button class="btn btn-outline sm" data-ai="rewrite" data-mode="custom">Go</button></div>
       </div><div ${fold('ai-brackets')}><label class="lbl">[Bracket] notes</label>
       <p class="muted small">Type notes like <code>[make him angrier]</code> right after any line in the scene. Then press one button and every note is carried out at once, keeping the whole scene consistent.</p>
-      <button class="btn btn-outline sm" data-ai="brackets">✦ Do all [notes] in this scene</button>
+      <button class="btn btn-outline sm" data-ai="brackets">Do all [notes] in this scene</button>
       </div><div ${fold('ai-polish')}><label class="lbl">✏ Final polish</label>
       <p class="muted small">When a scene is finished: a light line edit for word choice, rhythm and repeated words, using your Final polish model. What happens and how it sounds stay the same. To polish one passage, select it and press ✏ Final polish above.</p>
       <button class="btn btn-outline sm" data-ai="polish-scene">✏ Polish this scene</button></div>
@@ -652,7 +652,7 @@ function sayPanel() {
       <p class="muted small">Describe the moment however it comes out. "He does the thing with her hair and she gets all flustered" is fine. The AI asks a couple of quick questions with answers to tap, then writes it in your style.</p>
       <textarea class="field" id="say-in" rows="3" placeholder="What do you see happening?">${esc(s.idea || '')}</textarea>
       <div class="ai-row">
-        <button class="btn btn-gold sm" data-ai="say-ask" ${s.busy ? 'disabled' : ''}>${s.busy === 'ask' ? 'Thinking…' : '✦ Help me write it'}</button>
+        <button class="btn btn-gold sm" data-ai="say-ask" ${s.busy ? 'disabled' : ''}>${s.busy === 'ask' ? 'Thinking…' : 'Help me write it'}</button>
         <button class="btn-ghost label" data-ai="say-write" title="Skip the questions">Just write it</button>
       </div>
       ${s.meaning ? `<p class="small say-meaning"><span class="muted">I think you mean:</span> ${esc(s.meaning)}</p>` : ''}
@@ -662,7 +662,7 @@ function sayPanel() {
           <div class="chips-row">${(q.options || []).map((o, j) => `<button class="chip-btn ${q.pick === j ? 'on' : ''}" data-ai="say-pick" data-q="${i}" data-o="${j}">${esc(o)}</button>`).join('')}</div>
           <input class="field sm say-other" data-q="${i}" placeholder="Or in your own words" value="${esc(q.other || '')}">
         </div>`).join('')}
-      ${qs.length ? `<button class="btn btn-gold sm" data-ai="say-write">✦ Write it</button>` : ''}
+      ${qs.length ? `<button class="btn btn-gold sm" data-ai="say-write">Write it</button>` : ''}
     </div>`;
 }
 
@@ -751,14 +751,14 @@ function voicePanel() {
       ${q.score != null ? `<div class="score gold-text">${q.score}%</div>` : ''}
       <p class="verdict">${esc(q.verdict)}</p>
       ${q.score == null ? `<a class="btn btn-outline sm" href="#/b/${W.p.id}/codex/${pov.id}">Add ${esc(pov.name)}'s voice sample</a>` : ''}
-      ${q.hits.map(h => `<div class="flag bad"><span class="diamond"></span><div><b>Pinned rule broken:</b> "${esc(h.phrase)}" appears ${h.count}×. <span class="muted">(${esc(h.correction)})</span> <button class="link-btn" data-find="${esc(h.phrase)}">Find</button></div></div>`).join('')}
-      ${q.notes.map(n => `<div class="flag"><span class="diamond"></span><div>${esc(n.text)}</div></div>`).join('')}
-      ${q.drift.map(d => `<div class="flag"><span class="diamond"></span><div><b>Drifting paragraph (${d.score}%):</b> "${esc(d.text.slice(0, 90))}…" <button class="link-btn" data-find="${esc(d.text.slice(0, 60))}">Find</button></div></div>`).join('')}
+      ${q.hits.map(h => `<div class="flag bad"><div><b>Pinned rule broken:</b> "${esc(h.phrase)}" appears ${h.count}×. <span class="muted">(${esc(h.correction)})</span> <button class="link-btn" data-find="${esc(h.phrase)}">Find</button></div></div>`).join('')}
+      ${q.notes.map(n => `<div class="flag"><div>${esc(n.text)}</div></div>`).join('')}
+      ${q.drift.map(d => `<div class="flag"><div><b>Drifting paragraph (${d.score}%):</b> "${esc(d.text.slice(0, 90))}…" <button class="link-btn" data-find="${esc(d.text.slice(0, 60))}">Find</button></div></div>`).join('')}
     </div>
     <div class="pblock">
       <div class="label small">Deep check · AI line edit</div>
       ${modelLine('voice')}
-      <button class="btn btn-gold sm" data-ai="deep" ${W.busy ? 'disabled' : ''} ${pov.voiceSample ? '' : 'disabled title="Add a voice sample first"'}>✦ Run deep voice check</button>
+      <button class="btn btn-gold sm" data-ai="deep" ${W.busy ? 'disabled' : ''} ${pov.voiceSample ? '' : 'disabled title="Add a voice sample first"'}>Run deep voice check</button>
       ${W.busy === 'deep' ? '<p class="pulse small">Reading the scene in ' + esc(pov.name) + '\'s voice…</p>' : ''}
       ${d ? `
         ${d.error ? `<p class="bad small">${esc(d.error)}</p>` : `
@@ -889,12 +889,12 @@ async function aiAction(el) {
   if (kind === 'summary') {
     const { scene } = cur();
     if (!htmlToText(scene.html)) { toast('Write some of the scene first.'); return; }
-    el.textContent = '✦ Summarising…';
+    el.textContent = 'Summarising…';
     try {
       scene.summary = (await completeText({ settings: state.settings, task: 'memory', ...summaryPrompt(p, W.sceneId) })).trim();
       touch(p);
       renderPanel();
-    } catch (e) { toast(e.message, 'error'); el.textContent = '✦ Summarise'; }
+    } catch (e) { toast(e.message, 'error'); el.textContent = 'Summarise'; }
     return;
   }
   if (kind === 'deep') {
@@ -917,7 +917,7 @@ async function aiAction(el) {
 const fixStats = f => f.stats ? `<p class="small muted">Looked through ${f.stats.scenes} scene${f.stats.scenes === 1 ? '' : 's'}. Only the ${f.stats.sent} that mention it went to the AI, in ${f.stats.requests} request${f.stats.requests === 1 ? '' : 's'}, to save your credits.</p>` : '';
 function fixPanel() {
   const f = W.fix;
-  if (!f) return `<div class="pblock" ${fold('ai-fix')}><label class="lbl">Fix everywhere</label><p class="muted small">Spotted a mistake the AI made, or changed your mind about a detail? Correct it once and Bookmagic finds every place it shows up.</p><button class="btn btn-outline sm" data-cmd="ai-fix">✦ Fix everywhere</button></div>`;
+  if (!f) return `<div class="pblock" ${fold('ai-fix')}><label class="lbl">Fix everywhere</label><p class="muted small">Spotted a mistake the AI made, or changed your mind about a detail? Correct it once and Bookmagic finds every place it shows up.</p><button class="btn btn-outline sm" data-cmd="ai-fix">Fix everywhere</button></div>`;
   const on = f.items.filter(i => i.on).length;
   return `
     <div class="pblock fix" id="fix" ${fold('ai-fix')}>
@@ -925,7 +925,7 @@ function fixPanel() {
       <textarea class="field" id="fix-in" rows="3" placeholder="What's true now? e.g. Callum's eyes are green, not blue. Or: Rosa has never been to the bar before chapter 5.">${esc(f.correction || '')}</textarea>
       <div class="ai-row">
         <select class="field sm" id="fix-scope"><option value="chapter" ${f.scope === 'chapter' ? 'selected' : ''}>This chapter</option><option value="book" ${f.scope === 'book' ? 'selected' : ''}>Whole book</option></select>
-        <button class="btn btn-gold sm" data-ai="fix-find" ${f.busy ? 'disabled' : ''}>${f.busy ? esc(f.busy) : '✦ Find every place'}</button>
+        <button class="btn btn-gold sm" data-ai="fix-find" ${f.busy ? 'disabled' : ''}>${f.busy ? esc(f.busy) : 'Find every place'}</button>
       </div>
       <label class="check small"><input type="checkbox" id="fix-remember" ${f.remember ? 'checked' : ''}> Remember this as a story fact, so the AI never repeats the mistake</label>
       ${f.done ? (f.items.length ? `
@@ -1250,5 +1250,5 @@ function bindWrite(main) {
 function openSceneHeadOnly() {
   const { act, chapter } = cur();
   const c = $('.crumbs');
-  if (c) c.innerHTML = `${esc(act.title)} <span class="diamond"></span> ${esc(chapter.title)}${chapterDateLabel(W.p, chapter.id) ? ` <span class="diamond"></span> 📅 ${esc(chapterDateLabel(W.p, chapter.id))}` : ''}`;
+  if (c) c.innerHTML = `${esc(act.title)}  ${esc(chapter.title)}${chapterDateLabel(W.p, chapter.id) ? `  📅 ${esc(chapterDateLabel(W.p, chapter.id))}` : ''}`;
 }

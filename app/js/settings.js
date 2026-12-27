@@ -143,14 +143,14 @@ export function renderSettings(main) {
   main.innerHTML = `
   <div class="settings wrap-wide">
     <div class="page-head">
-      <div class="eyebrow label"><span class="diamond"></span>AI settings</div>
+      <div class="eyebrow label">AI settings</div>
       <h1 class="display">Bring your own AI</h1>
       <p class="lede">Connect any provider with your own key. Bookmagic sends your words straight from this browser to the provider you choose.</p>
-      ${!signedIn() ? '<div class="hint velvet small"><span class="diamond"></span><div><b>Save these settings to your account:</b> <a href="#/account">sign in</a> and every provider, model choice and setting here follows you to your other computers.</div></div>'
+      ${!signedIn() ? '<div class="hint velvet small"><div><b>Save these settings to your account:</b> <a href="#/account">sign in</a> and every provider, model choice and setting here follows you to your other computers.</div></div>'
         : '<p class="muted small"><span class="good">☁ Saved to your account</span>, keys included (stored encrypted). They load by themselves on any device where you sign in.</p>'}
     </div>
 
-    <section class="velvet card corners glow" ${fold('ai-tasks')}>
+    <section class="velvet card" ${fold('ai-tasks')}>
       <h2 class="display sm">Which AI does what</h2>
       ${connected.length ? '' : '<p class="muted" style="margin-top:8px">Connect a provider below first. New here? Groq has a free tier, and OpenRouter gives you every major model with one key.</p>'}
       <p class="muted small badge-legend" style="margin-top:8px">What each model is best at: ${Object.values(BADGES).map(b => `<span class="nowrap">${b.emoji} ${esc(b.label)}</span>`).join(' · ')}. In each list, ★ marks the models that are best for that job; they come first.</p>
