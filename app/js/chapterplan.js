@@ -14,6 +14,7 @@ import { keepCopy } from './drafts.js';
 import { hasWish, wishText } from './chapterwish.js';
 import { applyChanges, cardsNow, cleanChanges, isWritten } from './cardchanges.js';
 import { openFold } from './fold.js';
+import { deleteChapter, kindFromName, kindOf, setKind } from './ends.js';
 import { chooseTeller, personNamed, tellerOf } from './pov.js';
 import { holdTellers } from './povview.js';
 
@@ -202,11 +203,18 @@ export function chapterName(ch) {
 }
 export function chapterCue(ch) {
   const open = C().open === ch.id;
-  return `<button class="link-btn small work-btn" data-chp="toggle" data-id="${ch.id}" aria-expanded="${open}">${open ? 'Close' : 'Open and change'}</button>`;
+  return `<button class="link-btn small work-btn" data-chp="toggle" data-id="${ch.id}" aria-expanded="${open}">${open ? 'Close' : 'Open and change'}</button><button class="x ch-del" data-chp="remove" data-id="${ch.id}" title="Delete this chapter" aria-label="Delete ${esc(ch.title)}">✕</button>`;
 }
 /** Open a chapter from elsewhere on the page. Draw the page again afterwards. */
 export function showChapter(p, id) { C().open = id; openFold(`ch:${id}`); openFold(`act:${findChapter(p, id).act.id}`); }
 export const chapterPanel = (p, ch) => (C().open === ch.id ? panel(p, ch) : '');
+
+// A prologue or epilogue has no number, so the others keep theirs.
+function kindButtons(p, ch) {
+  const kind = kindOf(p, ch), busy = C().busy ? 'disabled' : '';
+  const b = (k, text) => `<button class="btn btn-outline sm" data-chp="kind" data-kind="${k}" ${busy}>${text}</button>`;
+  return kind ? b('', 'Make it a chapter with a number') : b('prologue', 'Make it the prologue') + b('epilogue', 'Make it the epilogue');
+}
 
 const PAGES = { 'story map': 'plan', layers: 'layers', relationships: 'love', codex: 'codex', calendar: 'plan' };
 function leftoversView(p, items) {
@@ -222,6 +230,7 @@ function panel(p, ch) {
     <div class="arc chapter-panel" id="chapter-panel" data-book="${p.id}" data-id="${ch.id}">
       <label class="lbl" for="chp-name">Chapter name</label>
       <input class="field" id="chp-name" data-chp-in="name" value="${esc(ch.title)}">
+      <div class="row-actions ch-kind">${kindButtons(p, ch)}<button class="btn-ghost label danger" data-chp="remove" data-id="${ch.id}" ${busy}>Delete this chapter</button></div>
       <div class="arc-grid">
         <div>
           <label class="lbl" for="chp-text">What do you want in this chapter?</label>
@@ -292,6 +301,14 @@ function previewView(p, ch, pv) {
 }
 
 // ---------- clicks and typing ----------
+// After a chapter became something else it may stand somewhere else: go there with it.
+function follow(p, ch, rerender) {
+  touch(p); showChapter(p, ch.id); rerender();
+  document.querySelector(`.plan-ch[data-chapter="${ch.id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const kind = kindOf(p, ch);
+  toast(kind ? `This is now the ${kind}, at the ${kind === 'prologue' ? 'start' : 'end'} of your book. Everything in it is kept, and it has no number.` : `This is now ${ch.title}, at the end of your book. Drag it by its title to move it.`);
+}
+
 const openChapter = p => findChapter(p, C().open)?.chapter;
 
 export function handleChapterClick(e, p, rerender) {
@@ -311,8 +328,19 @@ export function handleChapterClick(e, p, rerender) {
     showLast();
     return true;
   }
+  if (op === 'remove') {
+    const gone = findChapter(p, b.dataset.id)?.chapter;
+    if (s.busy) { toast('The AI is still working on a chapter. Try again when it is done.'); return true; }
+    if (gone && deleteChapter(p, gone)) {
+      if (s.open === gone.id) s.open = '';
+      touch(p, { now: true }); rerender();
+      toast(`${gone.title} is deleted.`);
+    }
+    return true;
+  }
   const ch = openChapter(p);
   if (!ch) return true;
+  if (op === 'kind') { if (setKind(p, ch, b.dataset.kind)) follow(p, ch, rerender); return true; }
   const w = wishOf(ch), i = w.points.findIndex(x => x.id === b.dataset.pt);
   if (op === 'quick') { talk(p, ch, b.textContent); return true; }
   if (op === 'change') {
@@ -360,6 +388,14 @@ export function handleChapterInput(e, p) {
   const w = wishOf(ch);
   if (k === 'text') w.text = t.value; else { const x = w.points.find(x => x.id === t.dataset.pt); if (x) x.text = t.value; }
   touch(p);
+  return true;
+}
+
+/** The name box was left. A chapter that is now called "Prologue" becomes the prologue. */
+export function handleChapterChange(e, p, rerender) {
+  if (!e.target.dataset.chpIn) return false;
+  const ch = e.target.dataset.chpIn === 'name' && !C().busy && openChapter(p);
+  if (ch && kindFromName(p, ch)) follow(p, ch, rerender);
   return true;
 }
 
