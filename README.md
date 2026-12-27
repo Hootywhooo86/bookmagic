@@ -10,7 +10,7 @@ A writing app for people who plan the whole story and then find it hard to write
 
 ## Look
 
-A pop-up book. Sea blue, navy ink, red buttons, white pages. Sansita Swashed titles, Atkinson Hyperlegible for the interface, Literata for the manuscript. The logo is a rabbit coming out of an open book.
+A pop-up book with a dark romance mood. Oxblood, black and bone, with light pages for the writing. Grenze Gotisch for the name, the front page and the bookshelf, Literata for page titles, Atkinson Hyperlegible for the interface, Literata for the manuscript. The logo is a sword through a heart, standing in an open book.
 
 ## The writing app (v1)
 

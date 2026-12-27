@@ -320,7 +320,7 @@ function applyTheme(t) {
   if (t !== 'dark' && t !== 'light') return;
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('bm-theme', t); } catch {}
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0f1f2c' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#150c10' : '#ffffff');
   const b = document.querySelector('[data-act="theme"]'); if (b) b.innerHTML = themeLabel(t);
 }
 hooks.afterKeys = () => {
