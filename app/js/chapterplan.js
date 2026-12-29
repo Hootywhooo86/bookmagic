@@ -4,14 +4,14 @@
 // author says so, and every card can still be edited by hand. What they decide stays on the chapter
 // (chapterwish.js), so every other AI follows it. The talk is kept too: chapter.talk = [{ role, content, options }].
 import { state, $, esc, paras, touch, toast } from './app.js';
-import { uid, chapterTag, chapterTags, findChapter, htmlToText, tagReader } from './store.js';
+import { uid, chapterName as placeName, chapterTag, chapterTags, findChapter, htmlToText, sayTags, tagReader } from './store.js';
 import { completeJson, pickModel } from './ai.js';
 import { bookSystem, wholeBook } from './prompts.js';
-import { chaptersOf, sceneLine } from './relations.js';
+import { STAGES, chaptersOf, sceneLine } from './relations.js';
 import { layerRows } from './couples.js';
-import { moveMoment, rankedTimeline, syncKnows } from './timeline.js';
+import { moveMoment, placeOf, rankedTimeline, syncKnows } from './timeline.js';
 import { keepCopy } from './drafts.js';
-import { hasWish, wishText } from './chapterwish.js';
+import { cardsBehind, cardsMatch, hasWish, wishText } from './chapterwish.js';
 import { applyChanges, cardsNow, cleanChanges, isWritten } from './cardchanges.js';
 import { openFold } from './fold.js';
 import { deleteChapter, kindFromName, kindOf, setKind } from './ends.js';
@@ -30,10 +30,12 @@ const wishOf = ch => (ch.wish ||= { text: '', points: [] });
 
 // ---------- what the AI sees ----------
 // Moments the planner added itself are not in the numbered timeline, but a scene reads them, so they can change too.
-export const momentsNow = p => [...rankedTimeline(p), ...rankedTimeline(p, { all: true }).filter(e => e.loveAuto)];
+// Ones whose chapter is gone are left over from an earlier plan.
+const autoMoments = p => { const chs = chaptersOf(p); return rankedTimeline(p, { all: true }).filter(e => e.loveAuto && placeOf(p, e, chs)); };
+export const momentsNow = p => [...rankedTimeline(p), ...autoMoments(p)].map(e => ({ id: e.id, before: e.text, chapterId: e.chapterId, back: !!e.backstory }));
 export const notesHere = (p, ch, { stages = false } = {}) => layerRows(p).filter(r => ch.layer?.[r.key] || (stages && ch.rel?.[r.key])).map(r => ({ key: r.key, chapterId: ch.id, label: r.label, stage: ch.rel?.[r.key] || '', before: ch.layer?.[r.key] || '' }));
 export const autoMomentsText = p => {
-  const auto = rankedTimeline(p, { all: true }).filter(e => e.loveAuto), from = rankedTimeline(p).length, chs = chaptersOf(p), tags = chapterTags(chs);
+  const auto = autoMoments(p), from = rankedTimeline(p).length, chs = chaptersOf(p), tags = chapterTags(chs);
   return auto.length ? `MORE TIMELINE MOMENTS (numbered on from the timeline above):\n${auto.map((e, i) => `${from + i + 1}. ${e.text} (${tags[chs.findIndex(c => c.id === e.chapterId)] || 'no chapter yet'})`).join('\n')}\n\n` : '';
 };
 
@@ -47,16 +49,19 @@ function writtenText(ch, max = 24000) {
   }).join('\n\n');
 }
 
-/** The whole book, and every card with its tag. work: the chapter, or chapters, to mark as the ones to work on. */
+/** The whole book, and every card with its tag. Loose talk stays out: it holds ideas that were dropped. work: the chapter, or chapters, to mark as the ones to work on. */
 export function pictureFor(p, work) {
   const chs = chaptersOf(p), tags = chapterTags(chs), on = [work].flat();
   let k = 0;
-  const cards = chs.map((c, i) => `[${tags[i]}]${on.includes(c) ? ` (${on.length > 1 ? 'ONE OF THE CHAPTERS' : 'THE CHAPTER'} TO WORK ON)` : ''} ${c.title}\n${c.scenes.map(s => `    [S${++k}]${isWritten(s) ? ' (ALREADY WRITTEN)' : ''} ${s.title}${tellerOf(p, s) ? ` (POV ${tellerOf(p, s).name})` : ''}${threadNames(p, s)}: ${sceneLine(s) || '(no summary)'}`).join('\n')}`).join('\n');
-  return { n: chapterTag(chs, on[0]), text: `${wholeBook(p, { plan: false, skip: Array.isArray(work) ? '' : work.id })}\n\nTHE PLAN, CARD BY CARD:\n${cards}` };
+  const cards = chs.map((c, i) => `[${tags[i]}]${on.includes(c) ? ` (${on.length > 1 ? 'ONE OF THE CHAPTERS' : 'THE CHAPTER'} TO WORK ON)` : ''} ${c.title}${cardsBehind(c) ? ' (the author decided newer things for this chapter, see above; its cards may still show the older version)' : ''}\n${c.scenes.map(s => `    [S${++k}]${isWritten(s) ? ' (ALREADY WRITTEN)' : ''} ${s.title}${tellerOf(p, s) ? ` (POV ${tellerOf(p, s).name})` : ''}${threadNames(p, s)}: ${sceneLine(s) || '(no summary)'}`).join('\n')}`).join('\n');
+  return { n: on[0] ? chapterTag(chs, on[0]) : '', text: `${wholeBook(p, { plan: false, talk: false })}\n\nTHE PLAN, CARD BY CARD (this is the only plan there is; there are no other versions of it):\n${cards}` };
 }
 
 // What was said about this chapter, options and all, so "I like number 2" makes sense.
 const said = m => [m.content, ...(m.options || []).map((o, i) => `${i + 1}. ${[o.title, o.text].filter(Boolean).join(': ')}${o.used ? ' (the author picked this)' : ''}`)].join('\n');
+
+// A new search for plot holes starts fresh. Older answers would only repeat holes that are fixed by now.
+const talkNow = ch => ch.talk.slice(Math.max(0, ch.talk.length - 20, ch.talk.findLastIndex(m => m.role === 'user' && m.content === QUICK[0])));
 
 function talkPrompt(p, ch) {
   const { n, text } = pictureFor(p, ch), written = writtenText(ch);
@@ -66,13 +71,16 @@ function talkPrompt(p, ch) {
 Talk this one chapter through with them.
 - Answer what they ask, in plain, friendly words, under 120 words. Use the characters' names. No headings.
 - Whenever ideas help, give 3 to 5 "options" they can pick from. Options are really different from each other, unless they ask for plot points or scenes in a row. Each has a short "title" and a "text" of one to three plain sentences: who does what, and what it changes. It must make sense on its own, because the author adds it to the chapter as it stands. Do not repeat the options in the reply.
+- The plan above is the plan as it is now. Earlier messages in this talk may be about an older version: never bring back something from them that the plan and the author's decisions no longer say.
 - Asked for plot holes, check this chapter against the cards before and after it, the timeline, the relationships and their layers, the storylines, the setups and payoffs, the Codex and who knows what. Say which chapter a hole comes from, and never report one that the notes above already answer. Look for: something with no cause, something set up and never used, somebody who knows or is somewhere they cannot, a big moment with no fallout, a step skipped between two people. Name each real hole in the reply, the worst first, and make the options ways to fix them, saying in the title which hole each one fixes. If there are none, say so.
+- A plot hole is a problem a reader of the finished book would notice. These are never plot holes, so do not report or mention them: a card that is older than what the author decided, a relationship note or moment that sits in another chapter than its scene, two notes that word the same thing differently, chapter numbers, tags or names, and anything about drafts or older plans. The order of what counts: what the author decided for the chapter, then the cards, then the timeline and the notes. Read the story from what counts most, and look for holes in that.
+- Write "Chapter 3" or "the prologue", never a tag like C3 or S12, in the reply and in the options.
 - Never suggest what the author said they do not want. If they are vague, work out what they mean, and ask at most two questions.
 - If they want a chapter told by somebody who does not tell the story, say they can click that person under "Who tells the story?" at the top of the Plan.
 - You cannot change the cards yourself. When they have decided, tell them to press "Change the cards to match".
 
 Return JSON exactly like: {"reply":"...","options":[{"title":"...","text":"..."}]}. "options" may be empty.`,
-    messages: ch.talk.slice(-20).map(m => ({ role: m.role, content: m.role === 'user' ? m.content : JSON.stringify({ reply: m.content, options: (m.options || []).map((o, i) => ({ number: i + 1, title: o.title, text: o.text, ...(o.used ? { picked: true } : {}) })) }) })),
+    messages: talkNow(ch).map(m => ({ role: m.role, content: m.role === 'user' ? m.content : JSON.stringify({ reply: m.content, options: (m.options || []).map((o, i) => ({ number: i + 1, title: o.title, text: o.text, ...(o.used ? { picked: true } : {}) })) }) })),
   };
 }
 
@@ -92,12 +100,13 @@ Each change is one of:
 - "add": a new scene after the given scene tag, or after a chapter tag like "${n}" to put it first in that chapter. Same details.
 - "remove": only when a card has no purpose left.
 Give each a short "why". For scenes marked ALREADY WRITTEN, say what should change with "edit"; the author will do it.
-3. "moments": timeline moments, by number, that are no longer true. "text" is the corrected moment, or "" if it does not happen at all.
-4. "notes": relationship notes from the R list that are no longer true, with the corrected note, or "" if nothing is left of it.
+3. "moments": timeline moments, by number, that are no longer true or now happen in another chapter. "text" is the moment as it should read, or "" if it does not happen at all. "chapter" is the tag of the chapter it happens in now, or "" if that stays the same.
+4. "notes": relationship notes from the R list that are no longer true, with the corrected note, or "" if nothing is left of it. If what a note says happens in another chapter now, keep its text and give that chapter's tag as "chapter"; otherwise "chapter" is "".
+Never write a tag like C3 in a text: say "Chapter 3" or "the prologue".
 5. "leftovers": at most 5 places where the author's own words elsewhere still say the old thing: "where" is one of "Story map", "Layers", "Relationships", "Codex", "Calendar", and "what" is one plain sentence. The author changes those. Leave it empty if there are none.
 6. "decided": what the AUTHOR decided in the talk that is not yet in what they want, in one to three plain sentences in their own words. "" if there was no talk or nothing is missing.
 
-Return JSON exactly like: {"chapterTitle":"","changes":[{"type":"edit","scene":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."},{"type":"add","scene":"S7","title":"...","summary":"...","pov":"name","threads":[],"why":"..."},{"type":"remove","scene":"S9","why":"..."}],"moments":[{"n":12,"text":"..."}],"notes":[{"note":"R1","text":"..."}],"leftovers":[{"where":"Layers","what":"..."}],"decided":""}` }],
+Return JSON exactly like: {"chapterTitle":"","changes":[{"type":"edit","scene":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."},{"type":"add","scene":"S7","title":"...","summary":"...","pov":"name","threads":[],"why":"..."},{"type":"remove","scene":"S9","why":"..."}],"moments":[{"n":12,"text":"...","chapter":""}],"notes":[{"note":"R1","text":"...","chapter":""}],"leftovers":[{"where":"Layers","what":"..."}],"decided":""}` }],
   };
 }
 
@@ -133,10 +142,11 @@ const talk = (p, ch, text) => {
     ch.talk.push(mine);
     delete s.typing[ch.id];
     touch(p); redraw(p); showLast();
+    const chs = chaptersOf(p), say = t => sayTags(chs, t || '').trim();
     try {
       const { value } = await completeJson({ settings: state.settings, task: 'chat', action: 'chapter-talk', maxTokens: 4000, ...talkPrompt(p, ch) }, 'reply', 'an answer');
-      const options = list(value.options).map(x => (typeof x === 'string' ? { text: x } : x)).filter(x => x?.text).map(x => ({ title: String(x.title || '').trim(), text: String(x.text).trim() }));
-      ch.talk.push({ role: 'assistant', content: String(value.reply).trim(), options });
+      const options = list(value.options).map(x => (typeof x === 'string' ? { text: x } : x)).filter(x => x?.text).map(x => ({ title: say(x.title), text: say(x.text) }));
+      ch.talk.push({ role: 'assistant', content: say(value.reply), options });
       touch(p);
     } catch (e) {
       ch.talk = ch.talk.filter(m => m !== mine);
@@ -151,24 +161,49 @@ function showLast() {
   if (last) box.scrollTop += last.getBoundingClientRect().top - box.getBoundingClientRect().top - 4;
 }
 
+/** The AI's corrected or moved timeline moments, read back against the list it was shown (momentsNow). No "text" leaves the words alone. */
+export function readMoments(p, raw, moments, chapterOf) {
+  const used = new Set(), chs = chaptersOf(p);
+  return list(raw).map(x => {
+    const m = moments[num(x?.n)];
+    if (!m || used.has(m.id)) return null;
+    const text = x.text == null ? m.before : sayTags(chs, x.text).trim(), place = text && !m.back && x.chapter ? chapterOf(x.chapter) : '';
+    const to = place && place !== m.chapterId ? place : '';
+    return (text !== m.before || to) && used.add(m.id) ? { ...m, text, to, on: true } : null;
+  }).filter(Boolean);
+}
+/** The same for relationship notes (notesHere). stages: the AI was asked for the stage too. */
+export function readNotes(p, raw, notes, chapterOf, { stages = false } = {}) {
+  const used = new Set(), chs = chaptersOf(p);
+  return list(raw).map(x => {
+    const r = notes[num(x?.note)], k = r && `${r.chapterId} ${r.key}`;
+    if (!r || used.has(k)) return null;
+    const text = x.text == null ? r.before : sayTags(chs, x.text).trim();
+    const stage = stages && STAGES.find(y => y.toLowerCase() === String(x.stage || '').trim().toLowerCase());
+    const newStage = stage && stage !== r.stage ? stage : stages && x.stage === '' && r.stage ? '' : undefined;
+    const place = (text || (!r.before && newStage !== '')) && x.chapter ? chapterOf(x.chapter) : '', to = place && place !== r.chapterId ? place : '';
+    return (text !== r.before || newStage !== undefined || to) && used.add(k) ? { ...r, text, newStage, to, on: true } : null;
+  }).filter(Boolean);
+}
+
 const workOut = (p, ch) => ask(p, ch, 'change', async s => {
   delete s.previews[ch.id]; delete s.after[ch.id]; redraw(p);
   // The book as the AI sees it: anything may be edited while it thinks.
   const scenes = cardsNow(p), chapterOf = tagReader(chaptersOf(p));
-  const moments = momentsNow(p).map(e => ({ id: e.id, before: e.text, chapterId: e.chapterId }));
+  const moments = momentsNow(p);
   const notes = notesHere(p, ch), title = ch.title;
+  const wish = wishText(ch.wish);
   const { value, cut } = await completeJson({ settings: state.settings, task: 'chat', action: 'chapter-change', maxTokens: 8000, ...changePrompt(p, ch) }, 'changes', 'the changes to this chapter');
   if (cut) throw new Error('The AI stopped before it had gone through the whole plan, so nothing was changed. Press the button again.');
   const items = cleanChanges(p, value.changes, scenes, chapterOf);
   await holdTellers(p, items);
   const name = String(value.chapterTitle || '').replace(PREFIX, '').trim();
-  const pv = { items, leftovers: list(value.leftovers).filter(x => x?.what).slice(0, 5).map(x => ({ where: String(x.where || ''), what: String(x.what) })) };
+  const pv = { items, wish, leftovers: list(value.leftovers).filter(x => x?.what).slice(0, 5).map(x => ({ where: String(x.where || ''), what: String(x.what) })) };
   const newTitle = (title.match(PREFIX)?.[0].replace(/\s*[:.\-–]?\s*$/, ': ') || '') + name;
-  pv.decided = String(value.decided || '').trim();
+  pv.decided = sayTags(chaptersOf(p), value.decided || '').trim();
   if (name && newTitle !== title) pv.title = { before: title, after: newTitle, on: true };
-  const used = new Set();
-  pv.moments = list(value.moments).map(x => { const m = moments[num(x?.n)], text = String(x?.text || '').trim(); if (!m || used.has(m.id) || text === m.before) return null; used.add(m.id); return { ...m, text, on: true }; }).filter(Boolean);
-  pv.notes = list(value.notes).map(x => { const r = notes[num(x?.note)], text = String(x?.text || '').trim(); return r && text !== r.before && !used.has(r.key) && used.add(r.key) ? { ...r, text, on: true } : null; }).filter(Boolean);
+  pv.moments = readMoments(p, value.moments, moments, chapterOf);
+  pv.notes = readNotes(p, value.notes, notes, chapterOf);
   if (!items.length && !pv.title && !pv.moments.length && !pv.notes.length && !pv.decided) toast('The AI says the cards already tell it this way. To change more, say a little more about what you want.');
   else s.previews[ch.id] = pv;
 });
@@ -196,18 +231,30 @@ export function applyMoments(p, moments) {
   syncKnows(p);
   return left;
 }
-/** Relationship notes that were corrected or taken out. newStage: the right stage, '' for none, undefined to leave it. */
+/** Relationship notes that were corrected, taken out or moved to another chapter (to). newStage: the right stage, '' for none,
+ *  undefined to leave it. Run this before applyMoments: a moved step takes its own timeline moment along. */
 export function applyNotes(p, notes) {
   let left = 0;
+  const moving = [];
   for (const x of notes.filter(x => x.on)) {
     const ch = findChapter(p, x.chapterId)?.chapter;
     const note = ch?.layer?.[x.key] || '', stage = ch?.rel?.[x.key] || '';
-    if (!note && !stage && !x.text && !x.newStage) continue; // it already left, with its moment
+    if (!note && !stage && !x.text && !x.newStage) continue; // it is already gone
     if (!ch || note !== x.before || stage !== x.stage) { left++; continue; }
+    if (x.to) { if (findChapter(p, x.to)) moving.push({ ...x, ch }); else left++; continue; }
     if (x.text) (ch.layer ||= {})[x.key] = x.text; else delete ch.layer?.[x.key];
     if (x.newStage) (ch.rel ||= {})[x.key] = x.newStage; else if (x.newStage === '') delete ch.rel?.[x.key];
     const auto = ch.relAuto?.[x.key];
     if (auto) { auto.note = ''; if (x.newStage !== undefined) auto.stage = ''; } // the author agreed to this one, so a new plan keeps it
+  }
+  // All of them leave before any arrives, so a row of steps can each move one chapter up.
+  for (const { ch, key } of moving) for (const part of ['layer', 'rel', 'relAuto']) delete ch[part]?.[key];
+  for (const x of moving) for (const e of (p.timeline || []).filter(e => e.love?.key === x.key && e.love.stage === x.stage && e.chapterId === x.chapterId)) moveMoment(p, e.id, x.to);
+  for (const x of moving) {
+    const to = findChapter(p, x.to).chapter, was = to.layer?.[x.key] || '', stage = x.newStage ?? x.stage;
+    if (x.text && !was.includes(x.text)) (to.layer ||= {})[x.key] = [was, x.text].filter(Boolean).join(' Then: ');
+    if (stage && STAGES.indexOf(stage) > STAGES.indexOf(to.rel?.[x.key] || '')) (to.rel ||= {})[x.key] = stage;
+    (to.relAuto ||= {})[x.key] = {}; // the author chose this chapter
   }
   return left;
 }
@@ -219,8 +266,10 @@ function apply(p, ch, rerender) {
   const { done, skipped } = applyChanges(p, pv.items, dressCard(p));
   let left = skipped;
   if (pv.title?.on) { if (ch.title === pv.title.before) ch.title = pv.title.after; else left++; }
-  left += applyMoments(p, pv.moments) + applyNotes(p, pv.notes);
+  left += applyNotes(p, pv.notes) + applyMoments(p, pv.moments);
+  const match = pv.wish === wishText(ch.wish) && pv.items.every(x => x.on || x.chapterId !== ch.id); // nothing new since, and nothing left out
   if (pv.decided) { const w = wishOf(ch); w.text = [w.text.trim(), pv.decided].filter(Boolean).join('\n'); }
+  if (match) cardsMatch(ch);
   delete s.previews[ch.id];
   s.after[ch.id] = { leftovers: pv.leftovers };
   touch(p); rerender();
@@ -313,9 +362,9 @@ function previewView(p, ch, pv) {
           ${c.why ? `<p class="small muted">Why: ${esc(c.why)}</p>` : ''}
         </div>`;
   };
-  const swap = (key, x, i, what) => `
+  const swap = (key, x, i, what) => { const to = x.to && findChapter(p, x.to)?.chapter; return `
         <div class="gap-item ${x.on ? '' : 'off'}"><label class="check small">${tick(key, i, x.on)}<b>${what}</b></label>
-          <p class="small muted"><s>${esc(x.before)}</s></p><p class="small">${x.text ? esc(x.text) : 'Taken out'}</p></div>`;
+          ${x.text === x.before ? '' : `<p class="small muted"><s>${esc(x.before)}</s></p>`}<p class="small">${x.text ? esc(x.text) : 'Taken out'}${to ? ` <span class="muted">Moves to ${esc(placeName(chaptersOf(p), to))}</span>` : ''}</p></div>`; };
   const at = pv.items.map((c, i) => ({ c, i }));
   const here = at.filter(x => x.c.chapterId === ch.id), away = at.filter(x => x.c.chapterId !== ch.id);
   return `

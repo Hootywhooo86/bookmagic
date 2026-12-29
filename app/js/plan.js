@@ -20,6 +20,7 @@ import { fold, foldAll } from './fold.js';
 import { addAct, addChapter, addEnd, dropOldChapterLinks, endButtons, endLine, endsSwitches, handleEndChange } from './ends.js';
 import { hasPlan } from './couples.js';
 import { chooseTeller, tellerOptions } from './pov.js';
+import { tidyView, handleTidyClick, handleTidyInput } from './tidy.js';
 import { stretchView, handleStretchClick, handleStretchInput } from './stretch.js';
 import { tellersCard, handleTellerClick, handleTellerInput } from './povview.js';
 import { chapterCue, chapterName, chapterPanel, showChapter, handleChapterClick, handleChapterChange, handleChapterInput, handleChapterKey, handleChapterSubmit } from './chapterplan.js';
@@ -148,6 +149,7 @@ export function renderPlan(main, p) {
       <button class="btn btn-outline sm" data-plan="summarise-all">Summarise scenes that have no summary</button>
       <button class="btn btn-outline sm" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>
     </div>
+    ${tidyView(p)}
     ${stretchView(p)}
     ${p.acts.map(a => `${endLine(p, a, 'prologue')}
       <section class="plan-act" data-act="${a.id}" ${fold(`act:${a.id}`)}>
@@ -206,7 +208,7 @@ export function renderPlan(main, p) {
   main.oninput = e => {
     const t = e.target;
     if (handleTellerInput(e)) return;
-    if (handleStretchInput(e, p) || handleChapterInput(e, p)) return;
+    if (handleTidyInput(e, p) || handleStretchInput(e, p) || handleChapterInput(e, p)) return;
     if (handleLayoutInput(e, p)) return;
     if (handleStoryInput(e, p)) { if (t.dataset.storyLen) refreshLayout(p); return; }
     if (handleTimelineInput(e, p)) return;
@@ -245,6 +247,7 @@ export function renderPlan(main, p) {
   main.onsubmit = e => { handleChapterSubmit(e, p); };
   main.onclick = async e => {
     if (handleTellerClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
+    if (handleTidyClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleStretchClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleChapterClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleSplitClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;

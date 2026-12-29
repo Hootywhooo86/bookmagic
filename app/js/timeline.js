@@ -18,9 +18,12 @@ import { fold } from './fold.js';
 const T = () => (state.ui.tl ||= { view: 'list', lane: '' });
 const COLORS = ['#c59a5c', '#d98c7f', '#7fa877', '#7f9fcf', '#b48ac6', '#cdb34f', '#66b5a8', '#d0875a', '#9a918a', '#e68aa8'];
 
+const LEAK = /\s*\([^()]*; (?:C\d+|PROLOGUE(?: \d+)?|EPILOGUE(?: \d+)?|no chapter yet)\)\s*$/;
 export function ensureTimeline(p) {
   p.timeline ||= [];
   p.lanes ||= [];
+  // The AI sometimes copied the lane and chapter tag it was shown into the moment itself: "... (Tate & Wren; C14)".
+  for (const e of p.timeline) if (LEAK.test(e.text)) e.text = e.text.replace(LEAK, '');
   return p;
 }
 

@@ -10,12 +10,12 @@ import { bookSystem } from './prompts.js';
 import { STAGES, chaptersOf } from './relations.js';
 import { hasPlan } from './couples.js';
 import { keepCopy } from './drafts.js';
-import { aimsOf } from './chapterwish.js';
+import { aimsOf, cardsMatch } from './chapterwish.js';
 import { applyChanges, cardsNow, cleanChanges, isWritten } from './cardchanges.js';
 import { fold, openFold } from './fold.js';
 import { personNamed, tellerOf } from './pov.js';
 import { holdTellers } from './povview.js';
-import { C, PREFIX, applyMoments, applyNotes, autoMomentsText, dressCard, leftoversView, list, momentsNow, notesHere, num, pictureFor, redraw as redrawChapter } from './chapterplan.js';
+import { C, PREFIX, applyMoments, applyNotes, autoMomentsText, dressCard, leftoversView, list, momentsNow, notesHere, num, pictureFor, readMoments, readNotes, redraw as redrawChapter } from './chapterplan.js';
 
 const BATCH = 6; // chapters whose cards are planned per AI request
 const ROLE = 'You are a story architect helping a novelist take part of their plan in a new direction. You follow the author\'s idea and never replace it. Reply with JSON only.';
@@ -101,11 +101,11 @@ ${newVersion(chs, done)}
 ${autoMomentsText(p)}${notes.length ? `RELATIONSHIP NOTES:\n${notes.map((x, i) => `[R${i + 1}] ${tagOf(chs, findChapter(p, x.chapterId).chapter)}, ${x.label}${x.stage ? ` (${x.stage})` : ''}: ${x.before || '(no note)'}`).join('\n')}\n\n` : ''}Now make the rest of the book fit the new version.
 1. "changes": cards in every OTHER chapter, before and after, that no longer make sense (they set up, continue or mention something that does not happen any more, or somebody is in the wrong place or knows the wrong thing). Make the smallest change that repairs each one and leave every other card alone. Never list a card from the chapters above. Each is "edit" (an existing scene tag, with its complete new title, summary, POV name and thread names), "add" (a new scene after the given tag) or "remove" (only when a card has no purpose left), with a short "why". For scenes marked ALREADY WRITTEN, say what should change with "edit"; the author will do it.
 2. "moments": timeline moments, by number, that are no longer true or now happen in another chapter. "text" is the moment as it should read, or "" if it does not happen at all. "chapter" is the tag of the chapter it happens in now, or "" if that stays the same.
-3. "notes": relationship notes from the R list that are no longer true, with the corrected note, or "" if nothing is left of it. "stage" is what the couple reaches in that chapter now, one of: ${STAGES.join(', ')}; or "" if they take no step there any more.
+3. "notes": relationship notes from the R list that are no longer true, with the corrected note, or "" if nothing is left of it. "stage" is what the couple reaches in that chapter now, one of: ${STAGES.join(', ')}; or "" if they take no step there any more. If what a note says happens in another chapter now, keep its text and stage and give that chapter's tag as "chapter"; otherwise "chapter" is "".
 4. "leftovers": at most 5 places where the author's own words still say the old thing. "where" is one of "Story map", "Layers", "Relationships", "Codex", "Calendar", or a chapter's name if it is something they decided for a single chapter. "what" is one plain sentence. The author changes those.
-Leave a list empty when there is nothing.
+Leave a list empty when there is nothing. Never write a tag like C3 in a text: say "Chapter 3" or "the prologue".
 
-Return JSON exactly like: {"changes":[{"type":"edit","scene":"S40","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}],"moments":[{"n":12,"text":"...","chapter":""}],"notes":[{"note":"R1","text":"...","stage":"..."}],"leftovers":[{"where":"Layers","what":"..."}]}` }],
+Return JSON exactly like: {"changes":[{"type":"edit","scene":"S40","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}],"moments":[{"n":12,"text":"...","chapter":""}],"notes":[{"note":"R1","text":"...","stage":"...","chapter":""}],"leftovers":[{"where":"Layers","what":"..."}]}` }],
   };
 }
 
@@ -179,7 +179,7 @@ const workOut = p => ask(p, 'Reading your plan…', async step => {
   s.preview = s.after = null; redraw(p);
   // The book as the AI sees it: anything may be edited while it thinks.
   const scenes = cardsNow(p), chapterIds = chs.map(c => c.id), chapterOf = tagReader(chs), titles = new Map(chs.map(c => [c.id, c.title]));
-  const moments = momentsNow(p).map(e => ({ id: e.id, before: e.text, chapterId: e.chapterId }));
+  const moments = momentsNow(p);
   const notes = chs.flatMap(c => notesHere(p, c, { stages: true }));
   // Stopped half way? The next press carries on from there, if nothing changed.
   const key = JSON.stringify([chapterIds, work.map(c => c.id), text, scenes]);
@@ -213,23 +213,10 @@ const workOut = p => ask(p, 'Reading your plan…', async step => {
   const inside = new Set(work.map(c => c.id));
   const items = cleanChanges(p, value.changes, scenes, chapterOf).filter(x => !inside.has(x.chapterId));
   await holdTellers(p, items);
-  const used = new Set();
-  const once = k => !used.has(k) && !!used.add(k);
   s.preview = {
     text, ids: work.map(c => c.id), name: span(p, work[0], work.at(-1)), chapters: part.done, items,
-    moments: list(value.moments).map(x => {
-      const m = moments[num(x?.n)], after = String(x?.text || '').trim(), place = x?.chapter ? chapterOf(x.chapter) : '';
-      if (!m) return null;
-      const move = after && place && place !== m.chapterId ? place : '';
-      return (after !== m.before || move) && once(m.id) ? { ...m, text: after, to: move, on: true } : null;
-    }).filter(Boolean),
-    notes: list(value.notes).map(x => {
-      const r = notes[num(x?.note)], after = String(x?.text || '').trim();
-      if (!r) return null;
-      const stage = STAGES.find(y => y.toLowerCase() === String(x.stage || '').trim().toLowerCase());
-      const newStage = stage && stage !== r.stage ? stage : x.stage === '' && r.stage ? '' : undefined;
-      return (after !== r.before || newStage !== undefined) && once(`${r.chapterId} ${r.key}`) ? { ...r, text: after, newStage, on: true } : null;
-    }).filter(Boolean),
+    moments: readMoments(p, value.moments, moments, chapterOf),
+    notes: readNotes(p, value.notes, notes, chapterOf, { stages: true }),
     leftovers: list(value.leftovers).filter(x => x?.what).slice(0, 5).map(x => ({ where: String(x.where || ''), what: String(x.what) })),
   };
   s.partial = null;
@@ -249,9 +236,10 @@ function apply(p, rerender) {
     const ch = findChapter(p, x.id)?.chapter;
     if (!ch) { left++; continue; }
     ch.aim = { ...aim };
+    cardsMatch(ch); // its cards were made again with what was decided for it
     if (x.title !== x.was) { if (ch.title === x.was) ch.title = x.title; else left++; }
   }
-  left += applyMoments(p, pv.moments) + applyNotes(p, pv.notes);
+  left += applyNotes(p, pv.notes) + applyMoments(p, pv.moments);
   s.preview = s.ideas = null;
   s.after = { name: pv.name, leftovers: pv.leftovers };
   if (chosen.length && p.aimDraft?.text.trim() === pv.text) p.aimDraft.text = '';
@@ -317,7 +305,7 @@ function previewView(p, pv) {
         <span class="lbl">${esc(pv.name)}, the new version</span>
         ${pv.chapters.map(chapter).join('')}
         ${pv.items.length ? `<span class="lbl">Other chapters that no longer fit</span>${pv.items.map(card).join('')}` : ''}
-        ${pv.moments.length || pv.notes.length ? `<span class="lbl">Timeline and relationship notes</span>${pv.moments.map((m, i) => swap('moments', m, i, 'Timeline', m.to ? ` <span class="muted">Now in ${place(m.to)}</span>` : '')).join('')}${pv.notes.map((x, i) => swap('notes', x, i, `${esc(x.label)} <span class="muted">· ${place(x.chapterId)}</span>`, x.newStage === undefined ? '' : ` <span class="muted">${x.newStage ? `Stage: ${esc(x.stage || 'none')} becomes ${esc(x.newStage)}` : `No longer ${esc(x.stage)} here`}</span>`)).join('')}` : ''}
+        ${pv.moments.length || pv.notes.length ? `<span class="lbl">Timeline and relationship notes</span>${pv.moments.map((m, i) => swap('moments', m, i, 'Timeline', m.to ? ` <span class="muted">Now in ${place(m.to)}</span>` : '')).join('')}${pv.notes.map((x, i) => swap('notes', x, i, `${esc(x.label)} <span class="muted">· ${place(x.chapterId)}</span>`, (x.to ? ` <span class="muted">Moves to ${place(x.to)}</span>` : '') + (x.newStage === undefined ? '' : ` <span class="muted">${x.newStage ? `Stage: ${esc(x.stage || 'none')} becomes ${esc(x.newStage)}` : `No longer ${esc(x.stage)} here`}</span>`))).join('')}` : ''}
         ${leftoversView(p, pv.leftovers)}
         <div class="row-actions"><button class="btn btn-gold sm" data-str="apply">${applyText(pv)}</button><button class="btn-ghost label" data-str="drop">Don't change anything</button></div>
         <p class="muted small">Untick any chapter you want to keep as it is. Not right? Change what you wrote above and press Work it out again.</p>

@@ -7,6 +7,9 @@ import { chapterTags } from './store.js';
 
 const lines = w => (w?.points || []).map(x => x.text.trim()).filter(Boolean);
 export const hasWish = c => !!(c?.wish && (c.wish.text.trim() || lines(c.wish).length));
+// The cards of a chapter may be from before the author's newest decisions: wish.done is what the cards were last made to match.
+export const cardsBehind = c => hasWish(c) && c.wish.done !== wishText(c.wish);
+export const cardsMatch = c => { if (hasWish(c)) c.wish.done = wishText(c.wish); };
 /** One chapter's wish on one line. */
 export const wishText = w => [w?.text.trim().replace(/\s*\n+\s*/g, ' '), lines(w).length && `Plot points, in order: ${lines(w).map((x, i) => `${i + 1}) ${x}`).join(' ')}`].filter(Boolean).join(' ');
 
@@ -26,7 +29,7 @@ const aimsText = p => { const l = aimsOf(p); return l.length ? `THE DIRECTION TH
 export function chapterWishes(p, { except = '' } = {}) {
   const chs = p.acts.flatMap(a => a.chapters), tags = chapterTags(chs);
   const list = chs.map((c, i) => hasWish(c) && c.id !== except && `- ${tags[i]} ${c.title}: ${wishText(c.wish)}`).filter(Boolean);
-  return [aimsText(p), list.length && `WHAT THE AUTHOR DECIDED FOR SINGLE CHAPTERS (this wins over the timeline and older notes):\n${list.join('\n')}`].filter(Boolean).join('\n\n');
+  return [aimsText(p), list.length && `WHAT THE AUTHOR DECIDED FOR SINGLE CHAPTERS (this wins over the scene cards, the timeline and older notes):\n${list.join('\n')}`].filter(Boolean).join('\n\n');
 }
 
 /** For writing or checking a scene in this chapter. */
