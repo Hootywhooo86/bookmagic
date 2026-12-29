@@ -8,7 +8,7 @@
 // Other views use: laddersForPlanning(p) (text for planning prompts), tensionBlock(p, chapterId, focus)
 // (the step due in a chapter, for writing), and dueSteps(p, chapterId) (the raw list, for boards).
 import { state, esc, touch, toast } from './app.js';
-import { uid, countWords, chapterName } from './store.js';
+import { uid, countWords, chapterName, chapterTag } from './store.js';
 import { completeText, pickModel, parseJsonLoose } from './ai.js';
 import { genreText, narrationText } from './setup.js';
 import { ensureStyle } from './style.js';
@@ -93,7 +93,7 @@ export function tensionBlock(p, chapterId, focus = null) {
 
 export function laddersForPlanning(p) {
   const chs = chaptersOf(p);
-  const t = id => { const i = chs.findIndex(c => c.id === id); return i < 0 ? 'no chapter yet' : `C${i + 1} ${chs[i].title}`; };
+  const t = id => { const i = chs.findIndex(c => c.id === id); return i < 0 ? 'no chapter yet' : `${chapterTag(chs, chs[i])} ${chs[i].title}`; };
   const lines = [];
   for (const lad of ensureLadders(p)) for (const f of lad.fits || []) {
     lines.push(`${loverName(p, f.loveId)} follows "${lad.name}":`);

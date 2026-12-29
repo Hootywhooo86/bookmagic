@@ -6,7 +6,7 @@
 // - Setups and payoffs: "one-night stand with Jax, ch 2" leads to "Rook gets jealous, ch 4".
 //   A setup with no payoff is flagged, and the AI can suggest what should follow.
 import { state, $, esc, touch, toast } from './app.js';
-import { allScenes, htmlToText, newScene, uid, chapterName, chapterNo } from './store.js';
+import { allScenes, htmlToText, newScene, uid, chapterName, chapterNo, chapterTags, tagReader } from './store.js';
 import { countMentions } from './codex.js';
 import { relevant } from './focus.js';
 import { completeText, completeJson, parseJsonLoose, pickModel } from './ai.js';
@@ -107,7 +107,12 @@ export function secretsForPlanning(p) {
 }
 
 // What a scene is about, for planning: the plan, and what really happened once it is written.
-export const sceneLine = s => [s.summary?.trim(), s.memo?.text && `(as written: ${s.memo.text.trim()})`].filter(Boolean).join(' ');
+export const sceneLine = s => [s.summary?.trim(), s.memo?.text ? `(as written: ${s.memo.text.trim()})` : writtenBit(s)].filter(Boolean).join(' ');
+// Written, but not summarised yet: how it opens and ends, so no AI takes it for an empty scene.
+function writtenBit(s) {
+  const text = s.html ? htmlToText(s.html).replace(/\s+/g, ' ') : '';
+  return !text ? '' : text.length < 450 ? `(as written: ${text})` : `(as written, it opens: "${text.slice(0, 150)}…" and ends: "…${text.slice(-250)}")`;
+}
 
 export function setupsForPlanning(p) {
   ensureRel(p);
@@ -121,7 +126,8 @@ export function setupsForPlanning(p) {
 const ROLE = 'You are a story architect for romance with several love interests. You track how each relationship moves and make sure every big moment has consequences. Reply with JSON only.';
 
 function outline(p) {
-  return chaptersOf(p).map((c, i) => `[C${i + 1}] ${c.title}\n` + c.scenes.map(s => `    - ${s.title}: ${s.summary || '(no summary)'}`).join('\n')).join('\n');
+  const chs = chaptersOf(p), tags = chapterTags(chs);
+  return chs.map((c, i) => `[${tags[i]}] ${c.title}\n` + c.scenes.map(s => `    - ${s.title}: ${sceneLine(s) || '(no summary)'}`).join('\n')).join('\n');
 }
 
 function setupsPrompt(p) {
@@ -139,7 +145,7 @@ function followPrompt(p, s) {
   };
 }
 
-const chapterFromTag = (p, tag) => chaptersOf(p)[Number(String(tag || '').replace(/\D/g, '')) - 1]?.id || '';
+const chapterFromTag = (p, tag) => tagReader(chaptersOf(p))(tag);
 
 async function fillFromPlan(p, rerender) {
   if (!layerRows(p).length) { toast('Add a relationship first.'); return; }

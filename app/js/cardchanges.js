@@ -11,16 +11,16 @@ const num = t => Number(String(t || '').replace(/\D/g, '')) - 1;
 /** The book as the AI is about to see it. Scenes may be edited while it thinks. */
 export const cardsNow = p => allScenes(p).map(x => ({ id: x.scene.id, title: x.scene.title, before: x.scene.summary, where: x.chapter.title, chapterId: x.chapter.id }));
 
-/** Tidy the AI's list. raw: [{ type: edit|add|remove, scene: "S3", title, summary, pov, why }]. "C5" as the scene of an "add" means the start of chapter 5. */
-export function cleanChanges(p, raw, scenes, chapterIds = []) {
+/** Tidy the AI's list. raw: [{ type: edit|add|remove, scene: "S3", title, summary, pov, why }]. "C5" or "PROLOGUE" as the scene of an "add" means the start of that chapter. chapterOf: tagReader (store.js) of the book as the AI saw it. */
+export function cleanChanges(p, raw, scenes, chapterOf) {
   const seen = new Set();
   return list(raw).map(x => {
     const kind = String(x?.type || '').toLowerCase();
     if (!['edit', 'add', 'remove'].includes(kind)) return null;
     if (kind !== 'remove' && !String(x.summary || '').trim()) return null;
     const why = String(x.why || ''), pov = String(x.pov || ''), summary = String(x.summary || '').trim();
-    if (kind === 'add' && /^\s*c/i.test(x.scene || '')) {
-      const ch = findChapter(p, chapterIds[num(x.scene)])?.chapter;
+    if (kind === 'add' && /^\W*(?:c|(?:the\s+)?(?:pro|epi)logue)/i.test(x.scene || '')) {
+      const ch = findChapter(p, chapterOf(x.scene))?.chapter;
       return ch ? { kind, sceneId: '', chapterId: ch.id, before: '', title: String(x.title || 'New scene'), summary, pov, where: `at the start of ${ch.title}`, why, on: true, raw: x } : null;
     }
     const at = scenes[num(x?.scene)];

@@ -96,6 +96,32 @@ export const regulars = chs => chs.filter(c => !specialOf(c));
 export const chapterNo = (chs, c) => (specialOf(c) ? '' : regulars(chs).indexOf(c) + 1);
 /** "3. Low tide" for menus; a prologue or epilogue goes by its name. */
 export const chapterName = (chs, c) => (specialOf(c) ? c.title : `${chapterNo(chs, c)}. ${c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, '') || c.title}`);
+/** "Chapter 3", or "the prologue", for a sentence the author reads. */
+export const chapterSaid = (chs, c) => (specialOf(c) ? `the ${specialOf(c)}` : `Chapter ${chapterNo(chs, c)}`);
+
+// What the AI calls each chapter. C3 is always Chapter 3; a prologue or epilogue is PROLOGUE or EPILOGUE, never a number.
+/** The tag of every chapter, in order. A manuscript that holds several books can have a second one: "PROLOGUE 2". */
+export function chapterTags(chs) {
+  const seen = {};
+  let n = 0;
+  return chs.map(c => {
+    const kind = specialOf(c).toUpperCase();
+    if (!kind) return `C${++n}`;
+    seen[kind] = (seen[kind] || 0) + 1;
+    return seen[kind] > 1 ? `${kind} ${seen[kind]}` : kind;
+  });
+}
+export const chapterTag = (chs, c) => chapterTags(chs)[chs.indexOf(c)] || '';
+/** Reads the AI's tags back: a function from tag to chapter id ('' when there is none). It remembers the chapters
+ *  as they are now, so they may be moved or renamed while the AI thinks. */
+export function tagReader(chs) {
+  const ids = new Map(chapterTags(chs).map((t, i) => [t, chs[i].id]));
+  return tag => {
+    const s = String(tag ?? '').toUpperCase(), end = s.match(/^\W*(?:THE\s+)?(PROLOGUE|EPILOGUE)(?:\s+(\d+))?/);
+    if (end) return ids.get(`${end[1]}${end[2] > 1 ? ` ${end[2]}` : ''}`) || ids.get(end[1]) || '';
+    return ids.get(`C${Number(s.match(/\d+/)?.[0])}`) || '';
+  };
+}
 /** For exports: a prologue stands before the heading of its act, an epilogue after the act. [{ title: '' when there is no heading, chapters }] */
 export function bookSections(p) {
   return p.acts.flatMap(a => {

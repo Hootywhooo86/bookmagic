@@ -4,7 +4,7 @@
 // The author adds and edits moments, drags them into another chapter (plandrag.js), and is asked about
 // the ones that look out of order (someone finds out before the thing happened). Discoveries feed "Who knows what".
 import { state, $, esc, touch, toast } from './app.js';
-import { uid, newCodexEntry, chapterName, chapterNo } from './store.js';
+import { uid, newCodexEntry, chapterName, chapterNo, chapterTags, tagReader } from './store.js';
 import { completeJson, pickModel } from './ai.js';
 import { arcsText, hasArcs } from './arcs.js';
 import { bookSystem, codexForPlanning, authorTalk } from './prompts.js';
@@ -112,11 +112,11 @@ export function stepMoment(p, id, step) {
 const alsoDecided = p => [wishLines(p) && `HOW EACH LOVE STORY SHOULD GO:\n${wishLines(p)}`, layoutForPlanning(p), calendarForPlanning(p), authorTalk(p, { ai: false })].filter(Boolean).map(x => `\n\n${x}`).join('');
 
 function extractPrompt(p, have = [], carryOn = false) {
-  const chs = chaptersOf(p);
+  const chs = chaptersOf(p), tags = chapterTags(chs);
   const more = have.length ? `\n\nALREADY IN THE TIMELINE (numbered):\n${have.map((e, i) => `${i + 1}. ${e.text}`).join('\n')}\n\n${carryOn ? 'Your list stopped early. Carry on from where it stopped, to the end of the story.' : 'Look for anything in the brain dump that this list misses.'} Return ONLY moments that are not covered above, numbered from ${have.length + 1}. Do not repeat, reword, split or combine moments already listed. "after" may use the numbers above. If nothing is missing, return {"items":[]}.` : '';
   return {
     system: bookSystem(p, 'You are a story continuity planner. You turn an author\'s loose brain dump into an ordered timeline of events across every layer of the story, including who finds out what and when. You keep the author\'s order exactly where they gave one. Reply with JSON only.'),
-    messages: [{ role: 'user', content: `THE AUTHOR'S BRAIN DUMP:\n"""\n${p.premise}\n${p.keyMoments ? '\n' + p.keyMoments : ''}${p.layers?.concept?.trim() ? '\n' + p.layers.concept.trim() : ''}${hasArcs(p) ? '\n\nOTHER STORYLINES (give each its own lane):\n' + arcsText(p) : ''}\n"""\n\n${codexForPlanning(p, { max: 20000 }) || 'CAST: (use the names in the brain dump)'}\n(The Codex notes above tell you who and what everything is. From them, list only things that clearly happened, such as events in someone\'s past.)${alsoDecided(p)}\n${chs.length > 1 ? `\nCHAPTERS SO FAR:\n${chs.map((c, i) => `[C${i + 1}] ${c.title}: ${c.scenes.map(s => s.summary).filter(Boolean).join(' ').slice(0, 200)}`).join('\n')}\n` : ''}\nList every event and every discovery in story order, from earliest to latest.\n- Events that happen before the book starts are backstory (e.g. two characters' past together, an ex).\n- A discovery is when one character learns something (e.g. "Caleb learns Knox slept with Tate"). Give the learner and the secret in a few words.\n- Give each item a lane: the relationship or storyline it belongs to (e.g. "Knox & Tate", "Tate's past with Ryan", "The bar"). Reuse lane names.\n- "after" lists the numbers of earlier items this one cannot happen without (e.g. someone finds out about it). Leave it empty when one simply comes later than the other.\n- If the brain dump says or implies when it happens, give a chapter tag${chs.length > 1 ? ' from the list' : ''}; otherwise leave it empty.\n- Keep each item one short sentence. Do not invent big new plot; you may add an obvious missing step and mark it "added": true.\n\nReturn JSON exactly like: {"items":[{"n":1,"text":"...","lane":"...","kind":"backstory|event|discovery","who":["name"],"learner":"name or empty","secret":"what they learn, or empty","after":[],"chapter":"C3 or empty","added":false}]}${more}` }],
+    messages: [{ role: 'user', content: `THE AUTHOR'S BRAIN DUMP:\n"""\n${p.premise}\n${p.keyMoments ? '\n' + p.keyMoments : ''}${p.layers?.concept?.trim() ? '\n' + p.layers.concept.trim() : ''}${hasArcs(p) ? '\n\nOTHER STORYLINES (give each its own lane):\n' + arcsText(p) : ''}\n"""\n\n${codexForPlanning(p, { max: 20000 }) || 'CAST: (use the names in the brain dump)'}\n(The Codex notes above tell you who and what everything is. From them, list only things that clearly happened, such as events in someone\'s past.)${alsoDecided(p)}\n${chs.length > 1 ? `\nCHAPTERS SO FAR:\n${chs.map((c, i) => `[${tags[i]}] ${c.title}: ${c.scenes.map(s => s.summary).filter(Boolean).join(' ').slice(0, 200)}`).join('\n')}\n` : ''}\nList every event and every discovery in story order, from earliest to latest.\n- Events that happen before the book starts are backstory (e.g. two characters' past together, an ex).\n- A discovery is when one character learns something (e.g. "Caleb learns Knox slept with Tate"). Give the learner and the secret in a few words.\n- Give each item a lane: the relationship or storyline it belongs to (e.g. "Knox & Tate", "Tate's past with Ryan", "The bar"). Reuse lane names.\n- "after" lists the numbers of earlier items this one cannot happen without (e.g. someone finds out about it). Leave it empty when one simply comes later than the other.\n- If the brain dump says or implies when it happens, give a chapter tag${chs.length > 1 ? ' from the list' : ''}; otherwise leave it empty.\n- Keep each item one short sentence. Do not invent big new plot; you may add an obvious missing step and mark it "added": true.\n\nReturn JSON exactly like: {"items":[{"n":1,"text":"...","lane":"...","kind":"backstory|event|discovery","who":["name"],"learner":"name or empty","secret":"what they learn, or empty","after":[],"chapter":"C3 or empty","added":false}]}${more}` }],
   };
 }
 
@@ -163,7 +163,7 @@ const plainText = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Add the AI's moments to the timeline. have: the moments it was shown, so "after" can point back to them.
 function addItems(p, items, have) {
-  const chs = chaptersOf(p);
+  const chapterOf = tagReader(chaptersOf(p));
   const byN = new Map(have.map((ev, i) => [i + 1, ev]));
   const fresh = [];
   const base = p.timeline.reduce((m, e) => Math.max(m, e.order + 1), 0);
@@ -177,7 +177,7 @@ function addItems(p, items, have) {
     const ev = {
       id: uid(), text: it.text, laneId: lane.id, kind: ['backstory', 'event', 'discovery'].includes(it.kind) ? it.kind : 'event',
       backstory: it.kind === 'backstory', who: it.who.map(x => charByName(p, x)?.id).filter(Boolean),
-      chapterId: chs[Number(String(it.chapter || '').replace(/\D/g, '')) - 1]?.id || '', after: [], order: base + i, added: !!it.added,
+      chapterId: chapterOf(it.chapter), after: [], order: base + i, added: !!it.added,
     };
     if (ev.kind === 'discovery' && it.learner) {
       let learner = charByName(p, it.learner);
@@ -231,9 +231,9 @@ export const unplacedMoments = p => rankedTimeline(p).filter(e => !placeOf(p, e)
 // where: also say which chapter each moment is in. Left out when a plan is being built, so an old plan does not shape the new one.
 export function timelineForPlanning(p, { where = false } = {}) {
   ensureTimeline(p);
-  const list = rankedTimeline(p), chs = chaptersOf(p);
+  const list = rankedTimeline(p), chs = chaptersOf(p), tags = chapterTags(chs);
   if (!list.length) return '';
-  return 'THE TIMELINE (in story order; keep this order):\n' + list.map((e, i) => `${i + 1}. ${e.backstory ? '[backstory] ' : ''}${e.text} (${laneOf(p, e.laneId)?.name || 'main'}${where && !e.backstory ? `; ${chs.some(c => c.id === e.chapterId) ? `C${chs.findIndex(c => c.id === e.chapterId) + 1}` : 'no chapter yet'}` : ''})`).join('\n');
+  return 'THE TIMELINE (in story order; keep this order):\n' + list.map((e, i) => `${i + 1}. ${e.backstory ? '[backstory] ' : ''}${e.text} (${laneOf(p, e.laneId)?.name || 'main'}${where && !e.backstory ? `; ${tags[chs.findIndex(c => c.id === e.chapterId)] || 'no chapter yet'}` : ''})`).join('\n');
 }
 
 // ---------- view ----------
