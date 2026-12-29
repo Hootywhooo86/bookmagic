@@ -7,7 +7,7 @@ import { startReading, stopReading, canSpeak } from './readaloud.js';
 import { openAutopilot, leaveAutopilot, writeNowBox } from './autopilot.js';
 import { watchSelection, closeRedo, tighten, rangeText } from './redo.js';
 import { checkPanel, handleCheckClick } from './check.js';
-import { findScene, findChapter, newScene, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes } from './store.js';
+import { findScene, findChapter, newScene, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes, specialOf } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
 import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
 import { sceneCast, isGroupScene, GROUP_SIZE, continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, polishScenePrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt, handoffBlock } from './prompts.js';
@@ -21,7 +21,7 @@ import { autoMemo } from './memory.js';
 import { chapterDateLabel } from './calendar.js';
 import { bookParts, markLine, markButton, handleSplitClick, passMark, keepMark } from './split.js';
 import { fold, openFold } from './fold.js';
-import { addAct, addChapter, addEnd, deleteChapter, endOf, KINDS, kindFromName, pinEnds } from './ends.js';
+import { addAct, addChapter, addEnd, deleteChapter, endOf, KINDS, keepNumbers, kindFromName, pinEnds } from './ends.js';
 import { chooseTeller, settleTeller, tellerOptions } from './pov.js';
 
 let W = null; // the current write session
@@ -202,7 +202,7 @@ function renderTree() {
             <div class="t-row t-ch-row">
               <span class="t-title" data-rename="chapter" data-id="${c.id}" title="Double-click to rename">${esc(c.title)}</span>
               <span class="t-tools">
-                <button data-tree="up-chapter" data-id="${c.id}" title="Move up" ${ci === 0 ? 'disabled' : ''}>↑</button>
+                <button data-tree="up-chapter" data-id="${c.id}" title="Move up" ${ci === 0 || specialOf(c) || specialOf(a.chapters[ci - 1]) === 'prologue' ? 'disabled' : ''}>↑</button>
                 ${markButton(p, c)}
                 <button data-tree="add-scene" data-id="${c.id}" title="Add scene">+</button>
                 <button data-tree="del-chapter" data-id="${c.id}" title="Delete chapter">✕</button>
@@ -1213,14 +1213,13 @@ function bindWrite(main) {
       if (op === 'add-end') { const c = addEnd(p, id); if (!c) return; touch(p); return go(`#/b/${p.id}/write/${c.scenes[0].id}`); }
       if (op === 'add-chapter') { openFold(`tree:${id}`); const a = p.acts.find(a => a.id === id); const c = addChapter(p, a); touch(p); return go(`#/b/${p.id}/write/${c.scenes[0].id}`); }
       if (op === 'add-scene') { openFold(`tree:${id}`); const { chapter } = findChapter(p, id); const s = newScene(`Scene ${chapter.scenes.length + 1}`); chapter.scenes.push(s); touch(p); return go(`#/b/${p.id}/write/${s.id}`); }
-      if (op === 'up-act') { const i = p.acts.findIndex(a => a.id === id); [p.acts[i - 1], p.acts[i]] = [p.acts[i], p.acts[i - 1]]; pinEnds(p); touch(p); return renderTree(); }
-      if (op === 'up-chapter') { const { act, chapter } = findChapter(p, id); keepMark(p, chapter); const i = act.chapters.indexOf(chapter); [act.chapters[i - 1], act.chapters[i]] = [act.chapters[i], act.chapters[i - 1]]; pinEnds(p); touch(p); return renderTree(); }
+      if (op === 'up-act') { const i = p.acts.findIndex(a => a.id === id); keepNumbers(p, () => { [p.acts[i - 1], p.acts[i]] = [p.acts[i], p.acts[i - 1]]; pinEnds(p); }); touch(p); return renderTree(); }
+      if (op === 'up-chapter') { const { act, chapter } = findChapter(p, id); const i = act.chapters.indexOf(chapter); keepNumbers(p, () => { keepMark(p, chapter); [act.chapters[i - 1], act.chapters[i]] = [act.chapters[i], act.chapters[i - 1]]; pinEnds(p); }); touch(p); return renderTree(); }
       if (op === 'del-act') {
         if (p.acts.length === 1) { toast('A book needs at least one act.'); return; }
         const a = p.acts.find(a => a.id === id);
         if (!confirm(`Delete "${a.title}" and everything in it? This cannot be undone.`)) return;
-        passMark(p, a.chapters);
-        p.acts.splice(p.acts.indexOf(a), 1); touch(p, { now: true }); return go(`#/b/${p.id}/write`);
+        keepNumbers(p, () => { passMark(p, a.chapters); p.acts.splice(p.acts.indexOf(a), 1); }); touch(p, { now: true }); return go(`#/b/${p.id}/write`);
       }
       if (op === 'del-chapter') {
         if (!deleteChapter(p, findChapter(p, id).chapter)) return;

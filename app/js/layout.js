@@ -8,7 +8,7 @@
 // Rows are matched to real books by number: the first row is Book 1. A book that exists keeps its own
 // title and length, and editing them here changes the book itself, so there is only ever one answer.
 import { $, esc, touch, toast, fmt } from './app.js';
-import { uid, projectWords } from './store.js';
+import { uid, projectWords, regulars, specialOf } from './store.js';
 import { seriesOf, booksIn, pullSeries } from './series.js';
 import { bookParts } from './split.js';
 import { chaptersOf } from './relations.js';
@@ -314,11 +314,13 @@ export function layoutView(p) {
 
 // Where the ⚑ markers go: the chapter each later book starts at, by the lengths planned here.
 function markSpots(p, L, real) {
-  const chs = chaptersOf(p), base = firstNo(p), rows = rowsOf(L), out = [];
+  const all = chaptersOf(p), chs = regulars(all), base = firstNo(p), rows = rowsOf(L), out = [];
   let at = 0;
   for (let i = base - 1; i < rows.length - 1; i++) {
     at += lengthOf(rows[i], real.get(i + 1)).chapters;
-    if (chs[at]) out.push({ chapter: chs[at], title: rows[i + 1].title });
+    if (!chs[at]) continue;
+    const before = all[all.indexOf(chs[at]) - 1]; // a prologue in front of it belongs to that book
+    out.push({ chapter: before && specialOf(before) === 'prologue' ? before : chs[at], title: rows[i + 1].title });
   }
   return out;
 }

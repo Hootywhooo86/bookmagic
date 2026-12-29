@@ -346,7 +346,7 @@ export function applyGaps(p, rerender) {
     scene.threads = threadIds(p, g.threads);
     scene.gap = true;
     if (loc) loc.chapter.scenes.splice(loc.chapter.scenes.indexOf(loc.scene) + 1, 0, scene);
-    else p.acts.at(-1).chapters.at(-1).scenes.push(scene);
+    else (regulars(chaptersOf(p)).at(-1) || chaptersOf(p).at(-1)).scenes.push(scene);
     n++;
   }
   s.proposals = null;

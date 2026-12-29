@@ -8,7 +8,7 @@
 // Other views use: laddersForPlanning(p) (text for planning prompts), tensionBlock(p, chapterId, focus)
 // (the step due in a chapter, for writing), and dueSteps(p, chapterId) (the raw list, for boards).
 import { state, esc, touch, toast } from './app.js';
-import { uid, countWords, chapterName, chapterTag } from './store.js';
+import { uid, countWords, chapterName, chapterTag, regulars } from './store.js';
 import { completeText, pickModel, parseJsonLoose } from './ai.js';
 import { genreText, narrationText } from './setup.js';
 import { ensureStyle } from './style.js';
@@ -65,7 +65,7 @@ Return JSON exactly like: {"name":"short name for this formula","about":"one sen
 
 // Spread the steps over the chapters by where they land in the source book.
 export function autoFit(p, lad, loveId) {
-  const chs = chaptersOf(p);
+  const all = chaptersOf(p), chs = regulars(all).length ? regulars(all) : all; // the build-up is in the story itself, not in a prologue or epilogue
   const chapters = {};
   if (chs.length) lad.steps.forEach(s => { chapters[s.id] = chs[Math.min(chs.length - 1, Math.floor(s.at / 100 * chs.length))].id; });
   const fit = { id: uid(), loveId, chapters };
