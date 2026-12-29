@@ -3,7 +3,7 @@
 //      It is identical for every request in a book, which is what stops style drift.
 //   2. The voice lock: the POV character's voice, plus how the other narrators sound so they don't leak in.
 //   3. The scene: story so far, Codex entries in play, the previous scene's ending, the beats.
-import { allScenes, findScene, htmlToText, wordsPerScene, specialOf } from './store.js';
+import { allScenes, findScene, htmlToText, wordsPerScene, specialOf, chapterNo, chapterTag, chapterTags } from './store.js';
 import { mentionsIn } from './codex.js';
 import { narrationText, genreText } from './setup.js';
 import { styleBlock, blendBlock } from './style.js';
@@ -55,12 +55,15 @@ export function codexForPlanning(p, { max = 40000 } = {}) {
 
 // What the author talked through on the Chat page and with the Codex coach. AI replies are cut short: they are suggestions.
 //   ai: false   only the author's own lines (for building a plan: an AI reply may just repeat the old plan)
-//   who         only the coach talks about these entries;  skip: the chat or entry this very request belongs to
+//   who         only the coach talks about these entries;  skip: the chat, entry or chapter this very request belongs to
 export function authorTalk(p, { ai = true, who = null, skip = '', max = 12000 } = {}) {
   const lines = (list, n) => tail((list || []).filter(m => (ai || m.role === 'user') && m.content?.trim()).slice(-12).map(m => `  ${m.role === 'user' ? 'AUTHOR' : 'AI'}: ${clip(m.content, m.role === 'user' ? 1500 : 500)}`).join('\n'), n);
   const chats = (p.chats || []).filter(c => c.id !== skip).slice(-4).map(c => [`Chat "${c.title}"`, lines(c.messages, Math.floor(max / 4))]);
   const coach = p.codex.filter(e => e.devChat?.length && e.id !== skip && (!who || who.includes(e))).map(e => [`About ${e.name}`, e]);
-  const all = [...chats, ...coach.map(([t, e]) => [t, lines(e.devChat, Math.min(3000, Math.floor(max / 2 / coach.length)))])].filter(x => x[1]);
+  // What was said about single chapters on the Plan. A new plan is built without it: it is about the old one.
+  const chs = p.acts.flatMap(a => a.chapters), talked = ai && !who ? chs.filter(c => c.talk?.length && c.id !== skip) : [];
+  const all = [...chats, ...coach.map(([t, e]) => [t, lines(e.devChat, Math.min(3000, Math.floor(max / 2 / coach.length)))]),
+    ...talked.map(c => [`About ${chapterTag(chs, c)} ${c.title}`, lines(c.talk, Math.max(300, Math.min(3000, Math.floor(max / 2 / talked.length))))])].filter(x => x[1]);
   return all.length ? `WHAT THE AUTHOR TALKED THROUGH WITH AN AI (what AUTHOR says or agrees to counts${ai ? '; what AI says is only a suggestion' : ''}. Where it differs from the Codex, the plan or the author's notes, the talk is older and they are right):\n${all.map(([t, x]) => `${t}:\n${x}`).join('\n')}` : '';
 }
 
@@ -68,8 +71,8 @@ export function authorTalk(p, { ai = true, who = null, skip = '', max = 12000 } 
 // work from the same information. A job that lists part of it in its own way leaves that part out here.
 export function wholeBook(p, { plan = true, codex = true, talk = true, layerTalk = talk, skip = '', max = 40000 } = {}) {
   const quote = (title, text) => (text?.trim() ? `${title}:\n"""\n${clip(text, 24000)}\n"""` : '');
-  const chs = p.acts.flatMap(a => a.chapters);
-  const outline = (n = Infinity) => chs.map((c, i) => `C${i + 1} ${c.title}: ${c.scenes.map(s => clip(sceneLine(s) || s.title, n)).filter(Boolean).join(' / ')}`).join('\n');
+  const chs = p.acts.flatMap(a => a.chapters), tags = chapterTags(chs);
+  const outline = (n = Infinity) => chs.map((c, i) => `${tags[i]} ${c.title}: ${c.scenes.map(s => clip(sceneLine(s) || s.title, n)).filter(Boolean).join(' / ')}`).join('\n');
   let lines = plan ? outline() : '';
   if (lines.length > max) lines = outline(Math.max(80, Math.floor(max / Math.max(1, chs.reduce((n, c) => n + c.scenes.length, 0))))); // a very long book: every scene, shorter
   return [
@@ -78,6 +81,7 @@ export function wholeBook(p, { plan = true, codex = true, talk = true, layerTalk
     quote('HOW THE RELATIONSHIPS FIT TOGETHER (the author\'s words, may be loose)', p.layers?.concept),
     codex && codexForPlanning(p, { max }),
     layersForPlanning(p), arcsForPlanning(p),
+    p.threads?.length && `THREADS:\n${p.threads.map(t => `- ${t.name}${t.arc ? `: ${t.arc}` : ''}`).join('\n')}`,
     wishLines(p) && `HOW EACH LOVE STORY SHOULD GO (the author decided this):\n${wishLines(p)}`,
     setupsForPlanning(p), secretsForPlanning(p), timelineForPlanning(p, { where: true }), laddersForPlanning(p),
     layoutForPlanning(p), calendarForPlanning(p),
@@ -89,7 +93,7 @@ export function wholeBook(p, { plan = true, codex = true, talk = true, layerTalk
 }
 
 // For the AIs that help fill in one Codex entry.
-export const storyForCodex = (p, e) => [earlierBooks(p), `THE WHOLE BOOK (stay true to all of it, and never contradict another entry):\n${wholeBook(p, { skip: e.id })}`].filter(Boolean).join('\n\n');
+export const storyForCodex = (p, e) => [earlierBooks(p), chapterRule(p), `THE WHOLE BOOK (stay true to all of it, and never contradict another entry):\n${wholeBook(p, { skip: e.id })}`].filter(Boolean).join('\n\n');
 
 // Everyone and everything named in the text, plus whoever their notes mention (their connections).
 export function codexFor(p, text) {
@@ -178,12 +182,29 @@ function threadsBlock(p, scene) {
   return ts.length ? 'THREADS THIS SCENE MOVES FORWARD:\n' + ts.map(t => `- ${t.name}${t.arc ? `: ${t.arc}` : ''}`).join('\n') : '';
 }
 
-// Without this the AI mixes up "Chapter 5" and the tag C5, or counts the prologue as chapter 1.
-function endsRule(p) {
-  const kinds = [...new Set(p.acts.flatMap(a => a.chapters).map(specialOf).filter(Boolean))];
-  if (!kinds.length) return '';
-  const planned = p.planBuilt || allScenes(p).some(x => x.scene.summary?.trim());
-  return `This book has ${kinds.map(k => (k === 'prologue' ? 'a prologue' : 'an epilogue')).join(' and ')}. ${kinds.length > 1 ? 'They have' : 'It has'} no chapter number.${kinds.includes('prologue') ? ' Chapter 1 is the chapter after the prologue.' : ''}${planned ? ' Where the plan is listed with tags like C1 and C2, the tags count every part in order, the prologue and epilogue too, so a tag can differ from the number in a chapter\'s name. Always answer with the tag.' : ''}`;
+// Until Dec 29 2026 the tags counted the prologue too (it was C1), so talk saved before then can be a number off.
+// Looked at once per book, the first time an AI reads it, because later talk is right.
+function hasOldTags(p, special) {
+  if (p.oldTags === undefined) {
+    const chs = p.acts.flatMap(a => a.chapters);
+    const said = [...(p.chats || []).flatMap(c => c.messages), ...(p.layers?.chat || []), ...p.codex.flatMap(e => e.devChat || []), ...chs.flatMap(c => c.talk || [])];
+    p.oldTags = special && said.some(m => m.role === 'assistant' && /\bC\d+\b|\bchapter \d/i.test(m.content || ''));
+  }
+  return special && p.oldTags;
+}
+// Which chapter is which. Without this the AI counts the prologue as chapter 1.
+function chapterRule(p, { tags = true } = {}) {
+  const chs = p.acts.flatMap(a => a.chapters), kinds = [...new Set(chs.map(specialOf).filter(Boolean))];
+  const old = hasOldTags(p, kinds.includes('prologue'));
+  const planned = tags && (p.planBuilt || allScenes(p).some(x => x.scene.summary?.trim()));
+  // A name the author typed can carry another number than its place.
+  const odd = chs.find(c => { const n = !specialOf(c) && c.title.match(/^\s*chapter\s+(\d+)/i)?.[1]; return n && Number(n) !== chapterNo(chs, c); });
+  return [
+    kinds.length ? `This book has ${kinds.map(k => (k === 'prologue' ? 'a prologue' : 'an epilogue')).join(' and ')}. ${kinds.length > 1 ? 'They have' : 'It has'} no chapter number.${kinds.includes('prologue') ? ' Chapter 1 is the chapter after the prologue. Never call the prologue Chapter 1.' : ''}` : '',
+    planned ? `CHAPTER TAGS: in the notes C1 is Chapter 1, C2 is Chapter 2 and so on.${kinds.length ? ` The ${kinds.join(' and the ')} ${kinds.length > 1 ? 'have their' : 'has its'} own tag, ${kinds.map(k => k.toUpperCase()).join(' and ')}.` : ''} Give a tag only where you are asked for one; in sentences the author reads, say "Chapter 2"${kinds.length ? ` or "the ${kinds[0]}"` : ''}.` : '',
+    planned && odd ? `Some chapter names carry another number than their tag: ${chapterTag(chs, odd)} is called "${odd.title}". When the author says a chapter number, they mean the number in the name, so use that one in sentences too.` : '',
+    planned && old ? 'Earlier messages, talks and notes may have counted the prologue as chapter 1, so a chapter number or tag in them can be one too high. Go by what happens in the chapter and by the plan as it is listed now, not by the old number.' : '',
+  ].filter(Boolean).join(' ');
 }
 const END_JOB = {
   prologue: 'THIS IS THE PROLOGUE. It comes before Chapter 1 and may be set at another time or place. Hook the reader and raise a question the book will answer. Do not explain the story or give away what comes.',
@@ -192,7 +213,7 @@ const END_JOB = {
 
 export function bookSystem(p, role, focus = null) {
   return [role, `Book: "${p.title}"${p.author ? ` by ${p.author}` : ''}.`, genreText(p),
-    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', povRule(p), endsRule(p),
+    narrationText(p) ? `How the book is told: ${narrationText(p)}` : '', povRule(p), chapterRule(p, { tags: role !== WRITER }), // whoever writes the prose never sees a tag
     p.premise ? `What the book is about (the author's words):\n${p.premise.slice(0, 1500)}` : '', earlierBooks(p), styleBlock(p, { focus })].filter(Boolean).join('\n\n');
 }
 

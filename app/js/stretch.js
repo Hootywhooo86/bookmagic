@@ -4,7 +4,7 @@
 // changes, and a copy of the plan goes to Drafts. The direction stays on its chapters (chapter.aim, see chapterwish.js),
 // so every AI that plans, writes or checks follows it. What is being typed is kept in p.aimDraft = { from, to, text }.
 import { state, $, esc, touch, toast } from './app.js';
-import { uid, chapterName, chapterNo, findChapter, findScene, specialOf } from './store.js';
+import { uid, chapterName, chapterNo, chapterTag as tagOf, tagReader, findChapter, findScene, specialOf } from './store.js';
 import { completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { STAGES, chaptersOf } from './relations.js';
@@ -39,7 +39,6 @@ function span(p, first, last) {
 }
 
 // ---------- what the AI is asked ----------
-const tagOf = (chs, c) => `C${chs.indexOf(c) + 1}`;
 function facts(p, work, text) {
   const chs = chaptersOf(p), a = tagOf(chs, work[0]), b = tagOf(chs, work.at(-1));
   return `${pictureFor(p, work).text}\n\nTHE AUTHOR WANTS A NEW DIRECTION FOR ${work.length > 1 ? `${a} TO ${b} (${work.length} chapters)` : a}:\n"""\n${text}\n"""\nTheir words may be loose; work out what they mean. This wins over the cards that are there now, the timeline and every older note. They have a direction, not a plan for each chapter: sharing it out over the chapters is your job. What they do not want must be gone completely. The cards there now are the old version: keep what still serves the new direction, and drop or change the rest. Scenes marked ALREADY WRITTEN have happened and stay as they are: work with them. What was decided for a single chapter still counts unless the new direction says otherwise.`;
@@ -179,7 +178,7 @@ const workOut = p => ask(p, 'Reading your plan…', async step => {
   const work = chs.slice(from, to + 1), text = typed.trim();
   s.preview = s.after = null; redraw(p);
   // The book as the AI sees it: anything may be edited while it thinks.
-  const scenes = cardsNow(p), chapterIds = chs.map(c => c.id), titles = new Map(chs.map(c => [c.id, c.title]));
+  const scenes = cardsNow(p), chapterIds = chs.map(c => c.id), chapterOf = tagReader(chs), titles = new Map(chs.map(c => [c.id, c.title]));
   const moments = momentsNow(p).map(e => ({ id: e.id, before: e.text, chapterId: e.chapterId }));
   const notes = chs.flatMap(c => notesHere(p, c, { stages: true }));
   // Stopped half way? The next press carries on from there, if nothing changed.
@@ -189,7 +188,7 @@ const workOut = p => ask(p, 'Reading your plan…', async step => {
   if (!part.outline) {
     const { value } = await get(outlinePrompt(p, work, text), 6000, 'chapters', 'a plan for these chapters');
     const got = {};
-    for (const x of list(value.chapters)) { const id = chapterIds[num(x?.chapter)]; if (id && x.what) got[id] = String(x.what).trim(); }
+    for (const x of list(value.chapters)) { const id = chapterOf(x?.chapter); if (id && x.what) got[id] = String(x.what).trim(); }
     if (!work.some(c => got[c.id])) throw new Error('The AI did not say what happens in these chapters, so nothing was changed. Press the button again.');
     part.outline = got;
   }
@@ -202,7 +201,7 @@ const workOut = p => ask(p, 'Reading your plan…', async step => {
     if (cut) raw = raw.slice(0, -1); // the last one may be missing scenes
     // In order, up to the first one the AI left out: that one is asked for again.
     const got = [];
-    for (const c of next) { const x = raw.find(r => chapterIds[num(r.chapter)] === c.id); if (!x) break; got.push(planChapter(p, c, x, scenes, titles.get(c.id))); }
+    for (const c of next) { const x = raw.find(r => chapterOf(r.chapter) === c.id); if (!x) break; got.push(planChapter(p, c, x, scenes, titles.get(c.id))); }
     if (!got.length) { if (++stuck > 1) throw new Error('The AI got stuck part way. Your plan is unchanged. Press the button again to carry on from there.'); continue; }
     stuck = 0;
     await holdTellers(p, got.flatMap(x => x.items), { context: `${pictureFor(p, work).text}\n\nTHE NEW VERSION OF SOME CHAPTERS:\n${newVersion(chs, [...part.done, ...got])}` });
@@ -212,14 +211,14 @@ const workOut = p => ask(p, 'Reading your plan…', async step => {
   const { value, cut } = await get(restPrompt(p, work, text, part.done, notes), 8000, 'changes', 'what else has to change');
   if (cut) throw new Error('The AI stopped before it had gone through the whole plan, so nothing was changed. Press the button again to carry on from there.');
   const inside = new Set(work.map(c => c.id));
-  const items = cleanChanges(p, value.changes, scenes, chapterIds).filter(x => !inside.has(x.chapterId));
+  const items = cleanChanges(p, value.changes, scenes, chapterOf).filter(x => !inside.has(x.chapterId));
   await holdTellers(p, items);
   const used = new Set();
   const once = k => !used.has(k) && !!used.add(k);
   s.preview = {
     text, ids: work.map(c => c.id), name: span(p, work[0], work.at(-1)), chapters: part.done, items,
     moments: list(value.moments).map(x => {
-      const m = moments[num(x?.n)], after = String(x?.text || '').trim(), place = x?.chapter ? chapterIds[num(x.chapter)] : '';
+      const m = moments[num(x?.n)], after = String(x?.text || '').trim(), place = x?.chapter ? chapterOf(x.chapter) : '';
       if (!m) return null;
       const move = after && place && place !== m.chapterId ? place : '';
       return (after !== m.before || move) && once(m.id) ? { ...m, text: after, to: move, on: true } : null;

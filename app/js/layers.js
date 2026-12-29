@@ -7,7 +7,7 @@
 // - The map: every layer down the side, chapters across. Click a chapter to see and edit what
 //   happens in every relationship in it. The AI gets this when it writes a scene in that chapter.
 import { state, $, esc, paras, touch, toast } from './app.js';
-import { chapterTarget, uid, newAct, newCodexEntry, chapterName, chapterNo, regulars } from './store.js';
+import { chapterTarget, uid, newAct, newCodexEntry, chapterName, chapterNo, chapterTag, chapterTags, regulars, specialOf, tagReader } from './store.js';
 import { addChapter } from './ends.js';
 import { streamText, completeJson, pickModel } from './ai.js';
 import { bookSystem, wholeBook } from './prompts.js';
@@ -26,7 +26,7 @@ const chars = p => p.codex.filter(e => e.type === 'character');
 const nameOf = (p, id) => p.codex.find(e => e.id === id)?.name || '?';
 const first = n => String(n || '').split(/\s+/)[0];
 
-const paceOf = r => { const x = !r.main && PACES.find(y => y.id === r.owner.pace); return x ? `; their pace is ${x.label.toLowerCase()}` : ''; };
+const paceOf = (r, all = false) => { const x = (all || !r.main) && PACES.find(y => y.id === r.owner.pace); return x ? `; their pace is ${x.label.toLowerCase()}` : ''; };
 const noteAt = (c, key) => c.layer?.[key] || '';
 
 // ---------- what the AI sees ----------
@@ -55,15 +55,15 @@ export function layersBlock(p, chapterId, focus = null) {
 
 // For planning and the brainstorm: the whole map.
 export function layersForPlanning(p) {
-  const chs = chaptersOf(p);
+  const chs = chaptersOf(p), tags = chapterTags(chs);
   const rows = layerRows(p);
   if (!rows.length) return '';
   return 'RELATIONSHIP LAYERS (chapter tags C1, C2…):\n' + rows.map(r => {
     const moves = chs.map((c, i) => {
       const st = c.rel?.[r.key], note = noteAt(c, r.key);
-      return st || note ? `C${i + 1}${st ? ` [${st}]` : ''}${note ? ` ${note}` : ''}` : '';
+      return st || note ? `${tags[i]}${st ? ` [${st}]` : ''}${note ? ` ${note}` : ''}` : '';
     }).filter(Boolean);
-    return `- ${r.who.map(id => nameOf(p, id)).join(' & ')} (${r.kind}${r.main ? ', the heroine and a love interest' : ''}${r.dyn.length ? `; dynamic: ${dynText(r.dyn, { hints: false })}` : ''})${r.arc ? `: ${r.arc}` : ''}\n${moves.length ? moves.map(m => `    ${m}`).join('\n') : '    (nothing mapped yet)'}`;
+    return `- ${r.who.map(id => nameOf(p, id)).join(' & ')} (${r.kind}${r.main ? ', the heroine and a love interest' : ''}${r.dyn.length ? `; dynamic: ${dynText(r.dyn, { hints: false })}` : ''})${paceOf(r, true)}${r.arc ? `: ${r.arc}` : ''}\n${moves.length ? moves.map(m => `    ${m}`).join('\n') : '    (nothing mapped yet)'}`;
   }).join('\n');
 }
 
@@ -162,7 +162,7 @@ async function send(p, text, rerender) {
 
 // ---------- map it: concept + talk -> layers and chapter notes ----------
 function mapPrompt(p) {
-  const chs = chaptersOf(p);
+  const chs = chaptersOf(p), last = regulars(chs).length, ends = chapterTags(chs.filter(specialOf));
   const talk = talkText(p);
   return {
     system: bookSystem(p, ROLE + '\n\nRight now you are turning the brainstorm into a map. Reply with JSON only.'),
@@ -170,7 +170,7 @@ function mapPrompt(p) {
 
 1. List every layer: each pairing (heroine with each love interest, love interest with love interest, anyone with history) and any group of 3 or more that acts as one. Use the characters' names exactly. Kind is one of: ${KINDS.join(', ')}. Give each a one-line arc from where it starts to where it ends, and its dynamic (e.g. Enemies to lovers, Friends to lovers, Student / teacher, Father figure (not related), Rivals to lovers; keep the ones already set).
 2. For each layer, the chapters where something happens in it: the stage it reaches there (one of: ${STAGES.join(', ')}; leave it empty if it does not change) and one or two sentences on what happens between them in that chapter, including how it ripples to the others. ${SPARK}
-${hasPlan(p) ? `Use the chapter tags C1 to C${chs.length} from the plan. You may go past C${chs.length} only if the concept clearly needs more chapters.` : `The book is not planned yet, and its plan will be built from this map. It will have ${chapterTarget(p)} chapters: spread the moments over C1 to C${chapterTarget(p)}, from the beginning to the end of the story.`}
+${hasPlan(p) ? `Use the chapter tags from the plan: C1 to C${last}${ends.length ? `, ${ends.join(', ')}` : ''}. You may go past C${last} only if the concept clearly needs more chapters.` : `The book is not planned yet, and its plan will be built from this map. It will have ${chapterTarget(p)} chapters: spread the moments over C1 to C${chapterTarget(p)}, from the beginning to the end of the story.`}
 3. Questions: up to 4 things you still need the author to decide, where the layers are unclear or might not work.
 
 Return JSON exactly like: {"layers":[{"who":["Rosa","Jax"],"kind":"Romance","dynamic":"Enemies to lovers","arc":"...","chapters":[{"chapter":"C2","stage":"Flirting","note":"..."}]}],"questions":["..."]}` }],
@@ -190,11 +190,12 @@ export function applyMap(p, j, { auto = false } = {}) {
   const lead = leadOf(p);
   const out = { layers: 0, notes: 0, stages: 0, chapters: 0, people: [] };
   const chapterFor = tag => {
-    const n = Number(String(tag || '').replace(/\D/g, ''));
+    const id = tagReader(chaptersOf(p))(tag);
+    if (id) return chaptersOf(p).find(c => c.id === id);
+    // Past the last chapter: add the ones that are missing.
+    const n = /logue/i.test(tag) ? 0 : Number(String(tag ?? '').match(/\d+/)?.[0]);
     if (!n || n > 200) return null;
-    // Before there is a plan, the tags are plain chapter numbers. With one, they count the prologue and epilogue too.
-    const list = () => (auto ? chaptersOf(p) : regulars(chaptersOf(p)));
-    if (list().length >= n) return list()[n - 1];
+    const list = () => regulars(chaptersOf(p));
     let ch = null;
     while (list().length < n) {
       if (!p.acts.length) p.acts.push({ ...newAct('Act I'), chapters: [] });
@@ -271,7 +272,7 @@ function checkPrompt(p, ch) {
   const near = c => c ? `${c.title}: ${c.scenes.map(s => s.summary || s.title).join(' / ')}` : '';
   return {
     system: bookSystem(p, ROLE + '\n\nRight now you are checking one chapter for connective tissue. Reply with JSON only.'),
-    messages: [{ role: 'user', content: `${context(p)}\n\nTHE CHAPTER TO CHECK: C${i + 1} ${ch.title}\nIts scenes: ${ch.scenes.map(s => `${s.title}${s.summary ? `: ${s.summary}` : ''}`).join(' | ') || '(none yet)'}\nThe chapter before: ${near(chs[i - 1]) || '(none)'}\nThe chapter after: ${near(chs[i + 1]) || '(none)'}\n\nWHAT THE AUTHOR PLANNED IN EACH LAYER FOR THIS CHAPTER:\n${rows.map(r => `- ${r.label}: ${noteAt(ch, r.key) || '(nothing planned)'}${ch.rel?.[r.key] ? ` [reaches ${ch.rel[r.key]}]` : ''}`).join('\n')}\n\nCheck this chapter for connective tissue:\n1. One line: does the chapter move the plot forward?\n2. For each layer that is or should be on the page here: is the connection or tension strong, thin, flat or missing, and why, in plain words.\n3. For each thin, flat or missing layer, suggest 2 or 3 concrete beats that fit this chapter's plot. For each beat: what happens (who does or says what), the signal it sends (why a reader reads it as flirting, tension, care or attraction), and what the reader feels.\nSkip layers that should rightly rest in this chapter, but say so in one line if a layer has gone quiet too long.\n\nReturn JSON exactly like: {"plot":"...","verdict":"one line overall","layers":[{"who":"Rosa & Jax","status":"strong|thin|flat|missing","why":"...","beats":[{"beat":"...","signal":"...","feels":"..."}]}]}` }],
+    messages: [{ role: 'user', content: `${context(p)}\n\nTHE CHAPTER TO CHECK: ${chapterTag(chs, ch)} ${ch.title}\nIts scenes: ${ch.scenes.map(s => `${s.title}${s.summary ? `: ${s.summary}` : ''}`).join(' | ') || '(none yet)'}\nThe chapter before: ${near(chs[i - 1]) || '(none)'}\nThe chapter after: ${near(chs[i + 1]) || '(none)'}\n\nWHAT THE AUTHOR PLANNED IN EACH LAYER FOR THIS CHAPTER:\n${rows.map(r => `- ${r.label}: ${noteAt(ch, r.key) || '(nothing planned)'}${ch.rel?.[r.key] ? ` [reaches ${ch.rel[r.key]}]` : ''}`).join('\n')}\n\nCheck this chapter for connective tissue:\n1. One line: does the chapter move the plot forward?\n2. For each layer that is or should be on the page here: is the connection or tension strong, thin, flat or missing, and why, in plain words.\n3. For each thin, flat or missing layer, suggest 2 or 3 concrete beats that fit this chapter's plot. For each beat: what happens (who does or says what), the signal it sends (why a reader reads it as flirting, tension, care or attraction), and what the reader feels.\nSkip layers that should rightly rest in this chapter, but say so in one line if a layer has gone quiet too long.\n\nReturn JSON exactly like: {"plot":"...","verdict":"one line overall","layers":[{"who":"Rosa & Jax","status":"strong|thin|flat|missing","why":"...","beats":[{"beat":"...","signal":"...","feels":"..."}]}]}` }],
   };
 }
 

@@ -5,10 +5,10 @@
 // Stages live on the chapter (chapter.rel), like the Relationships board and Layers tab, so an edit in one
 // place shows everywhere, and the AI knows how close two people are when it writes a scene.
 import { state, esc, touch, toast } from './app.js';
-import { uid, chapterNo } from './store.js';
+import { uid, chapterName, chapterNo, chapterSaid, chapterTags, tagReader } from './store.js';
 import { completeJson, pickModel } from './ai.js';
 import { bookSystem, codexForPlanning, wholeBook } from './prompts.js';
-import { STAGES, chaptersOf, lovers, leadOf, stageAt } from './relations.js';
+import { STAGES, chaptersOf, lovers, leadOf, sceneLine, stageAt } from './relations.js';
 import { applyMap } from './layers.js';
 import { layerRows, isLoveKind, otherCouples, wishLines } from './couples.js';
 import { keepCopy } from './drafts.js';
@@ -55,7 +55,7 @@ export const rowOf = (p, who) => {
  */
 export function applyLove(p, steps, tl = [], { own = false } = {}) {
   ensureTimeline(p);
-  const chs = chaptersOf(p);
+  const chs = chaptersOf(p), tags = chapterTags(chs);
   const at = new Map(chs.map((c, i) => [c.id, i]));
   const good = steps.filter(s => at.has(s.chapterId)).sort((a, b) => at.get(a.chapterId) - at.get(b.chapterId));
   // If a chapter holds two steps for one couple, the chapter's stage is the later one.
@@ -66,7 +66,7 @@ export function applyLove(p, steps, tl = [], { own = false } = {}) {
     last.set(k, prev ? { ...s, how: [prev.how, s.how].filter(Boolean).join(' Then: ') } : s);
   });
   const use = [...last.values()];
-  applyMap(p, { layers: use.map(s => ({ who: s.who, chapters: [{ chapter: at.get(s.chapterId) + 1, note: s.how, stage: s.stage }] })) }, { auto: !own });
+  applyMap(p, { layers: use.map(s => ({ who: s.who, chapters: [{ chapter: tags[at.get(s.chapterId)], note: s.how, stage: s.stage }] })) }, { auto: !own });
   let placed = 0;
   for (const s of use) {
     const row = rowOf(p, s.who);
@@ -95,12 +95,12 @@ export function applyLove(p, steps, tl = [], { own = false } = {}) {
 
 // ---------- read an existing plan ----------
 function connectPrompt(p, from, to) {
-  const chs = chaptersOf(p);
+  const chs = chaptersOf(p), tags = chapterTags(chs);
   const tl = timelineForPlanning(p);
   const so = layerRows(p).map(r => ({ r, st: from ? stageAt(p, r.key, chs[from - 1].id) : '' })).filter(x => x.st).map(x => `${x.r.label}: ${x.st}`).join('; ');
   return {
     system: bookSystem(p, ROLE),
-    messages: [{ role: 'user', content: `${peopleForLove(p)}\n\n${codexForPlanning(p, { max: 15000 })}\n\n${wishesForPlanning(p)}${tl ? tl + '\n\n' : ''}THE PLAN, CHAPTERS ${from + 1} TO ${to}:\n${chs.slice(from, to).map((c, i) => `[C${from + i + 1}] ${c.title}\n${c.scenes.map(s => `    - ${s.title}: ${s.summary || '(no summary)'}`).join('\n')}`).join('\n')}\n\n${so ? `WHERE EACH RELATIONSHIP STANDS BEFORE THIS: ${so}\n\n` : ''}${LOVE_RULES}\n\nRead these chapters and list every step the relationships take in them. Use only what the plan shows or clearly implies; do not invent steps. For each: who, the new stage, the chapter tag, "how" (one sentence: what happens and why it moves them), and "item" (the number of the timeline item it is, or 0).\n\nReturn JSON exactly like: {"steps":[{"who":["name","name"],"stage":"First kiss","chapter":"C3","how":"...","item":0}]}` }],
+    messages: [{ role: 'user', content: `${peopleForLove(p)}\n\n${codexForPlanning(p, { max: 15000 })}\n\n${wishesForPlanning(p)}${tl ? tl + '\n\n' : ''}THE PLAN, ${tags[from]} TO ${tags[to - 1]}:\n${chs.slice(from, to).map((c, i) => `[${tags[from + i]}] ${c.title}\n${c.scenes.map(s => `    - ${s.title}: ${sceneLine(s) || '(no summary)'}`).join('\n')}`).join('\n')}\n\n${so ? `WHERE EACH RELATIONSHIP STANDS BEFORE THIS: ${so}\n\n` : ''}${LOVE_RULES}\n\nRead these chapters and list every step the relationships take in them. Use only what the plan shows or clearly implies; do not invent steps. For each: who, the new stage, the chapter tag, "how" (one sentence: what happens and why it moves them), and "item" (the number of the timeline item it is, or 0).\n\nReturn JSON exactly like: {"steps":[{"who":["name","name"],"stage":"First kiss","chapter":"C3","how":"...","item":0}]}` }],
   };
 }
 
@@ -117,11 +117,11 @@ export async function connectLove(p, rerender) {
     const total = chaptersOf(p).length;
     for (let from = 0; from < total; from += BATCH) {
       const to = Math.min(total, from + BATCH);
-      v.step = `chapters ${from + 1} to ${to}`; rerender();
+      const chs = chaptersOf(p), chapterOf = tagReader(chs);
+      v.step = [...new Set([chs[from], chs[to - 1]])].map(c => chapterSaid(chs, c)).join(' to '); rerender();
       const tl = rankedTimeline(p);
-      const ids = chaptersOf(p).map(c => c.id);
       const { value } = await completeJson({ settings: state.settings, task: 'chat', action: 'love', maxTokens: 5000, ...connectPrompt(p, from, to) }, 'steps', 'the love story');
-      const steps = list(value.steps).map(x => { const s = cleanStep(x); return s && { ...s, chapterId: ids[Number(String(x.chapter || '').replace(/\D/g, '')) - 1] }; }).filter(Boolean);
+      const steps = list(value.steps).map(x => { const s = cleanStep(x); return s && { ...s, chapterId: chapterOf(x.chapter) }; }).filter(Boolean);
       placed += applyLove(p, steps, tl);
       touch(p);
     }
@@ -133,7 +133,7 @@ export async function connectLove(p, rerender) {
 
 // ---------- view ----------
 // Every step each couple takes, in chapter order.
-export const loveSteps = p => layerRows(p).map(r => ({ row: r, steps: chaptersOf(p).map((c, i) => ({ n: i + 1, ch: c, stage: c.rel?.[r.key], how: c.layer?.[r.key] || '' })).filter(x => x.stage) }));
+export const loveSteps = (p, tags = chapterTags(chaptersOf(p))) => layerRows(p).map(r => ({ row: r, steps: chaptersOf(p).map((c, i) => ({ tag: tags[i], ch: c, stage: c.rel?.[r.key], how: c.layer?.[r.key] || '' })).filter(x => x.stage) }));
 
 const missing = p => loveSteps(p).filter(x => isLoveKind(x.row.kind) && x.row.who.length === 2 && !x.steps.some(s => s.stage === 'Falling') && !p.loveWishes?.[x.row.key]).map(x => x.row);
 
@@ -188,7 +188,7 @@ function editView(p, row) {
       ${ed.steps.map((s, i) => `
         <div class="love-edit-row">
           <select class="field xs" data-love-in="stage" data-i="${i}">${STAGES.map(x => `<option ${x === s.stage ? 'selected' : ''}>${x}</option>`).join('')}</select>
-          <select class="field xs" data-love-in="chapterId" data-i="${i}"><option value="">AI picks the chapter</option>${chs.map((c, n) => `<option value="${c.id}" ${c.id === s.chapterId ? 'selected' : ''}>${n + 1}. ${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</option>`).join('')}</select>
+          <select class="field xs" data-love-in="chapterId" data-i="${i}"><option value="">AI picks the chapter</option>${chs.map(c => `<option value="${c.id}" ${c.id === s.chapterId ? 'selected' : ''}>${esc(chapterName(chs, c))}</option>`).join('')}</select>
           <input class="field sm grow" data-love-in="how" data-i="${i}" value="${esc(s.how)}" placeholder="What happens?">
           <button class="x" data-love-edit="del" data-i="${i}" title="Remove this step">✕</button>
         </div>`).join('') || '<p class="muted small">No steps yet.</p>'}
@@ -208,7 +208,7 @@ function previewView(p, row) {
   const title = c => ({ edit: 'Change', add: 'New scene', remove: 'Take out', written: 'Already written, so left alone' })[c.kind];
   return `
     <div class="love-edit">
-      <p><b>${esc(row.label)}, the new way:</b> ${pv.steps.map(s => `${esc(s.stage)} <span class="muted">ch ${chs.findIndex(c => c.id === s.chapterId) + 1}</span>`).join(' → ') || 'no love story steps'}</p>
+      <p><b>${esc(row.label)}, the new way:</b> ${pv.steps.map(s => `${esc(s.stage)} <span class="muted">${esc((c => (c ? chapterSaid(chs, c).replace('Chapter', 'ch') : ''))(chs.find(c => c.id === s.chapterId)))}</span>`).join(' → ') || 'no love story steps'}</p>
       ${pv.changes.map((c, i) => `
         <div class="gap-item ${c.on || c.kind === 'written' ? '' : 'off'}">
           <label class="check small">${c.kind === 'written' ? '' : `<input type="checkbox" data-love-in="on" data-i="${i}" ${c.on ? 'checked' : ''}> `}<b>${title(c)}: ${esc(c.title)}</b> <span class="muted">· ${esc(c.where)}</span></label>
@@ -225,12 +225,12 @@ function previewView(p, row) {
 }
 
 function changePrompt(p, row, ed) {
-  const chs = chaptersOf(p);
+  const chs = chaptersOf(p), tags = chapterTags(chs);
   const names = row.who.map(id => p.codex.find(e => e.id === id)?.name).filter(Boolean);
-  const show = xs => xs.map(s => `- ${s.stage}, ${s.chapterId ? `C${chs.findIndex(c => c.id === s.chapterId) + 1}` : 'chapter: you choose'}${s.how ? `: ${s.how}` : ''}`).join('\n') || '(none)';
+  const show = xs => xs.map(s => `- ${s.stage}, ${tags[chs.findIndex(c => c.id === s.chapterId)] || 'chapter: you choose'}${s.how ? `: ${s.how}` : ''}`).join('\n') || '(none)';
   let n = 0;
-  const plan = chs.map((c, i) => `[C${i + 1}] ${c.title}\n${c.scenes.map(s => `    [S${++n}]${isWritten(s) ? ' (ALREADY WRITTEN)' : ''} ${s.title}: ${s.summary || '(no summary)'}`).join('\n')}`).join('\n');
-  const others = loveSteps(p).filter(x => x.row.key !== row.key && x.steps.length).map(x => `- ${x.row.label}: ${x.steps.map(s => `${s.stage} C${s.n}`).join(' > ')}`).join('\n');
+  const plan = chs.map((c, i) => `[${tags[i]}] ${c.title}\n${c.scenes.map(s => `    [S${++n}]${isWritten(s) ? ' (ALREADY WRITTEN)' : ''} ${s.title}: ${sceneLine(s) || '(no summary)'}`).join('\n')}`).join('\n');
+  const others = loveSteps(p).filter(x => x.row.key !== row.key && x.steps.length).map(x => `- ${x.row.label}: ${x.steps.map(s => `${s.stage} ${s.tag}`).join(' > ')}`).join('\n');
   const tl = timelineForPlanning(p);
   return {
     system: bookSystem(p, ROLE),
@@ -238,21 +238,19 @@ function changePrompt(p, row, ed) {
   };
 }
 
-const num = t => Number(String(t || '').replace(/\D/g, '')) - 1;
-
 async function previewChange(p, row, rerender) {
   const v = V(), ed = v.edit;
   if (!pickModel(state.settings, 'chat')) { toast('Connect an AI first, in AI settings.', 'error'); return; }
   v.busy = true; v.changing = true; rerender();
   // Remember the book as the AI saw it: scenes may be edited while it thinks.
   const scenes = cardsNow(p);
-  const chIds = chaptersOf(p).map(c => c.id);
+  const chapterOf = tagReader(chaptersOf(p));
   try {
     const { value, cut } = await completeJson({ settings: state.settings, task: 'chat', action: 'love-change', maxTokens: 8000, ...changePrompt(p, row, ed) }, 'steps', 'the changes to your plan');
     if (cut) throw new Error('The AI stopped before it had gone through the whole plan, so nothing was changed. Press the button again.');
     const names = row.who.map(id => p.codex.find(e => e.id === id)?.name || '?');
-    const steps = list(value.steps).map(x => { const s = cleanStep({ ...x, who: names }); return s && { stage: s.stage, how: s.how, chapterId: chIds[num(x.chapter)] }; }).filter(s => s?.chapterId);
-    const changes = cleanChanges(p, value.changes, scenes);
+    const steps = list(value.steps).map(x => { const s = cleanStep({ ...x, who: names }); return s && { stage: s.stage, how: s.how, chapterId: chapterOf(x.chapter) }; }).filter(s => s?.chapterId);
+    const changes = cleanChanges(p, value.changes, scenes, chapterOf);
     await holdTellers(p, changes);
     if (v.edit === ed) ed.preview = { steps, changes, arc: String(value.arc || '').trim() };
   } catch (e) { toast(e.message, 'error'); }

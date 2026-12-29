@@ -6,7 +6,7 @@
 //   p.firstBookTitle: the name of the first stretch, which needs no marker.
 //   p.splitBooks: { [marker id or 'first']: id of the book made from it }.
 import { state, $, esc, touch, go, toast, fmt, project, addProject } from './app.js';
-import { uid, regulars } from './store.js';
+import { uid, chapterName, regulars } from './store.js';
 import { chaptersOf } from './relations.js';
 import { memoText } from './memory.js';
 import { rankedTimeline } from './timeline.js';
@@ -239,7 +239,7 @@ export function openSplit(p) {
           </div>`;
         }).join('')}</div>
         ${free.length ? `<div class="split-add"><label class="small" for="split-ch">A new book starts at</label>
-          <select class="field sm" id="split-ch"><option value="">Pick a chapter…</option>${free.map(c => `<option value="${c.id}">${chs.indexOf(c) + 1}. ${esc(c.title)}</option>`).join('')}</select>
+          <select class="field sm" id="split-ch"><option value="">Pick a chapter…</option>${free.map(c => `<option value="${c.id}">${esc(chapterName(chs, c))}</option>`).join('')}</select>
           <button class="btn btn-outline sm" data-split-do="mark">⚑ Add marker</button></div>` : chs.length < 2 ? '<p class="small">Add a second chapter first. Then you can mark where the next book starts.</p>' : ''}
         ${parts.length > 1 ? `
         <div class="split-foot">
