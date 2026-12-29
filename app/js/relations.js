@@ -232,7 +232,7 @@ export function renderRelations(main, p) {
         ${planned ? `<button class="btn btn-gold sm" data-rel="fill" ${r.busy ? 'disabled' : ''}>${r.busy === 'fill' ? 'Reading your plan…' : 'Fill from my plan'}</button>` : ''}</div>
       ${rows.some(row => chs.some(c => c.rel?.[row.key])) ? '' : `<div class="tl-warn"><p class="small">${planned ? 'Everyone shows as Strangers because no steps have been set yet. Press <b>Fill from my plan</b> and the AI finds where each relationship moves.' : 'Everyone shows as Strangers for now. That is fine: building your plan works out when each relationship moves. If you already know a step, set it here and the plan keeps it.'}</p></div>`}
       <div class="board-wrap"><table class="board">
-        <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th title="${esc(c.title)}"><span class="ch-n">${chapterNo(chs, c) || '·'}</span><span class="ch-t">${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</span></th>`).join('')}</tr></thead>
+        <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th title="${esc(c.title)}"><span class="ch-n">${chapterNo(chs, c) ? `C${chapterNo(chs, c)}` : esc(chapterName(chs, c).match(/^\w+/)?.[0] || '·')}</span><span class="ch-t">${esc(c.title.replace(/^Chapter\s*\d+\s*[:.-]?\s*/i, ''))}</span></th>`).join('')}</tr></thead>
         <tbody>${rows.map(row => {
           let quiet = 0, maxQuiet = 0, seen = false;
           const cells = chs.map(c => {

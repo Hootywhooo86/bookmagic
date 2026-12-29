@@ -8,7 +8,7 @@ import { state, $, esc, touch, toast } from './app.js';
 import { WORDS_PER_CHAPTER, chapterTarget, allScenes, newAct, newChapter, newScene, newCodexEntry, uid, htmlToText, regulars } from './store.js';
 export { WORDS_PER_CHAPTER, chapterTarget };
 import { completeJson, pickModel } from './ai.js';
-import { bookSystem, codexForPlanning, authorTalk } from './prompts.js';
+import { bookSystem, codexForPlanning, authorTalk, liveThreads } from './prompts.js';
 import { calendarForPlanning } from './calendar.js';
 import { layoutForPlanning } from './layout.js';
 import { extractTimeline, timelineForPlanning, rankedTimeline, syncKnows } from './timeline.js';
@@ -18,7 +18,7 @@ import { layersForPlanning, relationshipsForPlanning, talkText } from './layers.
 import { arcsForPlanning, hasArcs } from './arcs.js';
 import { builtFrom } from './guide.js';
 import { keepCopy } from './drafts.js';
-import { chapterWishes } from './chapterwish.js';
+import { cardsMatch, chapterWishes } from './chapterwish.js';
 import { addCouple, dropAutoSteps, endWishes, fixedSteps, hasPlan } from './couples.js';
 import { KINDS as ENDS, dropOldChapterLinks, endOf } from './ends.js';
 import { bookParts } from './split.js';
@@ -207,7 +207,7 @@ async function planBook(p, chapters, fixed, onStep) {
 function gapPrompt(p, direction) {
   const scenes = allScenes(p);
   const outline = scenes.map((x, i) => `[S${i + 1}] ${x.chapter.title} / ${x.scene.title}${x.scene.major ? ' (MAJOR)' : ''} · POV ${tellerOf(p, x.scene)?.name || 'none'} · threads: ${(x.scene.threads || []).map(id => p.threads.find(t => t.id === id)?.name).filter(Boolean).join(', ') || 'none'}\n    ${sceneLine(x.scene) || '(no summary)'}`).join('\n');
-  const threads = p.threads.map(t => `- ${t.name} [${t.kind}]: ${t.arc || ''}`).join('\n');
+  const threads = liveThreads(p).map(t => `- ${t.name} [${t.kind}]: ${t.arc || ''}`).join('\n');
   return {
     system: bookSystem(p, PLAN_ROLE),
     messages: [{ role: 'user', content: `WHAT THE BOOK IS ABOUT:\n"""\n${p.premise || '(not written yet)'}\n"""\n${(p.keyMoments || '').trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments.trim()}\n"""\n` : ''}${p.layers?.concept?.trim() ? `\nHOW THE RELATIONSHIPS FIT TOGETHER (the author's words):\n"""\n${p.layers.concept.trim()}\n"""\n` : ''}\n${codexForPlanning(p)}\n\nTHREADS:\n${threads || '(none)'}\n\n${timelineForPlanning(p) ? timelineForPlanning(p, { where: true }) + '\n\n' : ''}${setupsForPlanning(p) ? setupsForPlanning(p) + '\n\n' : ''}${secretsForPlanning(p) ? secretsForPlanning(p) + '\n\n' : ''}${laddersForPlanning(p) ? laddersForPlanning(p) + '\n\n' : ''}${layersForPlanning(p) ? layersForPlanning(p) + '\n\nKeep every relationship layer alive, including the ones between the love interests. Where a chapter has plot but no connection or tension in any layer, that is a gap too: fill it with a scene that braids both.\n\n' : ''}${hasArcs(p) ? arcsForPlanning(p) + '\n\nA plot point above that no scene shows yet is a gap: propose a scene for it, in its order.\n\n' : ''}${lovers(p).length ? 'WHERE EACH RELATIONSHIP ENDS UP: ' + lovers(p).map(e => `${e.name}: ${stageAt(p, e.id, chaptersOf(p).at(-1)?.id) || 'not set'}`).join('; ') + '\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${p.layers?.chat?.length ? `THE AUTHOR TALKED THE RELATIONSHIPS THROUGH WITH AN AI (what AUTHOR says or agrees to counts):\n${talkText(p)}\n\n` : ''}${authorTalk(p) ? authorTalk(p) + '\n\n' : ''}${chapterWishes(p) ? chapterWishes(p) + '\n\n' : ''}THE PLAN SO FAR, IN ORDER:\n${outline}\n\n${direction ? `THE AUTHOR WANTS THIS TO HAPPEN (work it in and follow its consequences):\n${direction}\n\n` : ''}${wishesForPlanning(p)}Find the gaps: setups marked NO PAYOFF YET first, then places where the story jumps, where a big moment has no fallout yet (e.g. a one-night stand that should make someone jealous a few days later), where a thread disappears for too long, or where a relationship moves too fast. Propose 4 to 10 new scenes to fill them. Keep every thread alive and let them collide: what one love interest does should ripple to the others.\n\nEach proposal says which scene it goes after (a tag like "S3"), a short title, a 2 to 3 sentence summary, the POV character's name, the thread names it moves, and one line on why it is needed.\n\nReturn JSON exactly like: {"proposals":[{"after":"S3","title":"...","summary":"...","pov":"name","threads":["thread name"],"why":"..."}]}` }],
@@ -305,6 +305,7 @@ export async function buildPlan(p, rerender) {
     }
     const loved = applyLove(p, steps.filter(x => x.fixed || !isFixed(p, x, fixed)), tl);
     syncKnows(p);
+    chaptersOf(p).forEach(cardsMatch); // the new cards were made from what the author decided
     p.planBuilt = true;
     s.partial = null;
     touch(p);

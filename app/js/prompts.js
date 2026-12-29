@@ -55,16 +55,20 @@ export function codexForPlanning(p, { max = 40000 } = {}) {
 
 // What the author talked through on the Chat page and with the Codex coach. AI replies are cut short: they are suggestions.
 //   ai: false   only the author's own lines (for building a plan: an AI reply may just repeat the old plan)
-//   who         only the coach talks about these entries;  skip: the chat, entry or chapter this very request belongs to
+//   who         only the coach talks about these entries;  skip: the chat or entry this very request belongs to
 export function authorTalk(p, { ai = true, who = null, skip = '', max = 12000 } = {}) {
   const lines = (list, n) => tail((list || []).filter(m => (ai || m.role === 'user') && m.content?.trim()).slice(-12).map(m => `  ${m.role === 'user' ? 'AUTHOR' : 'AI'}: ${clip(m.content, m.role === 'user' ? 1500 : 500)}`).join('\n'), n);
   const chats = (p.chats || []).filter(c => c.id !== skip).slice(-4).map(c => [`Chat "${c.title}"`, lines(c.messages, Math.floor(max / 4))]);
   const coach = p.codex.filter(e => e.devChat?.length && e.id !== skip && (!who || who.includes(e))).map(e => [`About ${e.name}`, e]);
-  // What was said about single chapters on the Plan. A new plan is built without it: it is about the old one.
-  const chs = p.acts.flatMap(a => a.chapters), talked = ai && !who ? chs.filter(c => c.talk?.length && c.id !== skip) : [];
-  const all = [...chats, ...coach.map(([t, e]) => [t, lines(e.devChat, Math.min(3000, Math.floor(max / 2 / coach.length)))]),
-    ...talked.map(c => [`About ${chapterTag(chs, c)} ${c.title}`, lines(c.talk, Math.max(300, Math.min(3000, Math.floor(max / 2 / talked.length))))])].filter(x => x[1]);
+  // What was said about single chapters on the Plan is left out: it holds ideas that were dropped. What was decided is in chapter.wish.
+  const all = [...chats, ...coach.map(([t, e]) => [t, lines(e.devChat, Math.min(3000, Math.floor(max / 2 / coach.length)))])].filter(x => x[1]);
   return all.length ? `WHAT THE AUTHOR TALKED THROUGH WITH AN AI (what AUTHOR says or agrees to counts${ai ? '; what AI says is only a suggestion' : ''}. Where it differs from the Codex, the plan or the author's notes, the talk is older and they are right):\n${all.map(([t, x]) => `${t}:\n${x}`).join('\n')}` : '';
+}
+
+/** The threads that count now. A planned thread (it has an arc) that no scene uses is left over from an earlier plan. */
+export function liveThreads(p) {
+  const used = new Set(allScenes(p).flatMap(x => x.scene.threads || []));
+  return (p.threads || []).filter(t => !t.arc || !p.planBuilt || used.has(t.id));
 }
 
 // The one full picture of the book. Every AI that plans, helps with the Codex, chats or checks reads this, so they all
@@ -81,7 +85,7 @@ export function wholeBook(p, { plan = true, codex = true, talk = true, layerTalk
     quote('HOW THE RELATIONSHIPS FIT TOGETHER (the author\'s words, may be loose)', p.layers?.concept),
     codex && codexForPlanning(p, { max }),
     layersForPlanning(p), arcsForPlanning(p),
-    p.threads?.length && `THREADS:\n${p.threads.map(t => `- ${t.name}${t.arc ? `: ${t.arc}` : ''}`).join('\n')}`,
+    liveThreads(p).length && `THREADS:\n${liveThreads(p).map(t => `- ${t.name}${t.arc ? `: ${t.arc}` : ''}`).join('\n')}`,
     wishLines(p) && `HOW EACH LOVE STORY SHOULD GO (the author decided this):\n${wishLines(p)}`,
     setupsForPlanning(p), secretsForPlanning(p), timelineForPlanning(p, { where: true }), laddersForPlanning(p),
     layoutForPlanning(p), calendarForPlanning(p),

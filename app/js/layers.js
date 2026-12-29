@@ -376,7 +376,7 @@ export function renderLayers(main, p) {
       <div class="row-between"><h2 class="display sm">The map</h2><span class="muted small">${rows.length} layer${rows.length === 1 ? '' : 's'} · ${chs.length} chapter${chs.length === 1 ? '' : 's'}</span></div>
       <p class="muted small">Every relationship down the side, chapters across. Click a square to see that chapter below.</p>
       ${rows.length && chs.length ? `<div class="board-wrap"><table class="board layers">
-        <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th class="${c === lens ? 'lens' : ''}"><button class="ch-pick" data-lay="lens" data-ch="${c.id}"><span class="ch-n">${chapterNo(chs, c) || '·'}</span><span class="ch-t">${esc(short(c.title))}</span></button></th>`).join('')}</tr></thead>
+        <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th class="${c === lens ? 'lens' : ''}"><button class="ch-pick" data-lay="lens" data-ch="${c.id}"><span class="ch-n">${chapterNo(chs, c) ? `C${chapterNo(chs, c)}` : esc(chapterName(chs, c).match(/^\w+/)?.[0] || '·')}</span><span class="ch-t">${esc(short(c.title))}</span></button></th>`).join('')}</tr></thead>
         <tbody>${rows.map(row => `<tr>
           <th class="lane-h"><span class="lane-name">${esc(row.label)}</span><span class="kind-tag ${row.main ? 'main' : ''}">${esc(row.main ? 'With the lead' : row.kind)}</span>${row.dyn.length ? `<span class="dyn-tag">${esc(row.dyn.join(' · '))}</span>` : ''}</th>
           ${chs.map(c => { const note = noteAt(c, row.key), st = c.rel?.[row.key];

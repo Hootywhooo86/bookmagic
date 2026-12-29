@@ -122,6 +122,11 @@ export function tagReader(chs) {
     return ids.get(`C${Number(s.match(/\d+/)?.[0])}`) || '';
   };
 }
+/** Text the AI wrote, for the author to read and keep: "C3" becomes "Chapter 3", so no tag is saved in the book. */
+export const sayTags = (chs, text) => {
+  const ids = new Set(chapterTags(chs));
+  return String(text ?? '').replace(/\b(?:(?:chapter|the)\s+)?(C\d+|PROLOGUE|EPILOGUE)\b/gi, (all, t) => (!ids.has(t) ? all : /^C\d/.test(t) ? `Chapter ${t.slice(1)}` : `the ${t.toLowerCase()}`));
+};
 /** For exports: a prologue stands before the heading of its act, an epilogue after the act. [{ title: '' when there is no heading, chapters }] */
 export function bookSections(p) {
   return p.acts.flatMap(a => {
