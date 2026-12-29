@@ -6,7 +6,7 @@
 // - Setups and payoffs: "one-night stand with Jax, ch 2" leads to "Rook gets jealous, ch 4".
 //   A setup with no payoff is flagged, and the AI can suggest what should follow.
 import { state, $, esc, touch, toast } from './app.js';
-import { allScenes, htmlToText, newScene, uid, chapterName, chapterNo, chapterTags, tagReader } from './store.js';
+import { allScenes, htmlToText, newScene, uid, specialOf, chapterName, chapterNo, chapterTags, tagReader } from './store.js';
 import { countMentions } from './codex.js';
 import { relevant } from './focus.js';
 import { completeText, completeJson, parseJsonLoose, pickModel } from './ai.js';
@@ -40,11 +40,19 @@ export function ensureRel(p) {
   return p;
 }
 
+// A prologue can show how it ends up later. When the story after it starts at an earlier stage, that is not where they stand in Chapter 1.
+function glimpse(chs, i, loveId) {
+  if (specialOf(chs[i]) !== 'prologue') return false;
+  const next = chs.slice(i + 1).find(c => c.rel?.[loveId])?.rel[loveId];
+  return !!next && STAGES.indexOf(next) < STAGES.indexOf(chs[i].rel[loveId]);
+}
 // Stage of a love interest at a chapter: the last stage set at or before it.
 export function stageAt(p, loveId, chapterId) {
   let stage = '';
-  for (const c of chaptersOf(p)) {
-    if (c.rel?.[loveId]) stage = c.rel[loveId];
+  const chs = chaptersOf(p);
+  for (const [i, c] of chs.entries()) {
+    const set = c.rel?.[loveId];
+    if (set && (c.id === chapterId || !glimpse(chs, i, loveId))) stage = set;
     if (c.id === chapterId) break;
   }
   return stage;

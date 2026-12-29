@@ -5,7 +5,7 @@
 // something out of season (a Halloween party in September, a hockey game in July) or when the
 // dates run backwards. The AI is told the date and what's going on whenever it writes.
 import { state, $, esc, touch, toast } from './app.js';
-import { uid, chapterTags, htmlToText, tagReader } from './store.js';
+import { uid, specialOf, chapterTags, htmlToText, tagReader } from './store.js';
 import { completeText, parseJsonLoose, pickModel } from './ai.js';
 import { bookSystem, wholeBook } from './prompts.js';
 import { chaptersOf } from './relations.js';
@@ -164,8 +164,10 @@ export function chapterSpans(p) {
   const own = chs.map(c => { const a = parseDate(c.date); const b = parseDate(c.dateEnd); return a ? [a, b && b >= a ? b : a] : null; });
   return chs.map((ch, i) => {
     if (own[i]) return { ch, i, lo: own[i][0], hi: own[i][1], dated: true };
+    // A prologue can be years earlier or later, so it says nothing about the chapters after it, and they say nothing about it.
+    if (specialOf(ch) === 'prologue') return { ch, i, lo: null, hi: null, dated: false };
     let lo = start, hi = null;
-    for (let j = i - 1; j >= 0; j--) if (own[j]) { lo = own[j][1]; break; }
+    for (let j = i - 1; j >= 0 && specialOf(chs[j]) !== 'prologue'; j--) if (own[j]) { lo = own[j][1]; break; }
     for (let j = i + 1; j < chs.length; j++) if (own[j]) { hi = own[j][0]; break; }
     return { ch, i, lo, hi, dated: false };
   });
@@ -208,7 +210,7 @@ export function calendarIssues(p) {
   let prev = null;
   for (const s of spans) {
     if (s.dated && prev && s.lo < prev.lo) out.push({ key: `back:${s.ch.id}`, chapterId: s.ch.id, text: `${s.ch.title} (${niceDate(s.lo)}) is dated before ${prev.ch.title} (${niceDate(prev.lo)}). If it's a flashback, press "It's fine".` });
-    if (s.dated) prev = s;
+    if (s.dated && specialOf(s.ch) !== 'prologue') prev = s;
     if (!s.lo || !s.hi) continue;
     const text = chapterText(p, s.ch);
     const byWord = new Map();
@@ -232,12 +234,13 @@ export function calendarBlock(p, chapterId) {
   if (!calendarOn(p)) return '';
   const spans = chapterSpans(p);
   const s = spans.find(x => x.ch.id === chapterId);
+  if (s && !s.lo && specialOf(s.ch) === 'prologue') return 'STORY CALENDAR: this book follows a real calendar, but the prologue has no date yet and may be set at another time. Do not name a date or season unless the beats do.';
   if (!s || !s.lo) return '';
   const c = p.calendar;
   const d = s.dated ? s.lo : s.lo;
   const when = s.dated ? `${longDate(s.lo)}${+s.hi !== +s.lo ? ` to ${longDate(s.hi)}` : ''}` : `somewhere after ${longDate(s.lo)}${s.hi ? ` and before ${longDate(s.hi)}` : ''}`;
   const g = goingOn(p, d);
-  const prevDated = spans.slice(0, s.i).reverse().find(x => x.dated);
+  const prevDated = spans.slice(0, s.i).reverse().find(x => x.dated && specialOf(x.ch) !== 'prologue');
   const nextDated = spans.slice(s.i + 1).find(x => x.dated);
   return [`STORY CALENDAR (this book follows a real calendar; keep everything true to the date):`,
     `This chapter happens: ${when}.`,
@@ -283,7 +286,7 @@ async function suggestDates(p, rerender) {
   try {
     const out = await completeText({ settings: state.settings, task: 'chat', maxTokens: 3000,
       system: bookSystem(p, 'You are a continuity planner who places a novel\'s chapters on a real calendar. Reply with JSON only.'),
-      messages: [{ role: 'user', content: `The book starts on ${c.start || '(pick a sensible start date)'}.${c.school || c.setting ? ` Setting: ${[c.school, c.setting].filter(Boolean).join(', ')}.` : ''}\n\nREAL DATES TO RESPECT:\n${rulesText(p)}\n\n${wholeBook(p, { plan: false })}\n\nCHAPTERS (keep any date already given):\n${chaptersText(p)}\n\nGive every chapter a date in story order, so each event lands when it can really happen (games in season, parties on the right holiday, exams in exam weeks). Leave sensible gaps; a chapter may span a few days. "chapter" is its tag. Reply exactly like: {"chapters":[{"chapter":"C1","date":"YYYY-MM-DD","end":"YYYY-MM-DD or empty","why":"one short line"}]}` }] });
+      messages: [{ role: 'user', content: `The book starts on ${c.start || '(pick a sensible start date)'}.${c.school || c.setting ? ` Setting: ${[c.school, c.setting].filter(Boolean).join(', ')}.` : ''}\n\nREAL DATES TO RESPECT:\n${rulesText(p)}\n\n${wholeBook(p, { plan: false })}\n\nCHAPTERS (keep any date already given):\n${chaptersText(p)}\n\nGive every chapter a date in story order, so each event lands when it can really happen (games in season, parties on the right holiday, exams in exam weeks).${chaptersOf(p).some(c => specialOf(c)) ? ' A prologue can be set long before or after Chapter 1, and an epilogue some time after the last chapter: go by what happens in them.' : ''} Leave sensible gaps; a chapter may span a few days. "chapter" is its tag. Reply exactly like: {"chapters":[{"chapter":"C1","date":"YYYY-MM-DD","end":"YYYY-MM-DD or empty","why":"one short line"}]}` }] });
     const list = parseJsonLoose(out)?.chapters || [];
     let n = 0;
     for (const it of list) {

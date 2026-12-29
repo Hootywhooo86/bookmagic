@@ -373,7 +373,7 @@ export function renderLayers(main, p) {
     ${arcsView(p)}
 
     <section class="velvet card" ${fold('layers-map')}>
-      <div class="row-between"><h2 class="display sm">The map</h2><span class="muted small">${rows.length} layer${rows.length === 1 ? '' : 's'} · ${chs.length} chapter${chs.length === 1 ? '' : 's'}</span></div>
+      <div class="row-between"><h2 class="display sm">The map</h2><span class="muted small">${rows.length} layer${rows.length === 1 ? '' : 's'} · ${regulars(chs).length} chapter${regulars(chs).length === 1 ? '' : 's'}</span></div>
       <p class="muted small">Every relationship down the side, chapters across. Click a square to see that chapter below.</p>
       ${rows.length && chs.length ? `<div class="board-wrap"><table class="board layers">
         <thead><tr><th class="lane-h"></th>${chs.map((c, i) => `<th class="${c === lens ? 'lens' : ''}"><button class="ch-pick" data-lay="lens" data-ch="${c.id}"><span class="ch-n">${chapterNo(chs, c) ? `C${chapterNo(chs, c)}` : esc(chapterName(chs, c).match(/^\w+/)?.[0] || '·')}</span><span class="ch-t">${esc(short(c.title))}</span></button></th>`).join('')}</tr></thead>

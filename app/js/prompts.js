@@ -239,6 +239,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
   const idx = scenes.findIndex(x => x.scene.id === sceneId);
   const prev = idx > 0 ? scenes[idx - 1].scene : null;
   const prevText = prev ? htmlToText(prev.html) : '';
+  const fromEnd = prev && scenes[idx - 1].chapter !== loc.chapter && specialOf(scenes[idx - 1].chapter) === 'prologue';
   const { found: mentioned, linked } = codexFor(p, text + '\n' + scene.summary + '\n' + prevText.slice(-1500) + '\n' + extra);
   // Who this scene is about: the scene's cast, plus anyone named in the author's direction.
   const castNames = [...sceneCast(p, scene), ...mentionsIn(p.codex.filter(e => e.type === 'character'), extra).map(e => e.name)];
@@ -262,7 +263,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
     tensionBlock(p, loc.chapter.id, focus),
     correctionsBlock(p, pov?.id || ''),
     elsewhereBlock(p, focus, [...mentioned, ...linkedOnly]),
-    prevText ? `END OF THE PREVIOUS SCENE:\n"""\n${tail(prevText, 1500)}\n"""` : '',
+    prevText ? `END OF THE PREVIOUS SCENE${fromEnd ? ` (this was the prologue. Now the main story begins, and it may be another time or place: open it as a new start, do not simply carry on from here)` : ''}:\n"""\n${tail(prevText, 1500)}\n"""` : '',
     chapterWishBlock(p, loc.chapter.id),
     scene.summary ? `BEATS FOR THIS SCENE: ${scene.summary}` : '',
     stagingBlock(p, scene),

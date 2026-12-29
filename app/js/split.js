@@ -119,7 +119,11 @@ export function carve(p, part) {
 
   // Everyone starts this book where the last one left them.
   const first = chs[0];
-  for (const c of all.slice(0, from)) for (const [key, stage] of Object.entries(c.rel || {})) if (stage && !part.chapters[0].rel?.[key]) (first.rel ||= {})[key] = stage;
+  // A prologue has its own time, so Chapter 1 gets it as well.
+  for (const start of new Set([first, regulars(chs)[0] || first])) {
+    const own = new Set(Object.keys(start.rel || {}).filter(k => start.rel[k]));
+    for (const c of all.slice(0, from)) for (const [key, stage] of Object.entries(c.rel || {})) if (stage && !own.has(key)) (start.rel ||= {})[key] = stage;
+  }
   const dated = all.slice(0, from).filter(c => c.date).at(-1);
   if (dated && b.calendar) b.calendar.start = dated.dateEnd || dated.date;
 
@@ -230,7 +234,7 @@ export function openSplit(p) {
           <div class="split-part">
             <span class="label gold">⚑ Book ${x.no}</span>
             <input class="field" data-split-title="${x.key}" value="${esc(x.own)}" placeholder="${esc(`${p.title}, Book ${x.no}`)}" aria-label="Title of book ${x.no}">
-            <span class="small muted">${x.chapters.length === 1 ? esc(x.chapters[0].title) : `${esc(x.chapters[0].title)} to ${esc(x.chapters.at(-1).title)}`} · ${x.chapters.length} chapter${x.chapters.length === 1 ? '' : 's'} · ${fmt(x.words)} words</span>
+            <span class="small muted">${x.chapters.length === 1 ? esc(x.chapters[0].title) : `${esc(x.chapters[0].title)} to ${esc(x.chapters.at(-1).title)}`} · ${regulars(x.chapters).length} chapter${regulars(x.chapters).length === 1 ? '' : 's'} · ${fmt(x.words)} words</span>
             <span class="row-actions">
               ${b ? `<a class="btn btn-gold sm" href="#/b/${b.id}/write" data-close>Open the book</a><button class="btn btn-outline sm" data-split-do="update" data-key="${x.key}" title="Replace its chapters with the ones in this manuscript">Update it from here</button>`
               : parts.length > 1 ? `<button class="btn btn-outline sm" data-split-do="export" data-key="${x.key}">Export to new book</button>` : ''}
