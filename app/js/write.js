@@ -823,7 +823,7 @@ async function runStream(mode, prompt, task = sceneTask(), opts = {}) {
   renderPanel();
   $('#ai-out')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   try {
-    for await (const t of streamText({ settings: state.settings, task, action: mode, ...prompt, signal: W.abort.signal })) {
+    for await (const t of streamText({ settings: state.settings, task, action: mode, ...prompt, signal: W.abort.signal, onPick: k => { if (W?.writer && k) W.writer.model = k.model; } })) {
       W.output += t;
       const box = $('#ai-text');
       if (box) { box.innerHTML = paras(W.output); box.scrollTop = box.scrollHeight; }

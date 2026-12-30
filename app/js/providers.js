@@ -60,8 +60,7 @@ export const PROVIDERS = [
       { id: 'x-ai/grok-4.7', label: 'Grok 4.7 (no extra filter)', tags: ['spicy'], good: ['dark'], checked: true },
       { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (finest prose of the open models, few refusals)', tags: ['spicy'], good: ['spicy', 'group', 'slow', 'polish', 'check'], checked: true },
       { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro (richer prose)', tags: ['spicy'], good: ['spicy', 'group'], checked: false },
-      { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (plays dark, mature drama fully)', tags: ['spicy'], good: ['dark', 'spicy', 'romance'], checked: false },
-      { id: 'nousresearch/hermes-4-405b', label: 'Hermes 4 405B (emotional, stays in the moment, few refusals)', tags: ['spicy'], good: ['romance', 'spicy'], checked: true },
+      { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (strong dialogue, plays dark and mature scenes fully)', tags: ['spicy'], good: ['romance', 'banter', 'dark', 'spicy', 'group'], checked: true },
       { id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra (refuses most 18+)', tags: ['best'], good: ['plan', 'voice'], checked: true },
       { id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2 (premium price)', tags: ['deep'], good: ['plan', 'voice'], checked: true },
       { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (slow burn, tension and longing)', tags: ['value'], good: ['slow', 'dark'], checked: true },
@@ -189,6 +188,48 @@ export const PROVIDERS = [
 
 export const providerById = id => PROVIDERS.find(p => p.id === id);
 
+// ---------- Models that were switched off ----------
+// Known ones. Saved choices and presets that name them are left as they are; another model stands in when they are used.
+const RETIRED = {
+  'openrouter::nousresearch/hermes-4-405b': 'Hermes 4 405B', // no provider since 22 Dec 2026
+};
+// Ones a provider said no longer exist, found out while writing. Forgotten when the page reloads, in case they come back.
+const goneNow = new Set();
+const goneKey = pick => `${pick.provider}::${pick.model.replace(/:[a-z]+$/, '')}`; // "…:free" and the like go with the model
+export const isGone = pick => !!pick?.model && (goneKey(pick) in RETIRED || goneNow.has(`${pick.provider}::${pick.model}`));
+export const markGone = pick => { goneNow.add(`${pick.provider}::${pick.model}`); };
+
+// Who takes over on OpenRouter, best first for the job. Scenes go to models that don't soften or cut away.
+const PROSE = ['aion-labs/aion-3.5', 'z-ai/glm-5.4', 'deepseek/deepseek-v4.1-flash', 'x-ai/grok-4.7'];
+const CAREFUL = ['z-ai/glm-5.4', 'deepseek/deepseek-v4.1-flash', 'x-ai/grok-4.7', 'aion-labs/aion-3.5'];
+const STAND_INS = {
+  draft: PROSE, romance: PROSE, spicy: PROSE, group: PROSE, dark: PROSE,
+  slow: ['z-ai/glm-5.4', 'aion-labs/aion-3.5', 'moonshotai/kimi-k3.1-pro', 'deepseek/deepseek-v4.1-flash'],
+  action: ['z-ai/glm-5.3', 'z-ai/glm-5.4', 'deepseek/deepseek-v4.1-flash', 'x-ai/grok-4.7'],
+};
+export function standInFor(settings, task, pick) {
+  const own = providerById(pick.provider);
+  // A model on the author's own computer or server: never send the book somewhere else instead.
+  if (!own || own.noKey || own.editableUrl) return null;
+  const ok = (provider, model) => model !== pick.model && !isGone({ provider, model });
+  if (own.id !== 'openrouter') {
+    const m = modelsFor(own, settings).find(m => m.curated && !m.missing && ok(own.id, m.id));
+    if (m) return { provider: own.id, model: m.id };
+  }
+  if (!isConnected(providerById('openrouter'), settings)) return null;
+  const live = settings.providers.openrouter?.liveModels;
+  const ids = (STAND_INS[task] || CAREFUL).filter(id => ok('openrouter', id));
+  const id = ids.find(id => !live?.length || live.includes(id)) || ids[0];
+  return id ? { provider: 'openrouter', model: id } : null;
+}
+// The pick itself, or its stand-in when the model was switched off.
+export const alive = (settings, task, pick) => (isGone(pick) ? standInFor(settings, task, pick) || pick : pick);
+
+export function modelName(settings, pick) {
+  const p = providerById(pick.provider);
+  return (RETIRED[goneKey(pick)] || (p && modelsFor(p, settings).find(m => m.id === pick.model)?.label) || pick.model).replace(/\s*\(.*\)$/, '');
+}
+
 // Models to show for a provider: curated first (with tags), then anything the live list added.
 export function modelsFor(provider, settings) {
   const conf = settings.providers[provider.id] || {};
@@ -200,7 +241,7 @@ export function modelsFor(provider, settings) {
     const liveSet = new Set(conf.liveModels);
     curated.forEach(m => { m.missing = !liveSet.has(m.id); });
   }
-  return [...curated, ...live];
+  return [...curated, ...live].filter(m => !isGone({ provider: provider.id, model: m.id }));
 }
 
 export function isConnected(provider, settings) {
@@ -216,21 +257,27 @@ export function baseUrlFor(provider, settings) {
 }
 
 // The model the app would pick for a task when the writer has not chosen one.
-export function suggestedModel(settings, task) {
+export const suggestedModel = (settings, task) => alive(settings, task, suggested(settings, task));
+// What a job is set to use, before any stand-in.
+export function chosenModel(settings, task) {
+  const t = settings.tasks?.[task];
+  return t && t.provider && t.model ? t : suggested(settings, task);
+}
+function suggested(settings, task) {
   if (task === 'check') return readerFor(settings);
   if (task === 'romance' || task === 'polish' || task === 'memory') {
-    // Romance: Hermes 4 405B; Final polish: GLM 5.4; Memory: DeepSeek V4.1 Flash (all through OpenRouter).
+    // Romance: Aion 3.5; Final polish: GLM 5.4; Memory: DeepSeek V4.1 Flash (all through OpenRouter).
     const or = PROVIDERS.find(p => p.id === 'openrouter');
-    if (or && isConnected(or, settings)) return { provider: 'openrouter', model: { romance: 'nousresearch/hermes-4-405b', polish: 'z-ai/glm-5.4', memory: 'deepseek/deepseek-v4.1-flash' }[task] };
+    if (or && isConnected(or, settings)) return { provider: 'openrouter', model: { romance: 'aion-labs/aion-3.5', polish: 'z-ai/glm-5.4', memory: 'deepseek/deepseek-v4.1-flash' }[task] };
     const fb = settings.tasks?.[task === 'memory' ? 'chat' : 'draft'];
-    return fb && fb.provider && fb.model ? fb : suggestedModel(settings, task === 'memory' ? 'chat' : 'draft');
+    return fb && fb.provider && fb.model ? fb : suggested(settings, task === 'memory' ? 'chat' : 'draft');
   }
   if (task === 'taste') {
     // Style coach: Kimi K3.1 Pro (emotional depth) through OpenRouter, else the chat model.
     const or = PROVIDERS.find(p => p.id === 'openrouter');
     if (or && isConnected(or, settings)) return { provider: 'openrouter', model: 'moonshotai/kimi-k3.1-pro' };
     const c = settings.tasks?.chat;
-    return c && c.provider && c.model ? c : suggestedModel(settings, 'chat');
+    return c && c.provider && c.model ? c : suggested(settings, 'chat');
   }
   if (task === 'dark' || task === 'action') {
     // Starts on Kimi K3.1 Pro (dark) or GLM 5.3 (action) through OpenRouter.
@@ -239,22 +286,22 @@ export function suggestedModel(settings, task) {
   }
   if (task === 'dark') {
     const a = settings.tasks?.action;
-    return a && a.provider && a.model ? a : suggestedModel(settings, 'action');
+    return a && a.provider && a.model ? a : suggested(settings, 'action');
   }
   if (task === 'action') {
     const d = settings.tasks?.draft;
-    return d && d.provider && d.model ? d : suggestedModel(settings, 'draft');
+    return d && d.provider && d.model ? d : suggested(settings, 'draft');
   }
   if (task === 'group') {
     const sp = settings.tasks?.spicy;
-    return sp && sp.provider && sp.model ? sp : suggestedModel(settings, 'spicy');
+    return sp && sp.provider && sp.model ? sp : suggested(settings, 'spicy');
   }
   if (task === 'slow') {
     // Slow burn starts on Kimi K3.1 Pro through OpenRouter; otherwise the drafting model.
     const or = PROVIDERS.find(p => p.id === 'openrouter');
     if (or && isConnected(or, settings)) return { provider: 'openrouter', model: 'moonshotai/kimi-k3.1-pro' };
     const d = settings.tasks?.draft;
-    return d && d.provider && d.model ? d : suggestedModel(settings, 'draft');
+    return d && d.provider && d.model ? d : suggested(settings, 'draft');
   }
   if (task === 'spicy') {
     // Prefer a model marked 18+ friendly; otherwise steamy scenes use the drafting model.
@@ -264,7 +311,7 @@ export function suggestedModel(settings, task) {
       if (m) return { provider: p.id, model: m.id };
     }
     const d = settings.tasks?.draft;
-    return d && d.provider && d.model ? d : suggestedModel(settings, 'draft');
+    return d && d.provider && d.model ? d : suggested(settings, 'draft');
   }
   if (task === 'chat') {
     // Brainstorming covers sex scenes and dark plots, so prefer a model that won't refuse to talk about them.
@@ -296,7 +343,7 @@ export function readerFor(settings, avoid = []) {
   const or = providerById('openrouter');
   if (isConnected(or, settings)) {
     const live = settings.providers.openrouter?.liveModels;
-    const id = READERS.find(id => !avoid.some(a => a.startsWith(id)) && (!live?.length || live.includes(id)));
+    const id = READERS.find(id => !isGone({ provider: 'openrouter', model: id }) && !avoid.some(a => a.startsWith(id)) && (!live?.length || live.includes(id)));
     if (id) return { provider: 'openrouter', model: id };
   }
   const on = PROVIDERS.filter(p => isConnected(p, settings)).sort((a, b) => (a.adult === 'no') - (b.adult === 'no'));

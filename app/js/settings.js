@@ -1,6 +1,6 @@
 // AI settings: bring your own key, pick models, see recommendations.
 import { state, $, $$, esc, persistSettings, toast, touch } from './app.js';
-import { PROVIDERS, TAG_LABELS, BADGES, badgesFor, badgeText, bestFor, providerById, modelsFor, isConnected, suggestedModel, baseUrlFor } from './providers.js';
+import { PROVIDERS, TAG_LABELS, BADGES, badgesFor, badgeText, bestFor, providerById, modelsFor, isConnected, suggestedModel, chosenModel, alive, modelName, baseUrlFor } from './providers.js';
 import { listModels, completeText } from './ai.js';
 import { signedIn } from './sync.js';
 import { AUTO_MODES, autoMode, MOOD_WORD_MODES } from './mood.js';
@@ -12,7 +12,7 @@ const TASKS = [
   { id: 'draft', short: 'Banter, plot and everyday scenes.', label: 'Drafting & rewriting', hint: 'Continue a scene, write from beats, rewrite a passage. Pick the best prose model you can afford.' },
   { id: 'chat', short: 'Ideas and plans, adult and dark themes included.', label: 'Chat & brainstorming', hint: 'Talk through plot, characters and ideas, plus the Plan, Layers, Relationships, Codex interviews and word-finding. Every request tells the AI this is adult fiction, so it can talk about sex scenes, positions, abduction and torture as plot without refusing. If it still refuses, a backup 18+ friendly model answers instead and you get a note. Pick a model that is 18+ friendly (DeepSeek V4.1 Flash is the default through OpenRouter).' },
   { id: 'slow', short: 'Tension, longing, the almost-kiss.', label: 'Slow burn', hint: 'Used for scenes marked Slow burn: tension, longing, lingering looks, the almost-kiss. Starts on Kimi K3.1 Pro through OpenRouter. Flip a scene to Slow burn in the editor while you write.' },
-  { id: 'romance', short: 'Confessions, jealousy, aftercare.', label: 'Romance & emotion', hint: 'Used for scenes marked Romance: confessions, jealousy, aftercare and book-boyfriend moments. Needs a model that stays in the moment instead of fading to black. Starts on Hermes 4 405B through OpenRouter (Aion 3.5 is a good backup).' },
+  { id: 'romance', short: 'Confessions, jealousy, aftercare.', label: 'Romance & emotion', hint: 'Used for scenes marked Romance: confessions, jealousy, aftercare and book-boyfriend moments. Needs a model that stays in the moment instead of fading to black. Starts on Aion 3.5 through OpenRouter (GLM 5.4 is a good backup).' },
   { id: 'spicy', short: 'Explicit scenes for 2 or 3.', label: 'Steamy scenes', hint: 'Switches in by itself for scenes marked Steamy (also for "More intense" in those scenes). Pick an 18+ friendly model. You can flip between Story, Slow burn and Steamy in the editor while you write.' },
   { id: 'group', short: 'Explicit scenes with 4 or more.', label: 'Steamy scenes (4+ characters / group)', hint: 'Takes over from the Steamy model when 4 or more people are in the scene. Asks you who\'s where first (body positions, places in the room) and keeps track of everyone. Automatic uses your Steamy model.' },
   { id: 'action', short: 'Fights, chases and danger.', label: 'Action & fights', hint: 'Used for scenes marked Action: fights, chases, danger, violence. Some models soften or cut violence, so pick one that doesn\'t (Grok, DeepSeek and GLM write it fully). Tracks who\'s where, weapons and injuries. Starts on GLM 5.3 through OpenRouter (DeepSeek V4.1 Flash is a good backup).' },
@@ -72,9 +72,16 @@ function taskEmoji(task) {
   return b ? b.emoji + ' ' : '';
 }
 
+// Said under a job whose model was switched off: who does it now, and how to make that the choice.
+function goneNote(task) {
+  const s = state.settings, was = chosenModel(s, task), now = was && alive(s, task, was);
+  if (!was || now.model === was.model) return '';
+  return `<p class="small" data-gone="${task}"><b>${esc(modelName(s, was))} has been switched off by its provider.</b> ${esc(modelName(s, now))} does this job now. Pick another in the list, or <button type="button" class="link-btn" data-keep="${task}">keep ${esc(modelName(s, now))}</button>.</p>`;
+}
+
 function modelOptions(task) {
   const s = state.settings;
-  const chosen = s.tasks[task] || {};
+  const chosen = alive(s, task, s.tasks[task]) || {};
   const auto = suggestedModel(s, task);
   let html = `<option value="">Automatic${auto ? ` (now: ${esc(providerById(auto.provider).name)} · ${esc(auto.model)})` : ''}</option>`;
   PROVIDERS.filter(p => isConnected(p, s)).forEach(p => {
@@ -157,7 +164,7 @@ export function renderSettings(main) {
       <div class="tasks">
         ${TASKS.map(t => `
           <div class="task">
-            <div><span class="label">${taskEmoji(t.id)}${t.label}</span> ${infoTip(t.hint)}<p class="muted small">${t.short}</p>${instrBox(t.id)}</div>
+            <div><span class="label">${taskEmoji(t.id)}${t.label}</span> ${infoTip(t.hint)}<p class="muted small">${t.short}</p>${goneNote(t.id)}${instrBox(t.id)}</div>
             <select class="field" data-task="${t.id}" ${connected.length ? '' : 'disabled'}>${modelOptions(t.id)}</select>
           </div>`).join('')}
         <div class="task">
@@ -198,6 +205,8 @@ export function renderSettings(main) {
     }
     const ir = e.target.closest('[data-instr-reset]');
     if (ir) { if (s.taskInstructions) delete s.taskInstructions[ir.dataset.instrReset]; await persistSettings(); renderSettings(main); return; }
+    const keep = e.target.closest('[data-keep]');
+    if (keep) { const id = keep.dataset.keep, k = alive(s, id, chosenModel(s, id)); s.tasks[id] = { provider: k.provider, model: k.model }; await persistSettings(); renderSettings(main); return; }
     const am = e.target.closest('[data-auto-mood]');
     if (am) { s.autoMood = am.dataset.autoMood; await persistSettings(); renderSettings(main); return; }
     const el = e.target.closest('[data-act]');
@@ -240,7 +249,7 @@ export function renderSettings(main) {
       if (!model) { say('Press Load models first, so there is a model to test with.', 'bad'); return; }
       say(`Testing with ${model.label}…`);
       try {
-        const out = await completeText({ settings: s, task: 'chat', pick: { provider: pid, model: model.id }, maxTokens: 30,
+        const out = await completeText({ settings: s, task: 'chat', exact: true, pick: { provider: pid, model: model.id }, maxTokens: 30,
           messages: [{ role: 'user', content: 'Reply with exactly: The ink is dry.' }] });
         say(`Works. ${model.label} says: "${out.trim().slice(0, 80)}"`, 'good');
       } catch (err) { say(err.message, 'bad'); }
@@ -259,6 +268,7 @@ export function renderSettings(main) {
       const [provider, ...rest] = sel.value.split('::');
       s.tasks[sel.dataset.task] = { provider: provider || '', model: rest.join('::') || '' };
       await persistSettings();
+      if ($('[data-gone]', main)) renderSettings(main);
     }
   };
   main.oninput = async e => {
