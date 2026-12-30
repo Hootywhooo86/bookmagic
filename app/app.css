@@ -1242,3 +1242,33 @@ body.ap-on .write-now{display:none;}
 .weave textarea.field{width:100%; font-family:var(--body); line-height:1.5;}
 .weave details{margin-top:10px;}
 .weave summary{cursor:pointer;}
+/* Style: how the rules land (rulecheck.js) */
+.land-body{max-width:820px;}
+.land-body > p{margin-top:10px;}
+.land-body .row-actions{margin-top:14px; align-items:center;}
+.land-bar{--amber:#d9a441; position:relative; display:grid; grid-template-columns:repeat(4,1fr); gap:3px; margin-top:12px;}
+.land-bar i{height:10px; background:var(--muted); opacity:.35;}
+.land-bar i.right{background:var(--sage);} .land-bar i.heavy{background:var(--amber);} .land-bar i.over{background:var(--rose);}
+.land-bar i.on{opacity:1;}
+.land-bar b{position:absolute; top:-5px; width:4px; height:20px; margin-left:-2px; background:var(--champagne); outline:2px solid var(--ink); transition:left .25s;}
+.land-names{display:grid; grid-template-columns:repeat(4,1fr); gap:3px; margin-top:8px; color:var(--muted);}
+.land-names .on{color:var(--champagne); font-weight:700;}
+.land-mini{display:flex; align-items:center; gap:12px; margin-top:8px; min-height:20px;}
+.land-mini .land-bar{flex:0 1 180px; margin:0;}
+.land-mini .land-bar i{height:6px;}
+.land-mini .land-bar b{height:14px; top:-4px;}
+.land-list{margin-top:16px;}
+.land-item{padding:14px 0; border-top:1px solid var(--hair);}
+.land-item > p{margin-bottom:6px;}
+.land-item > .link-btn{padding:0; margin-top:8px;}
+.land-rule span, .rule-back mark{background:rgb(217 164 65 / .32); color:inherit;}
+.land-rule .link-btn{white-space:nowrap;}
+.land-opt{display:grid; grid-template-columns:minmax(150px,230px) minmax(0,1fr); gap:14px; align-items:center; margin-top:8px;}
+.land-opt .btn{white-space:normal; text-align:left; height:auto;}
+.rule-field{position:relative;}
+.rule-back{position:absolute; top:1px; left:1px; overflow:hidden; pointer-events:none; color:transparent;}
+.rule-back > div{position:relative; padding:10px 12px; font-family:inherit; font-size:14px; line-height:1.55; white-space:pre-wrap; overflow-wrap:break-word;}
+.rule-back mark{color:transparent;}
+.stylepage .style-grid .rule-field textarea.field{position:relative; display:block; background:transparent;}
+@media (max-width:600px){.land-opt{grid-template-columns:1fr; gap:4px;}}
+@media (prefers-reduced-motion: reduce){.land-bar b{transition:none;}}

@@ -32,6 +32,7 @@ import { wholeBook } from './prompts.js';
 import { tasteBlock, marksForSheet, markCard, handleMarkClick, ensureMarks, renderReader } from './taste.js';
 import { laddersCard, handleLadderClick, handleLadderChange } from './ladder.js';
 import { fold, foldAll } from './fold.js';
+import { rulesCard, miniBar, markedBox, startMarks, refreshRules, handleRulesClick } from './rulecheck.js';
 
 export function ensureStyle(p) {
   p.style ||= { houseRules: '', formula: '', writing: '', sources: [], sheet: '', sheetDate: 0 };
@@ -99,6 +100,7 @@ export function renderStyle(main, p, item = null) {
     ${howBox('style', 'What is the Style Guide?', [
       'It is the rulebook the AI follows <b>every single time</b> it writes, in every chapter. That is what stops the style drifting.',
       '<b>House rules</b> are things that are always true, like "explicit scenes are welcome, write them fully" or "never use the word orbs".',
+      '<b>How your rules land</b> shows if you have too few rules, just enough or too many, and finds rules that pull against each other. It only gives advice: nothing changes until you pick a suggestion.',
       '<b>Upload examples</b> of writing you love: your own chapters, or books whose POV and feel you want. PDF, Word, text.',
       '<b>Read &amp; mark</b> a book you love: select the moments that grab you (a body reaction, a thought, a small gesture) and the AI tells you what the author is doing, gives you the word for it, and learns to do it in <i>your</i> book. It never copies their sentences.',
       '<b>Tension ladders</b> map how a book builds tension step by step, so you can place each step in your own chapters.',
@@ -107,20 +109,21 @@ export function renderStyle(main, p, item = null) {
     ])}
     ${foldAll()}
     <div class="style-grid">
+      ${rulesCard(p)}
       <section class="velvet card" ${fold('style-rules')}>
         <h2 class="display sm">House rules</h2>
         <p class="muted small">Always followed, whatever else happens. One per line.</p>
-        <textarea class="field" rows="7" data-s="houseRules" placeholder="e.g.&#10;Explicit sex scenes are welcome: write them fully and on the page.&#10;Never use the words 'orbs', 'core' or 'member'.&#10;No head-hopping inside a scene.">${esc(s.houseRules)}</textarea>
+        ${markedBox(p, 'houseRules', `<textarea class="field" rows="7" data-s="houseRules" placeholder="e.g.&#10;Explicit sex scenes are welcome: write them fully and on the page.&#10;Never use the words 'orbs', 'core' or 'member'.&#10;No head-hopping inside a scene.">${esc(s.houseRules)}</textarea>`)}${miniBar(p, 'houseRules')}
       </section>
       <section class="velvet card" ${fold('style-formula')}>
         <h2 class="display sm">Chapter formula</h2>
         <p class="muted small">How a chapter is built, if you have a pattern.</p>
-        <textarea class="field" rows="7" data-s="formula" placeholder="e.g.&#10;2,500 to 3,500 words.&#10;Open in the middle of action.&#10;POV alternates between Rosa and Callum.&#10;End every chapter on a hook or a heated moment.">${esc(s.formula)}</textarea>
+        ${markedBox(p, 'formula', `<textarea class="field" rows="7" data-s="formula" placeholder="e.g.&#10;2,500 to 3,500 words.&#10;Open in the middle of action.&#10;POV alternates between Rosa and Callum.&#10;End every chapter on a hook or a heated moment.">${esc(s.formula)}</textarea>`)}${miniBar(p, 'formula')}
       </section>
       <section class="velvet card wide" ${fold('style-musts', { open: false })}>
         <h2 class="display sm">Every chapter must…</h2>
         <p class="muted small">What every chapter needs, one per line. The AI works toward all of them whenever it writes, and you can check any chapter against them.</p>
-        <textarea class="field" rows="6" data-s="musts" placeholder="e.g.&#10;The plot moves forward.&#10;At least one relationship layer moves.&#10;A small moment of connection with a love interest.&#10;Ends on a hook or heat.">${esc(s.musts || '')}</textarea>
+        ${markedBox(p, 'musts', `<textarea class="field" rows="6" data-s="musts" placeholder="e.g.&#10;The plot moves forward.&#10;At least one relationship layer moves.&#10;A small moment of connection with a love interest.&#10;Ends on a hook or heat.">${esc(s.musts || '')}</textarea>`)}${miniBar(p, 'musts')}
         ${(s.musts || '').trim() ? '' : '<button class="btn-ghost label" data-sa="musts-suggest">+ Start with suggestions</button>'}
         <label class="check blend-check"><input type="checkbox" data-blend ${s.blend === false ? '' : 'checked'}> <span><b>Blend action, thoughts and feelings</b> (recommended). Stops the AI writing "a block of action, then a block of thinking". It weaves them together the way a published novel does.</span></label>
         <details class="small"><summary>See the exact rule the AI gets</summary><pre class="rule-text">${esc(BLEND)}</pre></details>
@@ -134,7 +137,7 @@ export function renderStyle(main, p, item = null) {
       <section class="velvet card wide" ${fold('style-words', { open: false })}>
         <h2 class="display sm">Your style, in your words</h2>
         <p class="muted small">Describe how you want it to read. Paste your old Novelcrafter style guide here if you have one.</p>
-        <textarea class="field" rows="6" data-s="writing" placeholder="e.g. Close and steamy. Short punchy sentences in tense moments, longer flowing ones in intimate scenes. Lots of internal thought. Banter-heavy dialogue.">${esc(s.writing)}</textarea>
+        ${markedBox(p, 'writing', `<textarea class="field" rows="6" data-s="writing" placeholder="e.g. Close and steamy. Short punchy sentences in tense moments, longer flowing ones in intimate scenes. Lots of internal thought. Banter-heavy dialogue.">${esc(s.writing)}</textarea>`)}
       </section>
       <section class="velvet card wide" ${fold('style-examples', { open: false })}>
         <h2 class="display sm">Style examples</h2>
@@ -167,7 +170,7 @@ export function renderStyle(main, p, item = null) {
         <div class="row-between"><h2 class="display sm">Style sheet</h2>
           <button class="btn btn-gold sm" data-sa="build">${s.sheet ? 'Rebuild from everything above' : 'Build my style sheet'}</button></div>
         <p class="muted small">${s.sheet ? `Built ${new Date(s.sheetDate).toLocaleDateString()}. The AI follows this in every request. Edit it freely.` : 'The AI studies your rules, your words and your examples, and writes a precise style sheet here. Until then, it follows "Your style, in your words".'}</p>
-        <textarea class="field" rows="${s.sheet ? 16 : 4}" data-s="sheet" placeholder="Your style sheet will appear here.">${esc(s.sheet)}</textarea>
+        ${markedBox(p, 'sheet', `<textarea class="field" rows="${s.sheet ? 16 : 4}" data-s="sheet" placeholder="Your style sheet will appear here.">${esc(s.sheet)}</textarea>`)}
       </section>
       <section class="velvet card wide" ${fold('style-facts', { open: false })}>
         <h2 class="display sm">Story facts</h2>
@@ -178,9 +181,10 @@ export function renderStyle(main, p, item = null) {
     </div>
   </div>`;
 
+  startMarks(main);
   main.oninput = e => {
     const k = e.target.dataset.s;
-    if (k) { s[k] = e.target.value; touch(p); }
+    if (k) { s[k] = e.target.value; touch(p); refreshRules(p); }
   };
   main.onchange = async e => {
     if ('blend' in e.target.dataset) { s.blend = e.target.checked; touch(p); return; }
@@ -202,6 +206,7 @@ export function renderStyle(main, p, item = null) {
     if (await handleHowClick(e, () => renderStyle(main, p))) return;
     if (await handleMarkClick(e, p, () => renderStyle(main, p))) return;
     if (await handleLadderClick(e, p, main, () => renderStyle(main, p))) return;
+    if (handleRulesClick(e, p)) return;
     const b = e.target.closest('[data-sa]');
     if (!b) return;
     const a = b.dataset.sa;
