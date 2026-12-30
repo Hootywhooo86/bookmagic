@@ -26,6 +26,7 @@ import { seedPresets, presetForBook } from './presets.js';
 import { suggestedModel } from './providers.js';
 import { startFolds } from './fold.js';
 import { cleanBook } from './safe.js';
+import { readyBar, refreshReady, startReady } from './readybar.js';
 import { popupBook, mountPopup, coverOf, LOGO } from './popup.js';
 import { PROPS, propsFor } from './props.js';
 
@@ -59,7 +60,7 @@ function topbar() {
   if (p) {
     const g = goalLine(p);
     mid = `
-      <nav class="tabs">${TABS.map(t => `<a href="#/b/${p.id}/${t.id}" class="tab label ${r.name === t.id ? 'on' : ''}">${t.label}</a>`).join('')}</nav>
+      <nav class="tabs">${TABS.map(t => `<a href="#/b/${p.id}/${t.id}" class="tab label ${r.name === t.id ? 'on' : ''}">${t.label}<span class="must" data-must-tab="${t.id}" title="Something the AI needs is missing here" hidden>*</span></a>`).join('')}</nav>
       <div class="goal" title="Words today against your daily goal. Book so far: ${fmt(g.total)} words.">
           <span class="label">Today</span> <b>${fmt(g.done)}</b><span class="muted"> / ${fmt(g.goal)}</span>
         </div>
@@ -192,7 +193,7 @@ async function route() {
   const r = state.route;
   if (r.params.book && !project()) { go('#/'); return; }
   document.body.dataset.view = r.name;
-  $('#app').innerHTML = topbar() + '<main id="main"></main>';
+  $('#app').innerHTML = topbar() + (r.params.book ? readyBar() : '') + '<main id="main"></main>';
   const main = $('#main');
   const p = project();
   if (p) { pullSeries(p); ensureDrafts(p); presetForBook(p); }
@@ -214,6 +215,7 @@ async function route() {
   else if (r.name === 'voice') renderVoice(main, p);
   else if (r.name === 'chat') renderChat(main, p, r.params.item);
   else go('#/');
+  refreshReady(p);
 }
 
 // ---- global events (library + top bar) ----
@@ -357,6 +359,7 @@ hooks.afterPull = changedOpen => {
 };
 
 startFolds($('#app'));
+startReady($('#app'));
 boot().then(loadSeries).then(loadBackup).then(loadDrive).then(handleAuthRedirect).then(route).then(startSync).catch(err => {
   $('#app').innerHTML = `<div class="wrap-wide"><p>Bookmagic could not open its storage in this browser: ${esc(err.message)}. Private browsing windows can block it.</p></div>`;
 });

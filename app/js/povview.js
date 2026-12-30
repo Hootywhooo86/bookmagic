@@ -7,6 +7,7 @@ import { bookSystem, wholeBook } from './prompts.js';
 import { applyChanges } from './cardchanges.js';
 import { keepCopy } from './drafts.js';
 import { fold } from './fold.js';
+import { star } from './must.js';
 import { povCast, povStyle, personNamed, pickTeller, setTeller, wrongScenes } from './pov.js';
 
 const BATCH = 12;
@@ -122,7 +123,7 @@ export function tellersCard(p, { short = false } = {}) {
   const wrong = wrongScenes(p), planned = wrong.filter(x => !x.written), written = wrong.filter(x => x.written);
   return `
     <section class="velvet card tellers" id="pov-card" data-book="${esc(p.id)}" ${fold(short ? 'tellers-rel' : 'tellers')}>
-      <h2 class="display sm">Who tells the story?</h2>
+      <h2 class="display sm">Who tells the story? ${star('teller')}</h2>
       <p class="muted small">${povStyle(p) === 'single' ? 'Your book has one narrator. Click the person who tells it.' : 'Click everyone who gets chapters from their own point of view (POV).'} Only they do, everywhere: in the plan, the ideas and the writing. This is the same as <b>${povStyle(p) === 'single' ? 'Narrator' : 'Main / POV'}</b> in the Codex.</p>
       <div class="chips-pick">${shown.map(e => `<button class="pick ${cast.includes(e) ? 'on' : ''}" data-teller="${esc(e.id)}" aria-pressed="${cast.includes(e)}" ${mine && f.busy ? 'disabled' : ''}>${esc(e.name)}${count[e.id] ? ` <span class="muted small">${plural(count[e.id], 'scene')}</span>` : ''}</button>`).join('')}</div>
       ${cast.length ? '' : '<div class="tl-warn"><p class="small"><b>Nobody is picked yet</b>, so the AI may give anybody a chapter.</p></div>'}

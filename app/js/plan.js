@@ -17,6 +17,7 @@ import { featureOn } from './app.js';
 import { enablePlanDrag, nameButton, handleRenameClick } from './plandrag.js';
 import { storyMap, buildPlan, chapterOptions, chapterTarget, setChapters, threadChips, handleStoryClick, handleStoryInput } from './storymap.js';
 import { fold, foldAll } from './fold.js';
+import { star } from './must.js';
 import { addAct, addChapter, addEnd, dropOldChapterLinks, endButtons, endLine, endsSwitches, handleEndChange } from './ends.js';
 import { hasPlan } from './couples.js';
 import { chooseTeller, tellerOptions } from './pov.js';
@@ -86,7 +87,7 @@ export function renderPlan(main, p) {
         <span class="edit-cue">✎ Click the title or your name to change them</span>
         <input class="field author-input" data-book="author" value="${esc(p.author)}" placeholder="Author name">
         <div class="told">
-          <label class="lbl">How it's told</label>
+          <label class="lbl"><span>How it's told ${star('told')}</span></label>
           <div class="told-row">
             <select class="field sm" data-told="style"><option value="">Not chosen</option>${NARRATION.map(n => `<option value="${n.id}" ${p.narration?.style === n.id ? 'selected' : ''}>${esc(n.title)}</option>`).join('')}</select>
             <select class="field sm" data-told="tense"><option value="past" ${p.narration?.tense !== 'present' ? 'selected' : ''}>Past tense</option><option value="present" ${p.narration?.tense === 'present' ? 'selected' : ''}>Present tense</option></select>
@@ -94,7 +95,7 @@ export function renderPlan(main, p) {
           <p class="muted small">The AI writes in this point of view and tense.</p>
         </div>
         <details class="genre-edit" ${state.ui.genreOpen ? 'open' : ''}>
-          <summary class="lbl">Genre: <span class="gold">${esc([...(p.genre?.genres || []), ...(p.genre?.flavours || [])].join(', ') || 'not chosen yet')}</span> <span class="link-btn">change</span></summary>
+          <summary class="lbl">Genre: <span class="gold">${esc([...(p.genre?.genres || []), ...(p.genre?.flavours || [])].join(', ') || 'not chosen yet')}</span> ${star('genre', 'heat')} <span class="link-btn">change</span></summary>
           ${genrePicker(p.genre ||= { genres: [], flavours: [], heat: '', audience: '' })}
         </details>
       </div>
@@ -115,6 +116,7 @@ export function renderPlan(main, p) {
     ${writeCard(p)}
     ${howBox('plan', 'What is the Plan?', [
       'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
+      'A red <b>*</b> marks what the AI needs for your next chapters. The line at the top of every page shows what is left, and can draft it for you.',
       '<b>Book layout</b> shows the whole set: singles, duets and trilogies, how long each book is, and which months it covers.',
       'Too much at once? Press the <b>arrow</b> beside any heading, act or chapter to close it, and again to open it. Bookmagic remembers what you left open.',
       '<b>Who tells the story?</b> Click your POV characters. Nobody else gets chapters from their point of view. To change one scene, use the name on its card.',
@@ -160,7 +162,7 @@ export function renderPlan(main, p) {
         <h2 class="display sm">${nameButton('act', a)}</h2>
         ${a.chapters.map(c => `
           <div class="plan-ch" data-chapter="${c.id}" ${fold(`ch:${c.id}`)}>${markLine(p, c.id)}
-            <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${chapterName(c)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + (Number(s.words) || 0), 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span> ${chapterCue(c)}</div>
+            <div class="plan-ch-title label"><button class="grip" title="Drag to move this chapter" aria-label="Move ${esc(c.title)}. Drag it, or press the arrow keys.">⠿</button> ${chapterName(c)} ${star(`cards:${c.id}`, `pov:${c.id}`)} <span class="muted">· ${fmt(c.scenes.reduce((n, s) => n + (Number(s.words) || 0), 0))} words</span> <span class="mark-btn">${markButton(p, c)}</span> ${chapterCue(c)}</div>
             ${chapterPanel(p, c)}
             <div class="cards">
               ${c.scenes.map(s => {

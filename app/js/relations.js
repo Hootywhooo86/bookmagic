@@ -16,6 +16,7 @@ import { KINDS, layerRows, addCouple, removeCouple, swapPerson, otherCouples, ha
 import { stepsBar } from './guide.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 import { fold, foldAll, openFold } from './fold.js';
+import { star } from './must.js';
 import { tellersCard, handleTellerClick } from './povview.js';
 import { fitButton, handleFitClick } from './woven.js';
 
@@ -221,7 +222,7 @@ export function renderRelations(main, p) {
     ${foldAll()}
 
     <section class="velvet card" ${fold('rel-who', { open: !planned || !rows.length })}>
-      <h2 class="display sm">Who is with whom?</h2>
+      <h2 class="display sm">Who is with whom? ${star('couples')}</h2>
       <p class="muted small">Click everyone who is with ${lead ? `<b>${esc(lead.name)}</b>, the lead` : 'the lead'}. Change the lead: <select class="field xs" data-rel="lead">${chars.map(c => `<option value="${c.id}" ${lead?.id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></p>
       <div class="chips-pick">${chars.filter(c => c.id !== lead?.id).map(c => `<button class="pick ${c.love ? 'on' : ''}" data-rel="love" data-id="${c.id}">${esc(c.name)}</button>`).join('') || '<p class="empty">Add characters in the Codex first.</p>'}</div>
       ${chars.length > 1 ? `<p class="muted small">Add a relationship between any two people, like two of the guys.</p>
@@ -265,6 +266,7 @@ export function renderRelations(main, p) {
               ${planned ? `<button class="link-btn small" data-rel="change-love" data-id="${row.key}" title="Change how this love story goes, and the plan with it">✎ Change their story</button> ${fitButton(p, `love:${row.key}`, 'link-btn small')}` : ''}
               ${dynInput(`data-rel="dyn" data-id="${row.key}"`, row.owner.dynamics)}
               <select class="field xs" data-rel="pace" data-id="${row.key}"><option value="">Pace…</option>${PACES.map(x => `<option value="${x.id}" ${row.owner.pace === x.id ? 'selected' : ''}>${x.label}</option>`).join('')}</select>
+              <label class="small muted lane-ask">How their story goes ${star(`love:${row.key}`)}</label>
               <textarea class="field xs lane-arc" rows="3" data-rel="arc" data-id="${row.key}" aria-label="How their story goes" placeholder="How does their story go? e.g. she can't stand him until he drives all night to find her">${esc(row.arc)}</textarea>
               <span class="bal" title="Scenes they appear in"><span style="width:${Math.round(t.scenes / maxScenes * 100)}%"></span></span>
               ${maxQuiet >= 3 ? `<span class="tgap" title="Missing for ${maxQuiet} chapters in a row">quiet ${maxQuiet} ch</span>` : ''}

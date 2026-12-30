@@ -9,6 +9,7 @@ import { rolesFor, ROLES, roleLabel } from './roles.js';
 import { extrasBox, extrasClick, refsBox, refClick, refChange } from './coach.js';
 import { povStyle } from './pov.js';
 import { fold } from './fold.js';
+import { star } from './must.js';
 import { fitButton, handleFitClick } from './woven.js';
 
 
@@ -26,7 +27,7 @@ export function renderCodex(main, p, entryId) {
         if (!items.length) return '';
         const item = e => `
           <a class="cx-item t-${e.type} ${entry === e ? 'on' : ''}" href="#/b/${p.id}/codex/${e.id}">
-            <span>${esc(e.name)}</span>${e.type === 'character' && e.role && e.role !== 'bg' ? `<span class="chip role-chip">${esc(roleLabel(e.role, povStyle(p)))}</span>` : ''}${e.type === 'character' && e.voiceSample ? '<span class="small muted" title="Has a voice sample">voice</span>' : ''}
+            <span>${esc(e.name)}</span>${star(`about:${e.id}`, `voice:${e.id}`)}${e.type === 'character' && e.role && e.role !== 'bg' ? `<span class="chip role-chip">${esc(roleLabel(e.role, povStyle(p)))}</span>` : ''}${e.type === 'character' && e.voiceSample ? '<span class="small muted" title="Has a voice sample">voice</span>' : ''}
           </a>`;
         if (t.id !== 'character') return `<div class="cx-group" ${group(t.id)}><div class="label small muted">${t.plural}</div>${items.map(item).join('')}</div>`;
         const order = id => { const i = ROLES.findIndex(r => r.id === id); return i < 0 ? 4.5 : i; };
@@ -185,16 +186,16 @@ function entryEditor(p, e) {
       ${isChar ? rolePicker(p, e) : ''}
       <label class="check small"><input type="checkbox" data-f="track" ${e.track !== false ? 'checked' : ''}> Spot this name in my manuscript</label>
       ${p.seriesId ? `<label class="check small"><input type="checkbox" data-f="shared" ${e.shared ? 'checked' : ''}> Share with every book in the series <span class="muted">(changes here show up in the other books)</span></label>` : ''}
-      <label class="lbl">Notes</label>
+      <label class="lbl"><span>Notes ${star(`about:${e.id}`)}</span></label>
       <textarea class="field" rows="6" data-f="description" placeholder="Who or what is this? Appearance, history, secrets. The AI reads this when ${esc(e.name)} is in a scene.">${esc(e.description)}</textarea>
       ${fitButton(p, `codex:${e.id}`)}
       ${isChar ? `
       ${refsBox(p, e)}
       <div class="velvet card voice-box" ${fold('entry-voice')}>
         <div class="eyebrow label">Voice and mannerisms</div>
-        <label class="lbl">Voice sample <span class="muted" id="vs-count">${countWords(e.voiceSample)} words</span></label>
+        <label class="lbl"><span>Voice sample ${star(`voice:${e.id}`)}</span> <span class="muted" id="vs-count">${countWords(e.voiceSample)} words</span></label>
         <textarea class="field" rows="8" data-f="voiceSample" placeholder="Paste a paragraph or two that sounds exactly like ${esc(e.name)}. 100 to 400 words works best.">${esc(e.voiceSample)}</textarea>
-        <label class="lbl">Voice notes</label>
+        <label class="lbl"><span>Voice notes ${star(`voice:${e.id}`)} <span class="muted">(this or a voice sample is enough)</span></span></label>
         <textarea class="field" rows="3" data-f="voiceNotes" placeholder="e.g. Short sentences. Never swears. Thinks in sailing terms.">${esc(e.voiceNotes)}</textarea>
         <label class="lbl">Mannerisms, actions and reactions</label>
         <textarea class="field" rows="3" data-f="manner" placeholder="e.g. Rolls a coin over their knuckles when bored. Goes very quiet when angry. Fixes things instead of saying sorry.">${esc(e.manner || '')}</textarea>
