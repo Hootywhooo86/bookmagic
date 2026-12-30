@@ -227,7 +227,7 @@ function body() {
     ${c.role !== 'bg' ? `
     <label class="lbl">Who do you picture ${esc(c.name)} as? <span class="muted">(optional: a character from a book or show you love)</span></label>
     <input class="field" id="w-inspo" value="${esc(c.inspo || '')}" placeholder="e.g. Xaden from Fourth Wing">
-    <p class="muted small">Later, on ${esc(c.name)}'s Codex page, you can upload that book and the <b>Character coach</b> studies that character for you.</p>` : ''}
+    <p class="muted small">Later, on ${esc(c.name)}'s Codex page, you can upload that book. The AI studies them, and you choose what ${esc(c.name)} gets and what to leave out.</p>` : ''}
     ${isPov ? `
     <label class="lbl">How does ${esc(c.name)} sound? <span class="muted">(optional, you can add it later)</span></label>
     <p class="muted small">Write or paste a few lines in ${esc(c.name)}'s voice. Bookmagic uses this to check that their scenes keep sounding like them.</p>

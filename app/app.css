@@ -785,6 +785,7 @@ html[data-theme="light"] .modal-back{background:rgba(49,27,33,.32);}
 .iv-docs{list-style:none; padding:0; margin:8px 0; display:grid; gap:4px;}
 .iv-docs li{display:flex; justify-content:space-between; align-items:center;}
 .file-btn{display:inline-block; cursor:pointer;}
+.btn.file-btn{display:inline-flex; align-items:center;}
 
 /* ---------- Account: features and costs ---------- */
 .feature-list{list-style:none; padding:0; margin:8px 0 0; display:grid; gap:12px;}
@@ -960,15 +961,16 @@ html[data-theme="light"] .modal-back{background:rgba(49,27,33,.32);}
 .roles{display:flex; flex-wrap:wrap;}
 .roles-row .chip-btn{font-size:13px; padding:4px 9px;}
 .cx-item .role-chip{font-size:12.5px; padding:1px 6px; margin-left:auto; margin-right:4px; color:var(--muted); border:1px solid var(--hair);}
-.refs{padding:10px 12px;}
-.refs > summary{cursor:pointer; list-style:none;}
-.refs > summary::before{content:'▸ '; color:var(--gold);}
-.refs[open] > summary::before{content:'▾ ';}
-.refs .ref{border-top:1px solid var(--hair); padding:8px 0; margin-top:6px;}
-.refs .ref-study{margin-top:6px;}
-.refs .ref-study summary{cursor:pointer;}
-.refs .ref-study > div{margin:6px 0; max-height:260px; overflow:auto;}
-.refs .ref-add{display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--hair); padding-top:8px; margin-top:6px;}
+.refs .ref{border-top:1px solid var(--hair); padding:10px 0; margin-top:10px;}
+.refs .ref-part{margin:10px 0 12px;}
+.refs .ref-old{max-height:260px; overflow:auto; margin:6px 0;}
+.refs .check, .gather .check{display:flex; align-items:flex-start; gap:8px; margin:5px 0;}
+.refs .check input, .gather .check input{flex:none; margin-top:4px;}
+.refs .check.out span{color:var(--muted); text-decoration:line-through;}
+.refs .ref-go{margin-top:12px;}
+.gather{border-top:1px solid var(--hair); padding-top:10px;}
+.gather-list{max-height:38vh; overflow-y:auto;}
+.gather-list .label{margin-top:8px;}
 .extras{margin:18px 0;}
 .extras-list{display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:10px; margin-top:12px;}
 .extra{border:1px solid var(--hair); padding:10px 12px;}

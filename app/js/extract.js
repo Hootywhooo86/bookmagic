@@ -1,5 +1,5 @@
-// Pull plain text out of files the writer uploads: .txt, .md, .html, .docx and .pdf.
-// .docx and .pdf need a small library (kept in app/vendor), loaded only when first needed.
+// Pull plain text out of files the writer uploads: .txt, .md, .html, .docx, .epub and .pdf.
+// .docx, .epub and .pdf need a small library (kept in app/vendor), loaded only when first needed.
 
 import { htmlToText } from './store.js';
 
@@ -28,6 +28,34 @@ async function docxText(buf) {
     .replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// An ebook is a zip of web pages, with a list of the order they go in.
+async function epubText(buf) {
+  await loadScript(JSZIP);
+  const zip = await window.JSZip.loadAsync(buf).catch(() => { throw new Error('This .epub file could not be opened. It may be damaged.'); });
+  const xml = async path => { const t = await zip.file(path)?.async('string'); return t ? new DOMParser().parseFromString(t, 'text/xml') : null; };
+  const all = (doc, tag) => [...(doc?.getElementsByTagNameNS('*', tag) || [])];
+  const opfPath = all(await xml('META-INF/container.xml'), 'rootfile')[0]?.getAttribute('full-path');
+  const opf = opfPath && await xml(opfPath);
+  if (!opf) throw new Error('This .epub file has no book inside.');
+  const full = href => decodeURIComponent(new URL(href, `https://x/${opfPath}`).pathname.slice(1));
+  const files = new Map(all(opf, 'item').map(i => [i.getAttribute('id'), full(i.getAttribute('href') || '')]));
+  const locked = new Set(all(await xml('META-INF/encryption.xml'), 'CipherReference').map(x => decodeURIComponent(x.getAttribute('URI') || '')));
+  const out = [];
+  for (const ref of all(opf, 'itemref')) {
+    const path = files.get(ref.getAttribute('idref'));
+    if (locked.has(path)) throw new Error('This ebook is locked by the shop it came from, so it cannot be read here. A copy without a lock works, or a PDF, Word or text file.');
+    const page = await zip.file(path || '')?.async('string');
+    if (!page) continue;
+    // Tags closed in one go (<title/>) are fine in an ebook, but a web page reader would swallow what follows.
+    const doc = new DOMParser().parseFromString(page.replace(/<(title|script|style|a|span|div|p|i|b|em|strong)(\s[^>]*)?\/>/gi, '<$1$2></$1>'), 'text/html');
+    doc.querySelectorAll('script, style, noscript, template').forEach(x => x.remove());
+    out.push([...doc.body.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, blockquote, div')]
+      .filter(x => !x.querySelector('p, div, li, blockquote, h1, h2, h3, h4, h5, h6'))
+      .map(x => x.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n') || doc.body.textContent.trim());
+  }
+  return out.filter(Boolean).join('\n\n');
+}
+
 async function pdfText(buf) {
   const lib = await import(PDFJS).catch(() => { throw new Error('Could not load a helper for this file type. Check your connection.'); });
   lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
@@ -45,6 +73,8 @@ export async function fileToText(file) {
   const name = file.name.toLowerCase();
   if (name.endsWith('.docx')) return docxText(await file.arrayBuffer());
   if (name.endsWith('.pdf')) return pdfText(await file.arrayBuffer());
+  if (name.endsWith('.epub')) return epubText(await file.arrayBuffer());
+  if (/\.(mobi|azw3?|kfx|kpf)$/.test(name)) throw new Error('Kindle files cannot be read here. Use an .epub, PDF, Word or text file of the book.');
   if (name.endsWith('.doc')) throw new Error('Old .doc files cannot be read. Save it as .docx or .txt and try again.');
   const text = await file.text();
   if (name.endsWith('.html') || name.endsWith('.htm')) {
@@ -56,4 +86,4 @@ export async function fileToText(file) {
   return text.trim();
 }
 
-export const ACCEPT = '.txt,.md,.markdown,.html,.htm,.docx,.pdf,text/plain';
+export const ACCEPT = '.txt,.md,.markdown,.html,.htm,.docx,.epub,.pdf,application/epub+zip,text/plain';
