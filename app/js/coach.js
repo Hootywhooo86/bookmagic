@@ -1,12 +1,13 @@
 // Character coach: the "Develop with AI" chat on a character's Codex page becomes a specialist in
-// character development, with "reference characters": the author names who they picture a character
-// as (e.g. a hero from a book they love) and can upload that book. Bookmagic keeps only the passages
-// where that character appears, the AI studies them (look, voice, how they love, why readers fall
-// for them), and the coach and the writing AI use that study. Never to copy: to understand.
+// character development. "Based on a favorite character" on the same page: the author names a character
+// they love and uploads the book. Bookmagic keeps only the passages with that character, the AI studies
+// them (personality, humor, presence, voice, mannerisms, reactions), and the author ticks what their own
+// character takes and says what to leave out. The coach, the planners and the writing AI all use that.
+// Never to copy: to understand.
 // Also: Find background characters, a free on-device scan for named extras in the manuscript.
 import { state, $, esc, touch, toast, plain } from './app.js';
 import { uid, allScenes, htmlToText, newCodexEntry } from './store.js';
-import { completeText, pickModel } from './ai.js';
+import { completeJson, pickModel } from './ai.js';
 import { fileToText, ACCEPT } from './extract.js';
 import { genreText, narrationText } from './setup.js';
 import { povRule } from './pov.js';
@@ -16,39 +17,93 @@ import { roleWords } from './roles.js';
 import { fold } from './fold.js';
 
 const clip = (s, n) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
-const MAX_REFS = 3, KEEP = 20000;
+const MAX_REFS = 3, KEEP = 40000;
+
+// What a study looks at. Traits, not plot: a character can be mirrored without their crimes or their past.
+const PARTS = [
+  ['personality', 'Personality'], ['humor', 'Humor'], ['presence', 'Presence'], ['voice', 'How they talk'],
+  ['mannerisms', 'Mannerisms and habits'], ['reactions', 'How they react'], ['care', 'How they show they care'], ['flaws', 'Flaws and soft spots'],
+];
+const partName = id => PARTS.find(x => x[0] === id)?.[1] || 'Personality';
+const from = r => `${r.as}${r.book ? ` from "${r.book}"` : ''}`;
+const byPart = traits => PARTS.map(([id, label]) => [label, traits.filter(t => t.part === id)]).filter(x => x[1].length);
+const traitText = traits => byPart(traits).map(([label, ts]) => `${label}: ${ts.map(t => t.text).join(' ')}`);
 
 // ---------- for prompts ----------
-export function refsLine(e) {
+// Once a character is studied, the writing AI gets the ticked traits and not the name they came from: with the
+// name it would bring in the parts it knows from that book, the very ones the author left out.
+export function refsLine(e, max = 3000) {
   const refs = (e.refs || []).filter(r => r.as);
-  if (!refs.length) return '';
-  return `The author pictures ${e.name} like ${refs.map(r => `${r.as}${r.book ? ` from "${r.book}"` : ''}${r.study ? ` (${clip(r.study.replace(/\s+/g, ' '), 600)})` : ''}`).join('; ')}. Capture that feel in ${e.name}'s own way: never copy that book's sentences or turn ${e.name} into the same person.`;
+  const studied = refs.filter(r => r.traits?.length), named = refs.filter(r => !r.traits?.length);
+  const kept = studied.flatMap(r => r.traits.filter(t => !t.out)), out = studied.flatMap(r => r.traits.filter(t => t.out));
+  const not = [e.leaveOut?.trim(), ...out.map(t => t.text)].filter(Boolean).join(' / ');
+  return [
+    not ? `${e.name} is NOT like this (the author ruled it out; it wins over everything else about them): ${clip(not, Math.floor(max / 3))}` : '',
+    kept.length ? `What ${e.name} is like (show it through what they do and say, never explain it; where the notes differ, the notes are right): ${clip(traitText(kept).join(' '), max)}` : '',
+    named.length ? `The author pictures ${e.name} like ${named.map(r => `${from(r)}${r.study ? ` (${clip(r.study.replace(/\s+/g, ' '), 600)})` : ''}`).join('; ')}. Take only the personality and feel, in ${e.name}'s own way: never that book's plot, past, crimes, names or sentences.` : '',
+  ].filter(Boolean).join('\n  ');
 }
 
-// Keep only the paragraphs where the reference character shows up (plus the one after, for the
-// reaction), spread across the whole book, so even a full novel fits.
+// Keep only the parts of the book that show the reference character: chapters they tell themselves (their name
+// is the chapter heading), and every paragraph that names them, with what comes right before and after (their
+// lines often have no name in them). Spread across the whole book, so even a full novel fits.
+const esc4re = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function pullPassages(text, name) {
-  const names = [...new Set([name.trim(), name.trim().split(/\s+/)[0]])].filter(n => n.length > 1);
-  const re = new RegExp(`\\b(${names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`);
+  const words = name.trim().split(/\s+/);
+  const names = [...new Set([name.trim(), ...words])].filter(n => n.length > 2 && !/^(the|and|von|van|mr|mrs|ms|dr)\.?$/i.test(n) || n === name.trim());
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(${names.map(esc4re).join('|')})(?![\\p{L}\\p{N}])`, 'u');
   const paras = text.split(/\n\s*\n|\n(?=\s*["“'‘A-Z])/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const hits = [];
-  paras.forEach((x, i) => { if (re.test(x)) hits.push(i); });
-  if (!hits.length) return { text: '', hits: 0 };
-  const chunks = [];
-  let last = -2;
-  for (const i of hits) {
-    if (i <= last) continue;
-    const piece = [paras[i], paras[i + 1]].filter(Boolean).join('\n');
-    chunks.push(piece); last = i + 1;
-  }
-  let out = chunks;
-  const total = chunks.reduce((n, c) => n + c.length + 5, 0);
-  if (total > KEEP) {
-    const step = total / KEEP;
-    out = chunks.filter((_, i) => Math.floor(i / step) !== Math.floor((i - 1) / step) || i === 0);
-    while (out.join('\n…\n').length > KEEP) out.splice(Math.floor(out.length / 2), 1);
-  }
-  return { text: out.join('\n…\n'), hits: hits.length };
+
+  // Headings: "Chapter 5", a bare number, or a short line without a full stop that keeps coming back (a narrator's name).
+  // A line that comes back on nearly every page is a page header, not a heading.
+  const seen = new Map();
+  const short = x => x.length < 40 && !/[.!?,"”’…]$/.test(x);
+  paras.forEach(x => { if (short(x)) seen.set(x.toLowerCase(), (seen.get(x.toLowerCase()) || 0) + 1); });
+  const numbered = x => short(x) && /^(chapter|prologue|epilogue|part)\b|^\d{1,3}$/i.test(x);
+  const back = x => { const n = short(x) ? seen.get(x.toLowerCase()) : 0; return n >= 3 && n <= 80; };
+  const own = x => short(x) && names.some(n => new RegExp(`^(chapter\\s+[\\w-]+\\s*[:.–—-]?\\s*)?${esc4re(n)}('s pov)?$`, 'i').test(x));
+  const told = new Set();
+  let inside = false, size = 0;
+  paras.forEach((x, i) => {
+    if (own(x)) { inside = true; size = 0; return; }
+    if (inside && (numbered(x) || back(x)) && size > 200) inside = false;
+    if (inside) { told.add(i); size += x.length; }
+  });
+
+  const hits = paras.map((x, i) => i).filter(i => !told.has(i) && re.test(paras[i]) && !own(paras[i]));
+  if (!hits.length && !told.size) return { text: '', hits: 0 };
+
+  // Even picks from start to end; of the pieces close together, the one with the most talk in it.
+  const spread = (chunks, room) => {
+    const total = chunks.reduce((n, c) => n + c.length + 3, 0);
+    if (total <= room) return chunks;
+    const want = Math.max(1, Math.floor(chunks.length * room / total)), per = chunks.length / want;
+    const talk = c => (c.match(/["“]/g) || []).length / Math.sqrt(c.length + 1);
+    const out = [];
+    for (let k = 0; k < want; k++) {
+      const near = chunks.slice(Math.floor(k * per), Math.max(Math.floor(k * per) + 1, Math.floor((k + 1) * per)));
+      out.push(near.reduce((a, b) => (talk(b) > talk(a) ? b : a)));
+    }
+    while (out.length > 1 && out.reduce((n, c) => n + c.length + 3, 0) > room) out.splice(Math.floor(Math.random() * out.length), 1);
+    return out.length === 1 ? [out[0].slice(0, room)] : out;
+  };
+  const group = (idx, max) => {
+    const out = [];
+    let last = -2, piece = '';
+    for (const i of idx) {
+      if (i !== last + 1 || piece.length > max) { if (piece) out.push(piece); piece = ''; }
+      piece += (piece ? '\n' : '') + clip(paras[i], 2000); last = i;
+    }
+    if (piece) out.push(piece);
+    return out;
+  };
+  const around = [...new Set(hits.flatMap(i => [i - 1, i, i + 1]))].filter(i => i >= 0 && i < paras.length && !told.has(i)).sort((a, b) => a - b);
+  const mine = group([...told], 1500), seenBy = group(around, 1500);
+  const size1 = mine.reduce((n, c) => n + c.length + 3, 0), size2 = seenBy.reduce((n, c) => n + c.length + 3, 0);
+  const room1 = Math.min(size1, Math.max(KEEP / 2, KEEP - size2));
+  const a = spread(mine, room1), b = spread(seenBy, KEEP - room1);
+  const parts = [a.length && `[Told by ${name.trim()}, in their own voice]\n${a.join('\n…\n')}`, seenBy.length && b.length && `[Seen by others]\n${b.join('\n…\n')}`].filter(Boolean);
+  return { text: a.length ? parts.join('\n\n') : b.join('\n…\n'), hits: hits.length, told: told.size };
 }
 
 // ---------- the coach's brief ----------
@@ -73,146 +128,243 @@ export function coachSystem(p, e) {
     e.voiceNotes ? `Voice notes: ${e.voiceNotes}` : '',
     e.interview?.length ? `Already decided in interviews:\n${e.interview.slice(-15).map(x => `- ${x.q} ${x.a}`).join('\n')}` : '',
     e.docs?.length ? `From the author's documents about ${e.name}:\n${clip(e.docs.map(d => d.text).join('\n\n'), 2500)}` : '',
-    refs.length ? `WHO THE AUTHOR PICTURES ${e.name.toUpperCase()} AS (reference characters from other books):\n${refs.map(r => `## ${r.as}${r.book ? ` from "${r.book}"` : ''}${r.study ? `\nWhat makes them work:\n${clip(r.study, 1800)}` : ''}${r.text ? `\nPassages where they appear:\n"""\n${clip(r.text, perRef)}\n"""` : '\n(No book uploaded: use what you know of this character, and say so if you do not know them.)'}`).join('\n\n')}\n\nUse these to understand what the author loves about that character, then help translate it into ${e.name}'s own version. Never copy their lines or make ${e.name} the same person.` : '',
+    e.manner ? `Mannerisms, actions and reactions so far: ${e.manner}` : '',
+    e.leaveOut?.trim() ? `THE AUTHOR RULED THIS OUT for ${e.name}. Never suggest it, not even softened: ${e.leaveOut.trim()}` : '',
+    refs.length ? `WHO ${e.name.toUpperCase()} IS BASED ON (a favorite character from another book):\n${refs.map(r => {
+      const kept = (r.traits || []).filter(t => !t.out), out = (r.traits || []).filter(t => t.out);
+      return `## ${from(r)}${kept.length ? `\nThe author wants these for ${e.name}:\n${traitText(kept).join('\n')}` : r.study ? `\nWhat makes them work:\n${clip(r.study, 1800)}` : ''}${out.length ? `\nThe author does NOT want these: ${out.map(t => t.text).join(' / ')}` : ''}${r.text ? `\nPassages where they appear (to hear the voice; never quote them as ${e.name}'s lines):\n"""\n${clip(r.text, perRef)}\n"""` : '\n(No book uploaded: use what you know of this character, and say so if you do not know them.)'}`;
+    }).join('\n\n')}\n\nMirror the personality, humor, presence and reactions, inside ${e.name}'s own life and story. Never bring over that character's plot, job, past or crimes unless the author asks, never copy their lines, and never make ${e.name} the same person.` : '',
     storyForCodex(p, e),
     `Keep ${e.name} distinct from everyone else in the cast above.`,
     styleBlock(p, { withSample: false }),
     roleCoach, loveCoach,
+    `When the author wants to work on voice, mannerisms, actions or reactions: take one of these at a time. Offer something concrete to react to (two or three habits or gestures, or how ${e.name} would react in one small moment with a line or two of dialogue), then ask what is right and what is off. Adjust to the answer before you move on. The author may only be able to say "more like this, less like that": work out what they mean, put it into plain words, and check it with them.`,
     `How to coach: build on the author's notes and never contradict them unless asked. Push for what makes a character strong: a clear want, a deeper need, a wound and the false belief it left, a flaw that causes real trouble, contradictions, specific habits, a voice nobody else in the cast has, and an arc. When something important is undecided, ask the author one or two sharp questions instead of deciding for them. When they are stuck, offer 3 numbered, clearly different options. Be concrete and specific, never vague. Plain words, no jargon unless you explain it. Keep answers easy to skim, under about 300 words unless asked for more. No markdown headings.`,
   ].filter(Boolean).join('\n\n');
 }
 
+const BUILD = 'Build their voice, mannerisms and reactions with me, one step at a time';
 export function coachStarters(e) {
-  const out = ['Strength check: what is strong and what is thin?', 'What do they want, need and fear?'];
+  const like = (e.refs || []).find(r => r.as);
+  const out = [BUILD, 'Show me how they react: angry, jealous, caught off guard', like ? `What should we borrow from ${like.as}, and what not?` : 'Strength check: what is strong and what is thin?', 'What do they want, need and fear?'];
   if (e.love) out.push('What makes them a book boyfriend?', 'How do they show they care without saying it?');
   if (e.role === 'second') out.push('Give them a subplot in this book', 'Seeds for their own book');
   if (e.role === 'villain') out.push(e.redemption === 'yes' ? 'Map their redemption arc' : 'What is their motive, from their side?', 'Where does the first crack show?');
   if (e.role === 'bg') out.push('Give them one memorable detail', 'Could they carry a future book?');
-  if ((e.refs || []).some(r => r.as)) out.push(`What should we borrow from ${e.refs.find(r => r.as).as}?`);
   out.push('How do they talk? Words and habits', 'How are they different from the rest of the cast?', 'Write a few lines in their voice');
   return out;
 }
 
-// ---------- reference characters (in the coach panel) ----------
+// ---------- "Based on a favorite character" (on the character's page) ----------
 const R = id => ((state.ui.refs ||= {})[id] ||= {});
 
 export function refsBox(p, e) {
-  const refs = e.refs || [];
-  const s = R(e.id);
-  const sources = p.style?.sources || [];
+  const refs = e.refs || [], s = R(e.id), sources = p.style?.sources || [], name = esc(e.name);
+  const adding = refs.length < MAX_REFS && (!refs.length || s.adding);
   return `
-    <details class="refs velvet" ${s.open ?? (refs.length && refs.some(r => !r.study)) ? 'open' : ''}>
-      <summary class="label small gold">Who do you picture them as?${refs.length ? ` <span class="muted">(${refs.length})</span>` : ''}</summary>
-      <p class="muted small">Name a character from another book (or show) that ${esc(e.name)} feels like. Upload that book and the coach studies every scene they're in: how they look, talk, flirt and love, and why readers fall for them. It learns the feel; it never copies.</p>
-      ${refs.map(r => `
-        <div class="ref" data-ref-id="${r.id}">
-          <div class="row-between"><b>${esc(r.as)}${r.book ? ` <span class="muted small">from ${esc(r.book)}</span>` : ''}</b><button class="btn-ghost label danger" data-ref="rm" data-id="${r.id}" title="Remove">✕</button></div>
-          <div class="small muted">${r.text ? `Found in ${r.hits} passage${r.hits === 1 ? '' : 's'} of the book` : 'No book uploaded: the AI uses what it knows'}</div>
-          <div class="row-actions">
-            ${r.text ? '' : `<label class="btn-ghost label file-btn">+ Upload the book<input type="file" data-ref-file="${r.id}" accept="${ACCEPT}" hidden></label>`}
-            <button class="btn btn-outline sm" data-ref="study" data-id="${r.id}" ${s.busy ? 'disabled' : ''}>${s.busy === r.id ? 'Studying…' : r.study ? 'Study again' : `Study ${esc(r.as.split(/\s+/)[0])}`}</button>
-          </div>
-          ${r.study ? `<details class="ref-study"><summary class="small gold">What makes ${esc(r.as)} work</summary><div class="small">${esc(r.study).replace(/\n/g, '<br>')}</div>
-            <div class="row-actions"><button class="link-btn" data-ref="to-notes" data-id="${r.id}">+ Add to ${esc(e.name)}'s notes</button><button class="link-btn" data-ref="to-voice" data-id="${r.id}">+ Add the voice part to voice notes</button></div></details>` : ''}
-        </div>`).join('')}
-      ${refs.length && refs.length < MAX_REFS && !s.adding ? '<button class="link-btn" data-ref="adding">+ Add another character</button>' : ''}
-      ${refs.length < MAX_REFS && (!refs.length || s.adding) ? `
+    <div class="velvet card refs" id="ref-box" data-entry="${e.id}" ${fold('entry-based-on')}>
+      <div class="eyebrow label">Based on a favorite character</div>
+      <p class="muted small">Is there a character in a book you love that ${name} should feel like? Upload that book. The AI studies how they act, joke, talk and react, and you choose what ${name} gets. It learns the feel and never copies the book.</p>
+      ${refs.map(r => refRow(e, r, s)).join('')}
+      ${adding ? `
         <div class="ref-add">
-          <input class="field" id="ref-as" placeholder="Character, e.g. Xaden Riorson">
-          <input class="field" id="ref-book" placeholder="Book or series (optional)">
-          ${sources.length ? `<select class="field xs" id="ref-src"><option value="">Upload a new book…</option>${sources.map(x => `<option value="${x.id}">Use "${esc(x.name)}" from your Style uploads</option>`).join('')}</select>` : ''}
-          <div class="row-actions">
-            <label class="btn btn-gold sm file-btn">+ Add with the book<input type="file" id="ref-file" accept="${ACCEPT}" hidden></label>
-            <button class="btn btn-outline sm" data-ref="add">Add without a book</button>
-          </div>
-          <p class="muted small">Books can be .pdf, .docx, .txt or .html. Only the passages with this character are kept.</p>
+          <label class="lbl" for="ref-as">Who is it? <span class="muted">(their name as it is in the book)</span></label>
+          <input class="field" id="ref-as" placeholder="e.g. Xaden Riorson">
+          <label class="lbl" for="ref-book">Which book? <span class="muted">(optional)</span></label>
+          <input class="field" id="ref-book" placeholder="e.g. Fourth Wing">
         </div>` : ''}
-    </details>`;
+      ${refs.length || adding ? `
+        <label class="lbl" for="ref-leave">What should ${name} not have from them?</label>
+        <textarea class="field" id="ref-leave" rows="2" data-f="leaveOut" placeholder="e.g. Not a killer. No dead parents. Never cruel to her.">${esc(e.leaveOut || '')}</textarea>` : ''}
+      ${adding ? `
+        <div class="row-actions ref-go">
+          <label class="btn btn-gold sm file-btn" data-ref="pick-file">Upload the book and study them<input type="file" id="ref-file" accept="${ACCEPT}" hidden></label>
+          <button class="btn btn-outline sm" data-ref="add">I don't have the book</button>
+          ${s.adding ? '<button class="btn-ghost label" data-ref="stop-adding">Cancel</button>' : ''}
+        </div>
+        ${sources.length ? `<div class="row-actions"><select class="field xs" id="ref-src" aria-label="A book you already uploaded">${sources.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button class="btn btn-outline sm" data-ref="add-src">Use this book from my Style page</button></div>` : ''}
+        <p class="muted small">Works with .epub, .pdf, .docx and .txt. Only the passages with that character are kept.</p>` : ''}
+      ${refs.length && refs.length < MAX_REFS && !s.adding ? '<button class="link-btn" data-ref="adding">+ Mix in another character</button>' : ''}
+    </div>`;
+}
+
+function refRow(e, r, s) {
+  const busy = s.busy === r.id, first = esc(r.as.split(/\s+/)[0]), name = esc(e.name);
+  return `
+    <div class="ref">
+      <div class="row-between"><b>${esc(r.as)}${r.book ? ` <span class="muted small">from ${esc(r.book)}</span>` : ''}</b><button class="btn-ghost label danger" data-ref="rm" data-id="${r.id}">Remove</button></div>
+      <p class="small muted">${r.text ? `Found in ${r.hits + (r.told || 0)} passages of the book.` : 'No book uploaded, so the AI goes by what it already knows of them.'}</p>
+      ${r.traits?.length ? `
+        <p class="small">${name} gets everything that is ticked. Untick what you don't want.</p>
+        ${byPart(r.traits).map(([label, ts]) => `<div class="ref-part"><div class="label small">${label}</div>${ts.map(t => `
+          <label class="check small ${t.out ? 'out' : ''}"><input type="checkbox" data-trait="${t.id}" data-id="${r.id}" ${t.out ? '' : 'checked'}> <span>${esc(t.text)}</span></label>`).join('')}</div>`).join('')}`
+      : r.study ? `<div class="small ref-old">${esc(r.study).replace(/\n/g, '<br>')}</div><p class="small muted">Study them again to choose what ${name} gets.</p>` : ''}
+      <div class="row-actions">
+        ${r.traits?.length ? `<button class="btn btn-gold sm" data-ref="talk">Work on ${name} with the coach</button>` : ''}
+        ${r.text ? '' : `<label class="btn ${r.traits?.length ? 'btn-outline' : 'btn-gold'} sm file-btn">Upload the book<input type="file" data-ref-file="${r.id}" accept="${ACCEPT}" hidden></label>`}
+        <button class="btn btn-outline sm" data-ref="study" data-id="${r.id}" ${s.busy ? 'disabled' : ''}>${busy ? `Studying ${first}…` : r.traits?.length || r.study ? 'Study again' : `Study ${first}`}</button>
+      </div>
+    </div>`;
+}
+
+// Redraws only this section, so nothing the author is typing elsewhere on the page is lost.
+function redraw(p, e) {
+  const box = document.getElementById('ref-box');
+  if (!box || box.dataset.entry !== e.id) return;
+  const f = document.activeElement, at = box.contains(f) && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null;
+  const typed = ['ref-as', 'ref-book'].map(id => [id, document.getElementById(id)?.value]);
+  box.outerHTML = refsBox(p, e);
+  for (const [id, v] of typed) { const el = document.getElementById(id); if (el && v) el.value = v; }
+  const el = at && document.getElementById(at[0]);
+  if (el) { el.focus(); try { el.setSelectionRange(at[1], at[2]); } catch { /* not a text field */ } }
 }
 
 async function readBook(file, as) {
   toast(`Reading ${file.name}…`);
-  const text = await fileToText(file);
-  const got = pullPassages(text, as);
-  if (!got.hits) throw new Error(`Couldn't find "${as}" in ${file.name}. Check the spelling of their name as it is in the book.`);
-  return { ...got, file: file.name };
+  return { ...findIn(await fileToText(file), as, file.name), file: file.name };
 }
+function findIn(text, as, where) {
+  const got = pullPassages(text, as);
+  if (!got.text) throw new Error(`Couldn't find "${as}" in ${where}. Check that the name is spelled the way it is in the book.`);
+  return got;
+}
+const bookName = got => (got?.file || '').replace(/\.[a-z]+$/i, '');
 
 function addRef(p, e, as, book, got) {
-  (e.refs ||= []).push({ id: uid(), as, book: book || (got?.file || '').replace(/\.[a-z]+$/i, ''), text: got?.text || '', hits: got?.hits || 0, study: '' });
+  const r = { id: uid(), as, book: book || bookName(got), text: got?.text || '', hits: got?.hits || 0, told: got?.told || 0, study: '' };
+  (e.refs ||= []).push(r);
+  R(e.id).adding = false;
+  for (const id of ['ref-as', 'ref-book']) { const el = document.getElementById(id); if (el) el.value = ''; }
   touch(p);
+  return r;
 }
 
-export async function refChange(el, p, e, rerender) {
+export async function refChange(el, p, e) {
+  if (el.dataset.trait) {
+    const t = e.refs?.find(r => r.id === el.dataset.id)?.traits?.find(x => x.id === el.dataset.trait);
+    if (t) { t.out = !el.checked; el.closest('label').classList.toggle('out', t.out); touch(p); }
+    return;
+  }
   const file = el.files?.[0];
   if (!file) return;
-  el.value = '';
   try {
     if (el.id === 'ref-file') {
-      const as = $('#ref-as')?.value.trim();
-      if (!as) return toast('Type the character\'s name first, as it appears in the book.', 'error');
+      const as = $('#ref-as')?.value.trim(), book = $('#ref-book')?.value.trim();
+      if (!as) return toast('Type the character\'s name first.', 'error');
       const got = await readBook(file, as);
-      addRef(p, e, as, $('#ref-book')?.value.trim(), got);
-      Object.assign(R(e.id), { open: true, adding: false });
-      toast(`Found ${as} in ${got.hits} passages. Press Study to have the coach learn them.`);
-    } else if (el.dataset.refFile) {
-      const r = (e.refs || []).find(x => x.id === el.dataset.refFile);
+      await studyRef(p, e, addRef(p, e, as, book, got));
+    } else {
+      const r = e.refs?.find(x => x.id === el.dataset.refFile);
       if (!r) return;
       const got = await readBook(file, r.as);
-      Object.assign(r, { text: got.text, hits: got.hits, book: r.book || got.file.replace(/\.[a-z]+$/i, '') });
+      Object.assign(r, { text: got.text, hits: got.hits, told: got.told, book: r.book || bookName(got) });
       touch(p);
-      toast(`Found ${r.as} in ${got.hits} passages.`);
+      await studyRef(p, e, r);
     }
-  } catch (err) { toast(err.message, 'error'); }
-  rerender();
+  } catch (err) { toast(err.message, 'error'); } finally { el.value = ''; }
 }
 
-export async function refClick(el, p, e, rerender, onSaved) {
-  const op = el.dataset.ref;
-  const s = R(e.id);
+export async function refClick(el, p, e, talk) {
+  const op = el.dataset.ref, s = R(e.id);
   const r = (e.refs || []).find(x => x.id === el.dataset.id);
-  if (op === 'add') {
-    const as = $('#ref-as')?.value.trim();
-    if (!as) return toast('Type the character\'s name first.', 'error');
-    const srcId = $('#ref-src')?.value;
-    const src = srcId && p.style.sources.find(x => x.id === srcId);
+  if (['pick-file', 'add', 'add-src'].includes(op)) {
+    const as = $('#ref-as')?.value.trim(), book = $('#ref-book')?.value.trim();
+    if (!as) { $('#ref-as')?.focus(); return toast('Type the character\'s name first.', 'error'); }
+    if (op === 'pick-file') return $('#ref-file')?.click();
     let got = null;
-    if (src) {
-      got = pullPassages(src.text, as);
-      if (!got.hits) return toast(`Couldn't find "${as}" in ${src.name}. Check the spelling.`, 'error');
-      got.file = src.name;
+    if (op === 'add-src') {
+      const src = p.style.sources.find(x => x.id === $('#ref-src')?.value);
+      if (!src) return;
+      try { got = { ...findIn(src.text, as, src.name), file: src.name }; } catch (err) { return toast(err.message, 'error'); }
     }
-    addRef(p, e, as, $('#ref-book')?.value.trim(), got);
-    s.open = true; s.adding = false;
-    return rerender();
+    return studyRef(p, e, addRef(p, e, as, book, got));
   }
-  if (op === 'adding') { s.adding = true; s.open = true; return rerender(); }
-  if (op === 'rm' && r) { e.refs = e.refs.filter(x => x !== r); touch(p); return rerender(); }
-  if (op === 'study' && r) {
-    if (!pickModel(state.settings, 'chat')) return toast('Connect an AI first, in AI settings.', 'error');
-    s.busy = r.id; rerender();
-    try { r.study = await study(p, e, r); touch(p); } catch (err) { toast(err.message, 'error'); }
-    s.busy = null; return rerender();
+  if (op === 'adding' || op === 'stop-adding') { s.adding = op === 'adding'; redraw(p, e); if (s.adding) $('#ref-as')?.focus(); return; }
+  if (op === 'rm' && r) {
+    if ((r.text || r.traits?.length) && !confirm(`Remove ${r.as}? What the AI learned from them goes too.`)) return;
+    e.refs = e.refs.filter(x => x !== r); touch(p); return redraw(p, e);
   }
-  if (op === 'to-notes' && r?.study) {
-    e.description = [e.description?.trim(), `Inspired by ${r.as}${r.book ? ` (${r.book})` : ''}:\n${r.study}`].filter(Boolean).join('\n\n');
-    touch(p); onSaved?.(); return toast('Added to the notes. Edit them on the left.');
-  }
-  if (op === 'to-voice' && r?.study) {
-    const m = r.study.match(/How they talk:([\s\S]*?)(?:\n[A-Z][A-Za-z ,'’]+:|$)/);
-    const v = (m ? m[1] : r.study).trim();
-    e.voiceNotes = [e.voiceNotes?.trim(), `Like ${r.as}: ${v}`].filter(Boolean).join('\n');
-    touch(p); onSaved?.(); return toast('Added to the voice notes.');
-  }
+  if (op === 'study' && r) return studyRef(p, e, r);
+  if (op === 'talk') return talk?.(BUILD);
+}
+
+async function studyRef(p, e, r) {
+  const s = R(e.id);
+  if (!pickModel(state.settings, 'chat')) { redraw(p, e); return toast('Saved. Connect an AI in AI settings, then press Study.', 'error'); }
+  if (s.busy) { redraw(p, e); return toast('Still studying the other one. Press Study when it is done.'); }
+  s.busy = r.id; redraw(p, e);
+  toast(`Studying ${r.as}. This can take a minute.`);
+  try {
+    r.traits = await study(p, e, r); r.study = '';
+    touch(p);
+    toast(`Done. Untick anything ${e.name} should not have.`);
+  } catch (err) { toast(err.message, 'error'); }
+  s.busy = null; redraw(p, e);
 }
 
 async function study(p, e, r) {
-  const out = await completeText({
-    settings: state.settings, task: 'chat', action: 'coach-study', temperature: 0.5, maxTokens: 1400,
-    system: `You are a character development coach. An author is building their own character, ${e.name}, for their book "${p.title}" and pictures them like ${r.as}${r.book ? ` from "${r.book}"` : ''}. Study what makes ${r.as} work on the page, so the author can capture the feel in their own way. Name techniques; never tell the author to copy.`,
-    messages: [{ role: 'user', content: `${r.text ? `PASSAGES WHERE ${r.as.toUpperCase()} APPEARS:\n"""\n${clip(r.text, 18000)}\n"""` : `No passages were uploaded. Use what you know of ${r.as}${r.book ? ` from "${r.book}"` : ''}. If you do not know this character, reply only: I don't know this character well enough. Upload the book and I'll study them.`}\n\nMY CHARACTER ${e.name.toUpperCase()} SO FAR:\n${e.description || '(no notes yet)'}\n\nBreak down ${r.as} in plain words, one "Label: detail" line or short paragraph each:\nLook and presence:\nHow they talk: (rhythm, sentence length, words they use, what they never say; quote a few words if it helps)\nHow they move and act:\nHow they show they care or want someone:\nWhy readers fall for them:\nFlaws and wounds:\nTheir arc:\nFor ${e.name}: what to borrow, and how to make it their own:\n\nPlain text, no markdown, under 450 words.` }],
+  const no = [e.leaveOut?.trim(), ...(r.traits || []).filter(t => t.out).map(t => t.text)].filter(Boolean).join('\n- ');
+  const { value } = await completeJson({
+    settings: state.settings, task: 'chat', action: 'coach-study', temperature: 0.5, maxTokens: 5000,
+    system: `You are a character development coach. An author is building their own character, ${e.name}, for the book "${p.title}" and wants ${e.name} to mirror the personality of ${from(r)}. You study how ${r.as} comes across on the page, so the author can give ${e.name} the same feel in a different life and story.`,
+    messages: [{ role: 'user', content: `${r.text ? `PASSAGES WITH ${r.as.toUpperCase()}, FROM ACROSS THE BOOK:\n"""\n${r.text}\n"""\nGo by these passages, not by what you remember. Other people appear in them too: study only ${r.as}.` : `No book was uploaded. Use what you know of ${from(r)}. If you do not really know this character, reply {"traits":[],"unknown":true}. Never guess.`}
+
+MY CHARACTER ${e.name.toUpperCase()} SO FAR:
+${e.description || '(no notes yet)'}
+${no ? `\nI DO NOT WANT ${e.name.toUpperCase()} TO HAVE:\n- ${no}\n` : ''}
+Break ${r.as} down into separate traits I can say yes or no to. Use these parts, one to four traits each:
+personality: what they are like at the core, and their contradictions
+humor: what kind, when it comes out, who gets it, how it sounds
+presence: what happens in a room when they walk in, how they hold themselves, how others respond
+voice: sentence length, rhythm, favourite kinds of words, nicknames, what they never say
+mannerisms: gestures, habits, what their hands and eyes do
+reactions: what they do when angry, jealous, scared, caught off guard, teased, needed
+care: how they show they care or want someone
+flaws: what trips them up, what they hide, where they are soft
+
+Rules:
+- One trait is one thing, in one or two plain sentences, specific enough to write from. "Goes quiet and still when furious; the calmer he sounds, the worse it is" is good. "Is intense" is useless.
+- Write each trait so it works for ${e.name}: no names, places, jobs, powers, events or backstory from that book, and no sentences copied from it.
+- Keep a trait apart from its darker cause. If something I like is tied to something I do not want (calm because he kills for a living), give me the calm on its own.
+- Set "leave" to true for a trait that goes against what I do not want or against my notes. Leave it false for the rest.
+Reply only with JSON: {"traits":[{"part":"humor","text":"...","leave":false}]}` }],
+  }, 'traits', `a study of ${r.as}`);
+  const traits = (Array.isArray(value.traits) ? value.traits : []).filter(t => t?.text && String(t.text).trim()).slice(0, 40)
+    .map(t => ({ id: uid(), part: PARTS.some(x => x[0] === t.part) ? t.part : 'personality', text: plain(t.text), out: t.leave === true }));
+  if (!traits.length) throw new Error(r.text ? `The AI found nothing to say about ${r.as}. Try again, or change the Chat model in AI settings.` : `The AI doesn't know ${r.as} well enough. Upload the book and it will study them.`);
+  return traits;
+}
+
+// ---------- from the chat to the page ----------
+export const PLACES = { notes: ['Notes', 'description'], voice: ['Voice notes', 'voiceNotes'], manner: ['Mannerisms, actions and reactions', 'manner'], not: ['Not like this', 'leaveOut'] };
+
+// Reads the chat and lists what the author decided, each with the box it belongs in. Nothing is saved until they say so.
+export async function gather(p, e) {
+  const talk = e.devChat.slice(-24).map(m => `${m.role === 'user' ? 'AUTHOR' : 'COACH'}: ${clip(m.content, 4000)}`).join('\n\n');
+  const { value } = await completeJson({
+    settings: state.settings, task: 'chat', action: 'coach-save', temperature: 0.3, maxTokens: 5000,
+    system: 'You keep an author\'s character notes. You write down what the author decided, in plain words, and invent nothing.',
+    messages: [{ role: 'user', content: `${e.name.toUpperCase()}'S PAGE NOW:\n${Object.entries(PLACES).map(([id, [label, f]]) => `[${id}] ${label}:\n${e[f]?.trim() || '(empty)'}`).join('\n\n')}\n\nTHE TALK:\n${talk}\n\nList what the author decided about ${e.name} in this talk that is not on the page yet. Something counts when the AUTHOR said it, agreed to it, or built on it. Leave out ideas they turned down, passed over or did not answer.
+Where each one goes:
+voice: how ${e.name} talks and thinks: words, rhythm, humor in speech, what they never say
+manner: gestures, habits, how they act and how they react
+not: what ${e.name} must never be or do
+notes: everything else (personality, look, history, wants)
+Each text is one to three plain sentences that make sense on their own. If it changes something already on the page, put the old words in "replaces", copied exactly from the page; otherwise leave "replaces" empty.
+Reply only with JSON: {"items":[{"where":"manner","text":"...","replaces":""}]}. If nothing was decided, reply {"items":[]}.` }],
+  }, 'items', 'what you decided');
+  return (Array.isArray(value.items) ? value.items : []).filter(x => x?.text && String(x.text).trim()).slice(0, 30).map(x => {
+    const where = PLACES[x.where] ? x.where : 'notes', old = String(x.replaces || '').trim();
+    return { where, text: plain(x.text), replaces: old && (e[PLACES[where][1]] || '').includes(old) ? old : '', on: true };
   });
-  return plain(out);
+}
+
+export function saveGathered(p, e, items) {
+  for (const x of items) {
+    const f = PLACES[x.where][1], now = e[f] || '';
+    e[f] = x.replaces && now.includes(x.replaces) ? now.replace(x.replaces, () => x.text) : [now.trim(), x.text].filter(Boolean).join('\n');
+  }
+  touch(p);
 }
 
 // ---------- background characters: a free scan of the manuscript ----------

@@ -138,7 +138,7 @@ export function renderStyle(main, p, item = null) {
       </section>
       <section class="velvet card wide" ${fold('style-examples', { open: false })}>
         <h2 class="display sm">Style examples</h2>
-        <p class="muted small">Upload writing whose style, POV or chapter shape you want the AI to learn from. PDF, Word (.docx), text or Markdown. Files stay in your browser.</p>
+        <p class="muted small">Upload writing whose style, POV or chapter shape you want the AI to learn from. Ebook (.epub), PDF, Word (.docx), text or Markdown. Files stay in your browser.</p>
         <div class="row-actions">
           <label class="btn btn-gold sm">Upload files<input type="file" id="style-files" accept="${ACCEPT}" multiple hidden></label>
           <button class="btn btn-outline sm" data-sa="paste">Paste text instead</button>

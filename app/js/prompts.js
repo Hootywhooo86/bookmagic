@@ -29,6 +29,7 @@ function codexLine(e, { short = false } = {}) {
   const tags = [e.type, roleWords(e), e.love ? 'love interest' : ''].filter(Boolean).join(', ');
   const lines = [`- ${e.name}${e.aliases?.length ? ` (also called: ${e.aliases.join(', ')})` : ''} [${tags}]: ${clip(e.description, short ? 600 : 5000) || 'no notes yet'}`];
   if (!short && e.type === 'character' && e.voiceNotes) lines.push(`  How they talk: ${clip(e.voiceNotes, 1000)}`);
+  if (!short && e.type === 'character' && e.manner) lines.push(`  Mannerisms, and how they act and react: ${clip(e.manner, 2000)}`);
   if (!short && e.docs?.length) lines.push(`  From the author's documents: ${clip(e.docs.map(d => d.text).join(' / ').replace(/\s+/g, ' '), 4000)}`);
   const told = short ? [] : (e.interview || []).filter(x => !x.folded && x.a); // answers not yet added to the notes
   if (told.length) lines.push(`  What the author answered about them: ${clip(told.map(x => `${x.q} ${x.a}`).join(' / '), 2500)}`);
@@ -41,8 +42,8 @@ function codexLine(e, { short = false } = {}) {
 export function codexForPlanning(p, { max = 40000 } = {}) {
   const lead = p.lead;
   const room = e => (e.type !== 'character' ? 1500 : e.role === 'bg' ? 250 : e.role === 'side' || !(e.role || e.love || e.id === lead) ? 1200 : 5000);
-  const about = e => [e.description, (e.interview || []).filter(x => !x.folded && x.a).map(x => `${x.q} ${x.a}`).join(' / '), (e.docs || []).map(d => d.text.replace(/\s+/g, ' ')).join(' / ')].map(x => (x || '').trim()).filter(Boolean).join('\n  ');
-  const all = p.codex.map(e => ({ e, text: clip(about(e), room(e)) }));
+  const about = e => [e.description, e.voiceNotes && `How they talk: ${clip(e.voiceNotes, 400)}`, e.manner && `Mannerisms and reactions: ${clip(e.manner, 700)}`, (e.interview || []).filter(x => !x.folded && x.a).map(x => `${x.q} ${x.a}`).join(' / '), (e.docs || []).map(d => d.text.replace(/\s+/g, ' ')).join(' / ')].map(x => (x || '').trim()).filter(Boolean).join('\n  ');
+  const all = p.codex.map(e => ({ e, text: [clip(about(e), room(e)), e.type === 'character' ? refsLine(e, e.role === 'bg' ? 300 : 900) : ''].filter(Boolean).join('\n  ') }));
   const size = all.reduce((n, x) => n + x.text.length, 0);
   const line = ({ e, text }) => {
     const tags = [roleWords(e), e.id === lead ? 'the lead' : e.love ? 'love interest' : '', e.type === 'character' ? '' : e.type].filter(Boolean).join(', ');

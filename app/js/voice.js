@@ -137,7 +137,7 @@ export function deepCheckPrompt({ character, text, corrections, bookTitle }) {
   const system = `You are a sharp, kind line editor. You check whether a novel scene stays in the voice of its point-of-view character. You judge voice only: diction, rhythm, attitude, what the character notices, how they think. You do not judge plot. Reply with JSON only.`;
   const user = `Book: ${bookTitle}
 POV character: ${character.name}
-${character.description ? `About ${character.name}: ${character.description}\n` : ''}${character.voiceNotes ? `Voice notes: ${character.voiceNotes}\n` : ''}
+${character.description ? `About ${character.name}: ${character.description}\n` : ''}${character.voiceNotes ? `Voice notes: ${character.voiceNotes}\n` : ''}${character.manner ? `Mannerisms and reactions: ${character.manner}\n` : ''}${character.leaveOut ? `Never like this: ${character.leaveOut}\n` : ''}
 Voice sample (this is how ${character.name} sounds):
 """
 ${character.voiceSample}

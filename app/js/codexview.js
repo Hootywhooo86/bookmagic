@@ -4,9 +4,9 @@ import { interviewBox, ivClick, ivFiles } from './interview.js';
 import { CODEX_TYPES, newCodexEntry, allScenes, htmlToText, countWords } from './store.js';
 import { countMentions } from './codex.js';
 import { howBox } from './help.js';
-import { mountDevelop } from './develop.js';
+import { mountDevelop, askCoach } from './develop.js';
 import { rolesFor, ROLES, roleLabel } from './roles.js';
-import { extrasBox, extrasClick } from './coach.js';
+import { extrasBox, extrasClick, refsBox, refClick, refChange } from './coach.js';
 import { povStyle } from './pov.js';
 import { fold } from './fold.js';
 import { fitButton, handleFitClick } from './woven.js';
@@ -38,9 +38,12 @@ export function renderCodex(main, p, entryId) {
     </aside>
     <section class="cx-main">${entry ? `<div class="cx-split">${entryEditor(p, entry)}<aside class="dev velvet" id="dev"></aside></div>` : overview(p)}</section>
   </div>`;
-  if (entry) mountDevelop($('#dev'), p, entry, () => {
-    const d = $('[data-f="description"]'); if (d) { d.value = entry.description; d.classList.add('flash'); setTimeout(() => d.classList.remove('flash'), 900); }
-    const v = $('[data-f="voiceSample"]'); if (v) { v.value = entry.voiceSample; const c = $('#vs-count'); if (c) c.textContent = `${countWords(entry.voiceSample)} words`; }
+  if (entry) mountDevelop($('#dev'), p, entry, (fields = []) => {
+    for (const f of fields) {
+      const d = $(`[data-f="${f}"]`);
+      if (d) { d.value = entry[f] || ''; d.classList.add('flash'); setTimeout(() => d.classList.remove('flash'), 900); }
+    }
+    const c = $('#vs-count'); if (c) c.textContent = `${countWords(entry.voiceSample)} words`;
   });
 
   main.oninput = e => {
@@ -65,11 +68,15 @@ export function renderCodex(main, p, entryId) {
   };
   main.onchange = e => {
     if (e.target.id === 'iv-files' && entry) return ivFiles(e.target, p, entry, () => renderCodex(main, p, entry.id));
+    if (entry && e.target.matches('#ref-file, [data-ref-file], [data-trait]')) return refChange(e.target, p, entry);
     if (entry && e.target.dataset.f === 'type') { entry.type = e.target.value; touch(p); renderCodex(main, p, entry.id); }
     if (entry && ['name', 'aliases'].includes(e.target.dataset.f)) renderCodex(main, p, entry.id);
   };
   main.onclick = e => {
     if (handleFitClick(e, p)) return;
+    if (e.target.id === 'ref-file') return; // the file picker, opened by its button
+    const rf = e.target.closest('[data-ref]');
+    if (rf && entry) { e.preventDefault(); return refClick(rf, p, entry, askCoach); }
     const iv = e.target.closest('[data-iv]');
     if (iv && entry) { e.preventDefault(); return ivClick(iv, p, entry, () => renderCodex(main, p, entry.id)); }
     const sr = e.target.closest('[data-set-role]');
@@ -126,7 +133,8 @@ function overview(p) {
       'Only have rough ideas? Open any place or thing and use <b>Develop with AI</b> on the right to talk it through: the look, the aesthetic, the vibe. Save the answers you like into the notes.',
       'For characters who tell the story, add a <b>voice sample</b>: a few lines that sound like them. The Voice check uses it.',
       'Each character has a <b>part in the story</b>: Main / POV, Secondary main (gets their own book later), Villain (with or without a redemption arc), Side, or Background (teammates, classmates). The AI treats each one differently.',
-      'On a character\'s page, the <b>Character coach</b> on the right helps you make them stronger. Tell it who you picture them as, from a book you love, and upload that book: it studies that character for you.',
+      'Have a favorite character from a book you love? On your character\'s page, under <b>Based on a favorite character</b>, upload that book. The AI studies them, and you choose what your character gets and what to leave out.',
+      'The <b>Character coach</b> on the right of that page is a back-and-forth chat for their voice, mannerisms and reactions. When it feels right, one button puts what you decided on the page.',
     ], { always: true })}
     ${CODEX_TYPES.map(t => castList(p, t)).join('')}
     ${chars.length ? extrasBox(p) : ''}`;
@@ -181,12 +189,15 @@ function entryEditor(p, e) {
       <textarea class="field" rows="6" data-f="description" placeholder="Who or what is this? Appearance, history, secrets. The AI reads this when ${esc(e.name)} is in a scene.">${esc(e.description)}</textarea>
       ${fitButton(p, `codex:${e.id}`)}
       ${isChar ? `
+      ${refsBox(p, e)}
       <div class="velvet card voice-box" ${fold('entry-voice')}>
-        <div class="eyebrow label">Voice</div>
+        <div class="eyebrow label">Voice and mannerisms</div>
         <label class="lbl">Voice sample <span class="muted" id="vs-count">${countWords(e.voiceSample)} words</span></label>
         <textarea class="field" rows="8" data-f="voiceSample" placeholder="Paste a paragraph or two that sounds exactly like ${esc(e.name)}. 100 to 400 words works best.">${esc(e.voiceSample)}</textarea>
         <label class="lbl">Voice notes</label>
         <textarea class="field" rows="3" data-f="voiceNotes" placeholder="e.g. Short sentences. Never swears. Thinks in sailing terms.">${esc(e.voiceNotes)}</textarea>
+        <label class="lbl">Mannerisms, actions and reactions</label>
+        <textarea class="field" rows="3" data-f="manner" placeholder="e.g. Rolls a coin over their knuckles when bored. Goes very quiet when angry. Fixes things instead of saying sorry.">${esc(e.manner || '')}</textarea>
         <a class="link-btn" href="#/b/${p.id}/voice">Check ${esc(e.name)}'s scenes on the Voice page</a>
       </div>` : ''}
       ${interviewBox(p, e)}
