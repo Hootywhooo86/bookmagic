@@ -334,6 +334,7 @@ window.addEventListener('hashchange', route);
 window.addEventListener('bm-ai-switched', e => {
   const name = pk => modelName(state.settings, pk);
   if (e.detail.reason === 'gone') { toast(`${name(e.detail.from)} has been switched off by its provider, so ${name(e.detail.to)} is doing this job now.`, 'info', { ms: 12000, link: { href: '#/settings', label: 'Pick a different one' } }); return; }
+  if (e.detail.reason === 'toolong') { toast(`This scene and its story notes are too long for ${name(e.detail.from)}, so ${name(e.detail.to)} is writing it. Nothing was left out.`, 'info', { ms: 12000, link: { href: '#/settings', label: 'Change models' } }); return; }
   if (e.detail.reason === 'unreadable') { toast(`${name(e.detail.from)} didn't send back a usable answer, so ${name(e.detail.to)} is trying now.`); return; }
   toast(`${name(e.detail.from)} wouldn't answer that, so ${name(e.detail.to)} answered instead. To skip this, pick an 18+ friendly model for Chat & brainstorming in AI settings.`);
 });

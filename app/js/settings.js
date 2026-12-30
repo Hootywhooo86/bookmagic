@@ -1,6 +1,6 @@
 // AI settings: bring your own key, pick models, see recommendations.
 import { state, $, $$, esc, persistSettings, toast, touch } from './app.js';
-import { PROVIDERS, TAG_LABELS, BADGES, badgesFor, badgeText, bestFor, providerById, modelsFor, isConnected, suggestedModel, chosenModel, alive, modelName, baseUrlFor } from './providers.js';
+import { PROVIDERS, TAG_LABELS, BADGES, badgesFor, badgeText, bestFor, providerById, modelsFor, isConnected, suggestedModel, chosenModel, alive, modelName, baseUrlFor, splitUncensored } from './providers.js';
 import { listModels, completeText } from './ai.js';
 import { signedIn } from './sync.js';
 import { AUTO_MODES, autoMode, MOOD_WORD_MODES } from './mood.js';
@@ -13,7 +13,7 @@ const TASKS = [
   { id: 'chat', short: 'Ideas and plans, adult and dark themes included.', label: 'Chat & brainstorming', hint: 'Talk through plot, characters and ideas, plus the Plan, Layers, Relationships, Codex interviews and word-finding. Every request tells the AI this is adult fiction, so it can talk about sex scenes, positions, abduction and torture as plot without refusing. If it still refuses, a backup 18+ friendly model answers instead and you get a note. Pick a model that is 18+ friendly (DeepSeek V4.1 Flash is the default through OpenRouter).' },
   { id: 'slow', short: 'Tension, longing, the almost-kiss.', label: 'Slow burn', hint: 'Used for scenes marked Slow burn: tension, longing, lingering looks, the almost-kiss. Starts on Kimi K3.1 Pro through OpenRouter. Flip a scene to Slow burn in the editor while you write.' },
   { id: 'romance', short: 'Confessions, jealousy, aftercare.', label: 'Romance & emotion', hint: 'Used for scenes marked Romance: confessions, jealousy, aftercare and book-boyfriend moments. Needs a model that stays in the moment instead of fading to black. Starts on Aion 3.5 through OpenRouter (GLM 5.4 is a good backup).' },
-  { id: 'spicy', short: 'Explicit scenes for 2 or 3.', label: 'Steamy scenes', hint: 'Switches in by itself for scenes marked Steamy (also for "More intense" in those scenes). Pick an 18+ friendly model. You can flip between Story, Slow burn and Steamy in the editor while you write.' },
+  { id: 'spicy', short: 'Explicit scenes for 2 or 3.', label: 'Steamy scenes', hint: 'Switches in by itself for scenes marked Steamy (also for "More intense" in those scenes). Pick an 18+ friendly model. The ones under 🔓 Uncensored were made not to refuse or tone things down; they are smaller models, so compare the prose on one scene. If your model refuses while writing from beats or with Continue, a backup writes it, and an uncensored one after that. You can flip between Story, Slow burn and Steamy in the editor while you write.' },
   { id: 'group', short: 'Explicit scenes with 4 or more.', label: 'Steamy scenes (4+ characters / group)', hint: 'Takes over from the Steamy model when 4 or more people are in the scene. Asks you who\'s where first (body positions, places in the room) and keeps track of everyone. Automatic uses your Steamy model.' },
   { id: 'action', short: 'Fights, chases and danger.', label: 'Action & fights', hint: 'Used for scenes marked Action: fights, chases, danger, violence. Some models soften or cut violence, so pick one that doesn\'t (Grok, DeepSeek and GLM write it fully). Tracks who\'s where, weapons and injuries. Starts on GLM 5.3 through OpenRouter (DeepSeek V4.1 Flash is a good backup).' },
   { id: 'dark', short: 'Captivity, cruelty, mind games.', label: 'Dark & psychological', hint: 'Used for scenes marked Dark: torture, captivity, cruelty, manipulation, dread. Slow and inside the head, with the cost carried forward. Many models refuse or soften this, so pick one that doesn\'t. Starts on Kimi K3.1 Pro through OpenRouter (GLM is a good backup).' },
@@ -84,20 +84,25 @@ function modelOptions(task) {
   const chosen = alive(s, task, s.tasks[task]) || {};
   const auto = suggestedModel(s, task);
   let html = `<option value="">Automatic${auto ? ` (now: ${esc(providerById(auto.provider).name)} · ${esc(auto.model)})` : ''}</option>`;
+  const first = html; html = '';
+  let uncensored = '';
   PROVIDERS.filter(p => isConnected(p, s)).forEach(p => {
     const models = modelsFor(p, s);
     if (!models.length) return;
     // Models that are best at this job come first, marked ★ and with their badges.
     const rows = models.map(m => ({ m, goods: badgesFor(p, m) })).map(r => ({ ...r, top: bestFor(r.goods, task) }));
     rows.sort((a, b) => (b.top - a.top));
-    html += `<optgroup label="${esc(p.name)}">` + rows.map(({ m, goods, top }) => {
+    const option = ({ m, goods, top }) => {
       const v = `${p.id}::${m.id}`;
       const badges = badgeText(goods);
       const tagText = (m.tags || []).filter(t => t !== 'spicy' || !goods.includes('spicy')).map(t => TAG_LABELS[t]).join(', ');
       return `<option value="${esc(v)}" ${chosen.provider === p.id && chosen.model === m.id ? 'selected' : ''}>${top ? '★ ' : ''}${badges ? badges + ' ' : ''}${esc(m.label)}${tagText ? ' — ' + tagText : ''}</option>`;
-    }).join('') + '</optgroup>';
+    };
+    const [free, rest] = splitUncensored(rows, task);
+    if (free.length) uncensored += `<optgroup label="🔓 Uncensored, on ${esc(p.name)}">${free.map(option).join('')}</optgroup>`;
+    if (rest.length) html += `<optgroup label="${esc(p.name)}">${rest.map(option).join('')}</optgroup>`;
   });
-  return html;
+  return first + uncensored + html;
 }
 
 function providerCard(p) {

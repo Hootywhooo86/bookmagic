@@ -9,11 +9,11 @@ import { watchSelection, closeRedo, tighten, rangeText } from './redo.js';
 import { checkPanel, handleCheckClick } from './check.js';
 import { findScene, findChapter, newScene, newAct, htmlToText, countWords, SCENE_STATUSES, CODEX_TYPES, allScenes, specialOf } from './store.js';
 import { highlightEditor, clearHighlights, mentionsIn, countMentions } from './codex.js';
-import { streamText, completeText, parseJsonLoose, pickModel } from './ai.js';
+import { streamText, writeOrBackup, completeText, parseJsonLoose, pickModel } from './ai.js';
 import { sceneCast, isGroupScene, GROUP_SIZE, continuePrompt, beatsPrompt, rewritePrompt, summaryPrompt, REWRITE_MODES, BRACKET_RE, bracketPrompt, polishScenePrompt, fixBatchPrompt, sayAskPrompt, sayWritePrompt, wordPrompt, handoffBlock } from './prompts.js';
 import { uid } from './store.js';
 import { quickCheck, deepCheckPrompt, compare } from './voice.js';
-import { providerById, PROVIDERS, modelsFor, isConnected, TAG_LABELS, badgesFor, badgeText, bestFor } from './providers.js';
+import { providerById, PROVIDERS, modelsFor, isConnected, TAG_LABELS, badgesFor, badgeText, bestFor, splitUncensored } from './providers.js';
 import { howBox, handleHowClick } from './help.js';
 import { persistSettings } from './app.js';
 import { sceneVersions } from './drafts.js';
@@ -510,19 +510,23 @@ function modelChoices(task) {
   const chosen = s.tasks[task] || {};
   const label = pk => pk ? `${esc(pk.model)}` : 'none';
   const auto = task !== 'draft' && !(chosen.provider && chosen.model) ? pickModel(s, task) : null;
-  let html = `<option value="">Automatic${auto ? ` (${label(auto)})` : ''}</option>`;
+  const first = `<option value="">Automatic${auto ? ` (${label(auto)})` : ''}</option>`;
+  let html = '', uncensored = '';
   PROVIDERS.filter(p => isConnected(p, s)).forEach(p => {
     const models = modelsFor(p, s);
     if (!models.length) return;
     const rows = models.map(m => ({ m, goods: badgesFor(p, m) })).map(r => ({ ...r, top: bestFor(r.goods, task) }));
     rows.sort((a, b) => b.top - a.top);
-    html += `<optgroup label="${esc(p.name)}">` + rows.map(({ m, goods, top }) => {
+    const option = ({ m, goods, top }) => {
       const v = `${p.id}::${m.id}`;
       const badges = badgeText(goods) || (m.tags?.includes('spicy') ? '🔞' : '');
       return `<option value="${esc(v)}" ${chosen.provider === p.id && chosen.model === m.id ? 'selected' : ''}>${top ? '★ ' : ''}${badges ? badges + ' ' : ''}${esc(m.label)}</option>`;
-    }).join('') + '</optgroup>';
+    };
+    const [free, rest] = splitUncensored(rows, task);
+    if (free.length) uncensored += `<optgroup label="🔓 Uncensored, on ${esc(p.name)}">${free.map(option).join('')}</optgroup>`;
+    if (rest.length) html += `<optgroup label="${esc(p.name)}">${rest.map(option).join('')}</optgroup>`;
   });
-  return html;
+  return first + uncensored + html;
 }
 
 // Who's where: for group scenes, where each person is and how their bodies are placed.
@@ -823,10 +827,21 @@ async function runStream(mode, prompt, task = sceneTask(), opts = {}) {
   renderPanel();
   $('#ai-out')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   try {
-    for await (const t of streamText({ settings: state.settings, task, action: mode, ...prompt, signal: W.abort.signal, onPick: k => { if (W?.writer && k) W.writer.model = k.model; } })) {
-      W.output += t;
-      const box = $('#ai-text');
-      if (box) { box.innerHTML = paras(W.output); box.scrollTop = box.scrollHeight; }
+    const request = { settings: state.settings, task, action: mode, ...prompt, signal: W.abort.signal };
+    const show = () => { const box = $('#ai-text'); if (box) { box.innerHTML = paras(W.output); box.scrollTop = box.scrollHeight; } };
+    if ((task === 'spicy' || task === 'group') && (mode === 'continue' || mode === 'beats')) {
+      // Steamy writing: if the AI refuses, a backup writes it, then an uncensored one.
+      const mine = W.abort;
+      const live = () => W?.abort === mine;
+      const r = await writeOrBackup(request, {
+        words: 250,
+        onText: t => { if (live()) { W.output = t; show(); } },
+        onSwitch: (from, to) => { if (live()) toast(`${from.model} would not write this, so ${to.model} is writing it.`); },
+      });
+      if (live() && W.writer && r.pick) W.writer.model = r.pick.model;
+      if (r.refused && live()) toast('No connected AI would write this. Pick one under 🔓 Uncensored for Steamy scenes in AI settings.', 'error');
+    } else {
+      for await (const t of streamText({ ...request, onPick: k => { if (W?.writer && k) W.writer.model = k.model; } })) { W.output += t; show(); }
     }
   } catch (e) {
     toast(e.message, 'error');
