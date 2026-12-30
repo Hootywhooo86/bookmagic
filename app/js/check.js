@@ -6,7 +6,7 @@ import { state, esc, touch, toast, project } from './app.js';
 import { allScenes, findScene, findChapter, htmlToText, countWords, uid } from './store.js';
 import { completeJson } from './ai.js';
 import { checkPrompt, looseEndsPrompt, SLIP_KINDS } from './prompts.js';
-import { readerFor, providerById, modelsFor } from './providers.js';
+import { alive, readerFor, providerById, modelsFor } from './providers.js';
 import { fold } from './fold.js';
 
 const PIECE = 24000;         // characters per request: a long chapter goes in parts
@@ -141,7 +141,7 @@ function writersOf(p, ids) {
 }
 function readerPick(writers) {
   const t = state.settings.tasks.check;
-  return t?.provider && t.model ? { provider: t.provider, model: t.model } : readerFor(state.settings, writers);
+  return t?.provider && t.model ? alive(state.settings, 'check', { provider: t.provider, model: t.model }) : readerFor(state.settings, writers);
 }
 
 let prices = null; // OpenRouter's public price list: model id -> dollars per token

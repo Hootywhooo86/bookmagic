@@ -174,7 +174,7 @@ const DEFAULT_SETTINGS = {
     slow: { provider: '', model: '' },
     group: { provider: '', model: '' },
     action: { provider: '', model: '' },
-    romance: { provider: '', model: '' }, // confessions, jealousy, aftercare; empty = Hermes 4 405B on OpenRouter
+    romance: { provider: '', model: '' }, // confessions, jealousy, aftercare; empty = Aion 3.5 on OpenRouter
     polish: { provider: '', model: '' },  // final line edit; empty = GLM 5.4 on OpenRouter
     memory: { provider: '', model: '' },  // scene summaries and recaps; empty = DeepSeek V4.1 Flash on OpenRouter
     taste: { provider: '', model: '' },   // style coach: reads books you love; empty = Kimi K3.1 Pro on OpenRouter, else chat

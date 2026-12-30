@@ -69,15 +69,17 @@ export function goalLine(p) {
 }
 
 // ---- toasts ----
-export function toast(msg, kind = 'info') {
+// more: { ms: how long it stays, link: { href, label } }
+export function toast(msg, kind = 'info', { ms = kind === 'error' ? 7000 : 3000, link } = {}) {
   let box = $('#toasts');
   if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.append(box); }
   const t = document.createElement('div');
   t.className = 'toast ' + kind;
   t.textContent = msg;
+  if (link) { const a = document.createElement('a'); a.href = link.href; a.textContent = link.label; t.append(' ', a); }
   box.append(t);
-  setTimeout(() => t.classList.add('out'), kind === 'error' ? 7000 : 3000);
-  setTimeout(() => t.remove(), kind === 'error' ? 7600 : 3600);
+  setTimeout(() => t.classList.add('out'), ms);
+  setTimeout(() => t.remove(), ms + 600);
 }
 
 export function go(hash) { if (location.hash !== hash) location.hash = hash; else window.dispatchEvent(new HashChangeEvent('hashchange')); }

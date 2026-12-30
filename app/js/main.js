@@ -2,7 +2,7 @@ import { state, boot, $, esc, project, go, goalLine, fmt, ago, addProject, remov
 import { newProject, projectWords, allScenes, uid } from './store.js';
 import { sampleProject } from './sample.js';
 import { renderSettings } from './settings.js';
-import { providerById, modelsFor } from './providers.js';
+import { modelName } from './providers.js';
 import { renderWrite, leaveWrite } from './write.js';
 import { renderPlan } from './plan.js';
 import { renderCodex } from './codexview.js';
@@ -332,7 +332,8 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', route);
 // A planning AI refused, so a backup answered instead (ai.js). Say so once, plainly.
 window.addEventListener('bm-ai-switched', e => {
-  const name = pk => { const p = providerById(pk.provider); const m = p && modelsFor(p, state.settings).find(m => m.id === pk.model); return (m?.label || pk.model).replace(/\s*\(.*\)$/, ''); };
+  const name = pk => modelName(state.settings, pk);
+  if (e.detail.reason === 'gone') { toast(`${name(e.detail.from)} has been switched off by its provider, so ${name(e.detail.to)} is doing this job now.`, 'info', { ms: 12000, link: { href: '#/settings', label: 'Pick a different one' } }); return; }
   if (e.detail.reason === 'unreadable') { toast(`${name(e.detail.from)} didn't send back a usable answer, so ${name(e.detail.to)} is trying now.`); return; }
   toast(`${name(e.detail.from)} wouldn't answer that, so ${name(e.detail.to)} answered instead. To skip this, pick an 18+ friendly model for Chat & brainstorming in AI settings.`);
 });

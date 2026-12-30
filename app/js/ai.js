@@ -1,5 +1,5 @@
 // Talks to AI providers straight from the browser, with the writer's own key.
-import { providerById, baseUrlFor, suggestedModel, PROVIDERS, isConnected, modelsFor } from './providers.js';
+import { providerById, baseUrlFor, chosenModel, alive, isGone, markGone, standInFor, PROVIDERS, isConnected, modelsFor } from './providers.js';
 import { recordCost } from './costs.js';
 import { countWords } from './store.js';
 
@@ -21,10 +21,13 @@ function networkHint(provider) {
 
 // Resolve which provider+model to use for a task ('draft' | 'chat' | 'voice').
 export function pickModel(settings, task) {
-  const t = settings.tasks[task];
-  if (t && t.provider && t.model) return t;
-  return suggestedModel(settings, task);
+  return alive(settings, task, chosenModel(settings, task));
 }
+
+// Did the provider say this model doesn't exist (any more)? Not when the author's own account settings rule it out.
+const GONE = /no longer (?:available|supported)|no provider serves|no endpoints found for|not a valid model|(?:has been|was|is) (?:retired|deprecated|decommissioned|discontinued)|model[^.]{0,80}(?:not found|does ?n[o']t exist|not exist)/i;
+const ACCOUNT_RULE = /data policy|privacy|guardrail|allowed providers|ignored|that support|do not have access/i;
+const saysGone = (status, text) => !ACCOUNT_RULE.test(text) && (status === 404 || status === 410 || (status === 400 && GONE.test(text)));
 
 async function* readSse(res) {
   const reader = res.body.getReader();
@@ -68,13 +71,13 @@ export function looksLikeRefusal(text) {
 }
 
 // A backup for planning jobs when the chosen AI refuses: an 18+ friendly model on a connected provider.
-const BACKUP_ORDER = ['z-ai/glm-5.4', 'deepseek/deepseek-v4.1-flash', 'x-ai/grok-4.7', 'nousresearch/hermes-4-405b', 'z-ai/glm-5.3'];
+const BACKUP_ORDER = ['z-ai/glm-5.4', 'deepseek/deepseek-v4.1-flash', 'x-ai/grok-4.7', 'aion-labs/aion-3.5', 'z-ai/glm-5.3'];
 export function backupPick(settings, current) {
   const same = m => current && m === current.model;
   const or = providerById('openrouter');
   if (or && isConnected(or, settings)) {
     const live = settings.providers.openrouter?.liveModels;
-    const id = BACKUP_ORDER.find(id => !same(id) && (!live || !live.length || live.includes(id)));
+    const id = BACKUP_ORDER.find(id => !same(id) && !isGone({ provider: 'openrouter', model: id }) && (!live || !live.length || live.includes(id)));
     if (id) return { provider: 'openrouter', model: id };
   }
   for (const p of PROVIDERS) {
@@ -85,20 +88,53 @@ export function backupPick(settings, current) {
   return null;
 }
 
-// reason: 'refused' (it wouldn't answer) or 'unreadable' (no usable answer came back).
-function announceSwitch(from, to, reason = 'refused') {
-  try { globalThis.dispatchEvent?.(new CustomEvent('bm-ai-switched', { detail: { from, to, reason } })); } catch {}
+// reason: 'refused' (it wouldn't answer), 'unreadable' (no usable answer came back) or 'gone' (the model was switched off).
+function announceSwitch(from, to, reason = 'refused', task = '') {
+  try { globalThis.dispatchEvent?.(new CustomEvent('bm-ai-switched', { detail: { from, to, reason, task } })); } catch {}
+}
+// A stand-in is announced once for each job, not for every scene.
+const told = new Set();
+function announceGone(from, to, task) {
+  const key = [from.model, to.model, task].join('|');
+  if (told.has(key)) return;
+  told.add(key);
+  announceSwitch(from, to, 'gone', task);
+}
+
+// One request. If the model turns out to be switched off, the next best one for the job writes instead.
+// opts.onPick(pick): which model is really answering. opts.exact: only this model (the "Test" button).
+async function* streamLive(opts) {
+  const { settings, task } = opts;
+  if (opts.exact) { yield* streamOnce(opts); return; }
+  const wanted = opts.pick || chosenModel(settings, task);
+  let pick = alive(settings, task, wanted);
+  if (pick && pick.model !== wanted.model) announceGone(wanted, pick, task);
+  for (let tries = 0; ; tries++) {
+    opts.onPick?.(pick);
+    let any = false;
+    try {
+      for await (const t of streamOnce({ ...opts, pick })) { any = true; yield t; }
+      return;
+    } catch (e) {
+      if (!e.gone || any || tries >= 4 || opts.signal?.aborted) throw e;
+      markGone(pick);
+      const next = standInFor(settings, task, pick);
+      if (!next) throw e;
+      announceGone(pick, next, task);
+      pick = next;
+    }
+  }
 }
 
 export async function* streamText(opts) {
   const { settings, task } = opts;
   // Planning jobs: hold the first few hundred characters, and if the AI refused, ask the backup instead.
   // A call with its own fixed pick (the "Test" button) is left alone.
-  if (!PLANNING_TASKS.has(task) || opts.pick) { yield* streamOnce(opts); return; }
-  const first = pickModel(settings, task);
+  if (!PLANNING_TASKS.has(task) || opts.pick) { yield* streamLive(opts); return; }
+  let first = pickModel(settings, task);
   let head = '';
   let refused = false;
-  const it = streamOnce(opts);
+  const it = streamLive({ ...opts, onPick: p => { first = p; opts.onPick?.(p); } });
   try {
     for (;;) {
       const { value, done } = await it.next();
@@ -117,14 +153,14 @@ export async function* streamText(opts) {
   }
   const backup = opts.signal?.aborted ? null : backupPick(settings, first);
   if (!backup) {
-    if (refused) throw new AiError('The AI declined this request. Pick an 18+ friendly model for Chat & brainstorming in AI settings (DeepSeek, GLM, Grok and Hermes through OpenRouter all work).');
+    if (refused) throw new AiError('The AI declined this request. Pick an 18+ friendly model for Chat & brainstorming in AI settings (DeepSeek, GLM, Grok and Aion through OpenRouter all work).');
     if (head) yield head;
     yield* it;
     return;
   }
   try { await it.return?.(); } catch {}
   announceSwitch(first, backup);
-  yield* streamOnce({ ...opts, pick: backup });
+  yield* streamLive({ ...opts, pick: backup });
 }
 
 const MIN_ROOM = 16000;
@@ -202,7 +238,10 @@ async function* streamOnce(opts) {
     if (e.name === 'AbortError') return;
     throw new AiError(networkHint(provider));
   }
-  if (!res.ok) throw new AiError(explain(res.status, await res.text(), provider));
+  if (!res.ok) {
+    const body = await res.text();
+    throw Object.assign(new AiError(explain(res.status, body, provider)), { gone: saysGone(res.status, body) });
+  }
 
   // What this call used, for the credit tracker in Account. OpenRouter reports the exact cost.
   const usage = { in: 0, out: 0, cost: null, exact: false };
@@ -220,7 +259,7 @@ async function* streamOnce(opts) {
         else if (j.type === 'message_delta' && j.delta?.stop_reason) opts.onStop?.(j.delta.stop_reason === 'max_tokens' ? 'length' : j.delta.stop_reason);
         else if (j.type === 'error') throw new AiError(j.error?.message || 'Claude stopped with an error.');
       } else {
-        if (j.error) throw new AiError(j.error.message || 'The provider stopped with an error.');
+        if (j.error) throw Object.assign(new AiError(j.error.message || 'The provider stopped with an error.'), { gone: saysGone(Number(j.error.code), j.error.message || '') });
         if (j.usage) {
           usage.in = j.usage.prompt_tokens || usage.in; usage.out = j.usage.completion_tokens || usage.out; usage.exact = true;
           if (typeof j.usage.cost === 'number') usage.cost = j.usage.cost;
@@ -251,25 +290,26 @@ export async function completeText(opts) {
  * Returns { out, cut, refused, pick }: cut means it ran out of room, refused means nobody would write it.
  */
 export async function writeOrBackup(opts, { words = 300, onText, onSwitch } = {}) {
+  let used = pickModel(opts.settings, opts.task); // the model that is really writing
   const run = async pick => {
     let out = '', cut = false;
-    for await (const t of streamText({ ...opts, ...(pick ? { pick } : {}), onStop: r => { if (r === 'length') cut = true; } })) { out += t; onText?.(out); }
+    for await (const t of streamText({ ...opts, ...(pick ? { pick } : {}), onPick: p => { used = p; }, onStop: r => { if (r === 'length') cut = true; } })) { out += t; onText?.(out); }
     return { out, cut };
   };
   const refused = out => !opts.signal?.aborted && countWords(out) < Math.max(40, Math.min(150, words / 3)) && looksLikeRefusal(out);
-  const first = pickModel(opts.settings, opts.task);
   try {
     const r = await run();
-    if (!refused(r.out)) return { ...r, refused: false, pick: first };
+    if (!refused(r.out)) return { ...r, refused: false, pick: used };
   } catch (e) {
     if (!(e instanceof AiError) || !/declined|refus/i.test(e.message)) throw e;
   }
   onText?.('');
+  const first = used;
   const backup = backupPick(opts.settings, first);
   if (!backup) return { out: '', cut: false, refused: true, pick: first };
   onSwitch?.(first, backup);
   const r = await run(backup);
-  return refused(r.out) ? { out: '', cut: false, refused: true, pick: backup } : { ...r, refused: false, pick: backup };
+  return refused(r.out) ? { out: '', cut: false, refused: true, pick: used } : { ...r, refused: false, pick: used };
 }
 
 // Ask the provider which models this key can use.
@@ -371,6 +411,7 @@ export function readJson(text, key) {
  * Returns { value, cut, pick }: cut means the reply stopped early and only its finished part was kept.
  */
 export async function completeJson(opts, key, what) {
+  let used = opts.pick || pickModel(opts.settings, opts.task); // the model that is really answering
   const run = async pick => {
     let stop = '';
     let out = '';
@@ -378,7 +419,7 @@ export async function completeJson(opts, key, what) {
       out = await completeText({
         effort: 'low', ...opts, ...(pick ? { pick } : {}),
         maxTokens: Math.max(32000, opts.maxTokens || 0), fallbackTokens: opts.maxTokens || 4000,
-        onStop: r => { stop = r; },
+        onStop: r => { stop = r; }, onPick: p => { used = p; },
       });
     } catch (e) {
       if (!(e instanceof AiError) || !/declined|refus/i.test(e.message)) throw e;
@@ -387,14 +428,14 @@ export async function completeJson(opts, key, what) {
     const got = readJson(out, key);
     return { got, stop, out };
   };
-  const first = opts.pick || pickModel(opts.settings, opts.task);
   let r = await run(null);
+  const first = used;
   if (r.got) return { ...r.got, pick: first };
   const backup = opts.signal?.aborted ? null : 'backup' in opts ? opts.backup : backupPick(opts.settings, first);
   if (backup) {
     announceSwitch(first, backup, 'unreadable');
     r = await run(backup);
-    if (r.got) return { ...r.got, pick: backup };
+    if (r.got) return { ...r.got, pick: used };
   }
   const why = r.stop === 'length' ? 'it ran out of room before finishing' : r.stop === 'refused' ? 'it declined' : !r.out.trim() ? 'the reply was empty' : looksLikeRefusal(r.out) ? 'it declined' : 'the reply was not in a form the app can read';
   const names = [first, backup].filter(Boolean).map(x => x.model).join(', then ');
