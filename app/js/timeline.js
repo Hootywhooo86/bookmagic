@@ -227,6 +227,8 @@ export function timelineBlock(p, chapterId, focus = null) {
 // Love moments the planner added itself are left out of planning, so a rebuild plans them afresh.
 export const rankedTimeline = (p, { all = false } = {}) => rank(ensureTimeline(p)).filter(e => all || !e.loveAuto);
 export { syncKnows };
+/** Put moments the author said yes to in the timeline. items: see extractPrompt. */
+export function addMoments(p, items) { ensureTimeline(p); ensureRel(p); addItems(p, cleanItems(items), [...p.timeline]); syncKnows(p); }
 
 // Moments the author has not put in a chapter. A scene can't look them up by chapter, so the writer gets them as a list.
 export const unplacedMoments = p => rankedTimeline(p).filter(e => !placeOf(p, e)).map(e => `- ${e.text}`).join('\n');

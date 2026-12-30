@@ -10,8 +10,9 @@ import { completeJson, pickModel } from './ai.js';
 import { bookSystem } from './prompts.js';
 import { ensureLayers } from './couples.js';
 import { fold, openFold } from './fold.js';
+import { fitButton, handleFitClick } from './woven.js';
 
-const KINDS = ['Villain', 'Outside threat', 'Mystery or secret', 'Family', 'Rival', 'Work, school or sport', 'Something else'];
+export const KINDS = ['Villain', 'Outside threat', 'Mystery or secret', 'Family', 'Rival', 'Work, school or sport', 'Something else'];
 const A = () => (state.ui.arcs ||= { ideas: {} });
 const chars = p => p.codex.filter(e => e.type === 'character');
 const people = (p, a) => a.who.map(id => p.codex.find(e => e.id === id)).filter(Boolean);
@@ -123,7 +124,7 @@ function arcCard(p, a) {
           <ol class="arc-points">${a.points.map((x, i) => `<li><textarea class="field" rows="2" data-arc-in="point" ${at} data-pt="${x.id}" aria-label="Plot point ${i + 1}">${esc(x.text)}</textarea>
             <span class="arc-move"><button data-arc="up" ${at} data-pt="${x.id}" ${i ? '' : 'disabled'} title="Earlier" aria-label="Move earlier">↑</button><button data-arc="down" ${at} data-pt="${x.id}" ${i < a.points.length - 1 ? '' : 'disabled'} title="Later" aria-label="Move later">↓</button><button class="x" data-arc="del-point" ${at} data-pt="${x.id}" title="Remove" aria-label="Remove this plot point">✕</button></span></li>`).join('')}</ol>
           <form class="setup-add" data-arc-form="point" ${at}><input class="field sm" name="v" placeholder="Add a plot point, e.g. Victor buys the house next door" aria-label="Add a plot point"><button class="btn btn-outline sm">Add</button></form>
-          <div class="row-actions"><button class="btn btn-gold sm" data-arc="suggest" ${at} ${s.busy ? 'disabled' : ''}>${s.busy === a.id ? 'Thinking of plot points…' : 'Suggest plot points'}</button></div>
+          <div class="row-actions"><button class="btn btn-gold sm" data-arc="suggest" ${at} ${s.busy ? 'disabled' : ''}>${s.busy === a.id ? 'Thinking of plot points…' : 'Suggest plot points'}</button>${filled(a) ? fitButton(p, `arc:${a.id}`) : ''}</div>
           ${ideas.length ? `<div class="arc-ideas"><div class="row-between"><span class="lbl">Ideas. Add the ones you like</span><span><button class="link-btn small" data-arc="use-all" ${at}>Add all</button> <button class="link-btn small" data-arc="no-ideas" ${at}>Dismiss</button></span></div>
             ${ideas.map((x, i) => `<div class="conn-beat"><div class="grow"><div>${esc(x.text)}</div>${x.why ? `<div class="small muted">${esc(x.why)}</div>` : ''}</div><button class="link-btn small" data-arc="use" ${at} data-i="${i}">+ Add</button></div>`).join('')}</div>` : ''}
         </div>
@@ -137,7 +138,7 @@ export function arcsView(p) {
   return `
     <section class="velvet card arcs" id="arcs" ${fold('layers-arcs')}>
       <h2 class="display sm">Villain arcs and other storylines</h2>
-      <p class="muted small">Everything that is not a love story: the villain, a threat, a secret, family trouble. Write each one in your own words. When you build your plan, its plot points come from here. Saved as you type.</p>
+      <p class="muted small">Everything that is not a love story: the villain, a threat, a secret, family trouble. Write each one in your own words. When you build your plan, its plot points come from here. Finished one, or thought of more, after your plan was built? Press <b>Fit this into my plan</b> and you see which chapters it belongs in. Saved as you type.</p>
       ${arcs.map(a => arcCard(p, a)).join('')}
       <div class="row-actions">
         ${lone.map(e => `<button class="btn btn-outline sm" data-arc="new" data-who="${e.id}">+ ${esc(e.name)}'s arc</button>`).join('')}
@@ -152,6 +153,7 @@ const arcOf = (p, el) => arcsOf(p).find(a => a.id === el.dataset.id);
 const addPoint = (a, text) => a.points.push({ id: uid(), text });
 
 export function handleArcClick(e, p, context, rerender) {
+  if (handleFitClick(e, p)) return true;
   const b = e.target.closest('[data-arc]');
   if (!b) return false;
   const op = b.dataset.arc, a = arcOf(p, b), s = A();

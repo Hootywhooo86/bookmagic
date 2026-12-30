@@ -9,6 +9,7 @@ import { rolesFor, ROLES, roleLabel } from './roles.js';
 import { extrasBox, extrasClick } from './coach.js';
 import { povStyle } from './pov.js';
 import { fold } from './fold.js';
+import { fitButton, handleFitClick } from './woven.js';
 
 
 export function renderCodex(main, p, entryId) {
@@ -68,6 +69,7 @@ export function renderCodex(main, p, entryId) {
     if (entry && ['name', 'aliases'].includes(e.target.dataset.f)) renderCodex(main, p, entry.id);
   };
   main.onclick = e => {
+    if (handleFitClick(e, p)) return;
     const iv = e.target.closest('[data-iv]');
     if (iv && entry) { e.preventDefault(); return ivClick(iv, p, entry, () => renderCodex(main, p, entry.id)); }
     const sr = e.target.closest('[data-set-role]');
@@ -177,6 +179,7 @@ function entryEditor(p, e) {
       ${p.seriesId ? `<label class="check small"><input type="checkbox" data-f="shared" ${e.shared ? 'checked' : ''}> Share with every book in the series <span class="muted">(changes here show up in the other books)</span></label>` : ''}
       <label class="lbl">Notes</label>
       <textarea class="field" rows="6" data-f="description" placeholder="Who or what is this? Appearance, history, secrets. The AI reads this when ${esc(e.name)} is in a scene.">${esc(e.description)}</textarea>
+      ${fitButton(p, `codex:${e.id}`)}
       ${isChar ? `
       <div class="velvet card voice-box" ${fold('entry-voice')}>
         <div class="eyebrow label">Voice</div>
