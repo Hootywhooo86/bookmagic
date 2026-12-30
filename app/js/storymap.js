@@ -23,6 +23,7 @@ import { addCouple, dropAutoSteps, endWishes, fixedSteps, hasPlan } from './coup
 import { KINDS as ENDS, dropOldChapterLinks, endOf } from './ends.js';
 import { bookParts } from './split.js';
 import { LOVE_RULES, applyLove, cleanStep, connectLove, handleLoveClick, handleLoveInput, loveView, wishesForPlanning, missingLoveAsk, rowOf } from './love.js';
+import { star } from './must.js';
 import { fold, openFold } from './fold.js';
 import { planMade, printsOf } from './woven.js';
 import { povIdFor, tellerOf } from './pov.js';
@@ -368,7 +369,7 @@ export function storyMap(p) {
       <div class="row-between"><h2 class="display sm">Story map</h2>${p.planBuilt ? '<span class="muted small">✎ Edit anything below; it saves as you type</span>' : ''}</div>
       <div class="sm-grid">
         <div>
-          <label class="lbl">What's your book about?</label>
+          <label class="lbl"><span>What's your book about? ${star('story')}</span></label>
           <textarea class="field" rows="6" data-book="premise" placeholder="Write it however it comes out. Who she is, who the guys are, what goes wrong, how it ends.">${esc(p.premise)}</textarea>
         </div>
         <div>

@@ -101,8 +101,8 @@ function panel() {
     el.innerHTML = `
       <div class="modal velvet ap" role="dialog" aria-label="Is your full plan done?">
         <div class="row-between"><h2 class="display sm">Is your full plan done?</h2><button class="btn-ghost label" data-ap="close">Close</button></div>
-        <p>Your book is written from your plan: everything below. Whatever is missing, the AI has to make up.</p>
-        ${planCheckList(a.p)}
+        <p>Your book is written from your plan. Whatever is missing, the AI has to make up.</p>
+        ${planCheckList(a.p, a.scope === 'chapter' ? allScenes(a.p).find(x => x.scene.id === a.sceneId).chapter.id : '')}
         <p class="small"><b>${t.todo.length} scene${t.todo.length === 1 ? '' : 's'}</b> will be written.${t.written.length ? ` ${t.written.length} already have text and are left alone.` : ''}</p>
         ${whatToWrite(a)}
         <label class="lbl" for="ap-pause">Stop so I can read and change things</label>
@@ -166,7 +166,7 @@ async function onClick(e) {
   const el = document.getElementById('ap-panel');
   if (!a) return;
   if (e.target === el && !a.running) { AP = null; return panel(); }
-  if (e.target.closest('.plan-check a')) { AP = null; return panel(); } // the link itself opens the page
+  if (e.target.closest('.plan-check a, .plan-needs a')) { AP = null; return panel(); } // the link itself opens the page
   const b = e.target.closest('[data-ap]');
   if (!b) return;
   const op = b.dataset.ap;
