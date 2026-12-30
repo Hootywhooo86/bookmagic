@@ -38,7 +38,7 @@ function flatten(text) {
 }
 const flat = t => flatten(String(t || '')).s.trim();
 const bare = q => flat(q).replace(/^"([^"]*)"$/, '$1');
-function findQuote(text, quote) {
+export function findQuote(text, quote) {
   const { s, at } = flatten(text);
   for (const q of [flat(quote), bare(quote)]) {
     if (!q) continue;
@@ -155,6 +155,14 @@ async function loadPrices() {
     changed();
   } catch { setTimeout(() => { prices = null; }, 60000); }
 }
+function known(pick) {
+  const pr = pick?.provider === 'openrouter' && (prices?.[pick.model] || Object.entries(prices || {}).find(([id]) => pick.model.startsWith(id + '-'))?.[1]);
+  return pr && pr.in >= 0 && pr.out >= 0 ? pr : null;
+}
+/** Dollars per token { in, out }, or null. Looks the list up the first time and fires 'bm-check' when it is in. */
+export function priceOf(pick) { if (pick?.provider === 'openrouter') loadPrices(); return known(pick); }
+/** "Rough cost: 5 to 10 cents" for { low, high } dollars, or why it can't be said. */
+export const costText = (cost, pick) => (cost ? `Rough cost: <b>${cost.high < 0.01 ? money(cost.high) : cost.low < 0.01 ? `up to ${money(cost.high)}` : `${money(cost.low)} to ${money(cost.high)}`}</b>.` : pick.provider === 'openrouter' ? 'The price could not be looked up right now.' : `${esc(providerById(pick.provider).name)} doesn't share its prices here, so check them on their site.`);
 const money = n => (n < 0.01 ? 'under 1 cent' : `$${n.toFixed(2)}`);
 
 let est = null; // the last estimate, kept while nothing changed
@@ -172,9 +180,9 @@ function estimate(p, scope, sceneId, pick, writers) {
     const last = scope === 'book' ? Math.min(BOOK_NOTES_MAX, scenes * 1200) : 0;
     est = { key, pieces: n, words: Math.round(text / 5.6), in: ((around + notes) * n + text + last) / 4, runs: n + (last ? 1 : 0) };
   }
-  const pr = pick?.provider === 'openrouter' && (prices?.[pick.model] || Object.entries(prices || {}).find(([id]) => pick.model.startsWith(id + '-'))?.[1]);
+  const pr = known(pick);
   // Answers are short, but some AIs think a lot first, and thinking is charged too.
-  const cost = pr && pr.in >= 0 && pr.out >= 0 ? { low: est.in * pr.in + est.runs * 1500 * pr.out, high: est.in * 1.15 * pr.in + est.runs * 8000 * pr.out } : null;
+  const cost = pr ? { low: est.in * pr.in + est.runs * 1500 * pr.out, high: est.in * 1.15 * pr.in + est.runs * 8000 * pr.out } : null;
   return { ...est, cost, writers };
 }
 
@@ -340,7 +348,7 @@ function setup(p, scope, sceneId, pick, writers) {
       ${scope === 'book' && some ? `<label class="check small"><input type="checkbox" data-check="skip" ${skipSame ? 'checked' : ''}> Skip scenes that haven't changed since their last check. Untick this if you changed your Codex or plan.</label>` : ''}
       <p class="small">Read by <b>${esc(modelName(pick))}</b> · <a href="#/settings">change</a>${writers.length && !own ? `<br><span class="muted">Not the AI that wrote it (${esc(writers.slice(0, 3).map(w => w.split('/').pop()).join(', '))}).</span>` : ''}</p>
       ${own ? '<p class="small bad">This AI also wrote part of what it will check, and an AI often misses its own mistakes. Pick another one, or Automatic, under Read-through in AI settings.</p>' : ''}
-      ${e.pieces ? `<p class="small" id="check-cost">${scope === 'page' ? '' : `About ${e.words.toLocaleString()} words. `}${e.cost ? `Rough cost: <b>${e.cost.high < 0.01 ? money(e.cost.high) : e.cost.low < 0.01 ? `up to ${money(e.cost.high)}` : `${money(e.cost.low)} to ${money(e.cost.high)}`}</b>.` : pick.provider === 'openrouter' ? 'The price could not be looked up right now.' : `${esc(providerById(pick.provider).name)} doesn't share its prices here, so check them on their site.`}</p>` : ''}
+      ${e.pieces ? `<p class="small" id="check-cost">${scope === 'page' ? '' : `About ${e.words.toLocaleString()} words. `}${costText(e.cost, pick)}</p>` : ''}
       <button class="btn btn-gold sm" data-check="start">Check ${{ page: 'this page', chapter: 'this chapter', book: 'the whole book' }[scope]}</button>`;
 }
 

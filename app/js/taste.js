@@ -4,9 +4,11 @@
 // in your book, in its own words. The original wording is never sent when it writes.
 import { state, $, $$, esc, touch, toast, go } from './app.js';
 import { uid, countWords } from './store.js';
-import { completeText, pickModel, parseJsonLoose } from './ai.js';
+import { completeText, completeJson, pickModel, parseJsonLoose } from './ai.js';
 import { genreText, narrationText } from './setup.js';
 import { ensureStyle } from './style.js';
+import { findQuote } from './check.js';
+import { findState, kindChips, huntBox, huntFindsFor, handleHuntClick, handleHuntInput } from './hunt.js';
 
 export const KINDS = [
   { id: 'body', label: '🫀 Body reaction', hint: 'a flush, a catch of breath, hands, a micro-gesture' },
@@ -20,14 +22,14 @@ export const KINDS = [
   { id: 'rhythm', label: '🎵 Rhythm & pacing', hint: 'short lines, long lines, where it breathes' },
   { id: 'other', label: 'Something else', hint: '' },
 ];
-const kindLabel = id => KINDS.find(k => k.id === id)?.label || id;
+export const kindLabel = id => KINDS.find(k => k.id === id)?.label || id;
 const PAGE_WORDS = 2500;
-const squash = s => String(s || '').replace(/\s+/g, '');
+export const squash = s => String(s || '').replace(/\s+/g, '');
 
 export function ensureMarks(p) { const s = ensureStyle(p); s.marks ||= []; return s.marks; }
 
 // Split a book into paragraphs, then into pages of about 2,500 words.
-function pagesOf(text) {
+export function pagesOf(text) {
   let ps = text.split(/\n\s*\n/).map(x => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
   // PDFs often come out with single line breaks only.
   if (ps.length < countWords(text) / 400) ps = text.split(/\n/).map(x => x.trim()).filter(Boolean);
@@ -41,17 +43,28 @@ function pagesOf(text) {
   return pages.length ? pages : [['(This file has no text.)']];
 }
 
-const pageOfQuote = (pages, quote) => {
+export const pageOfQuote = (pages, quote) => {
   const q = squash(quote).slice(0, 80);
   const i = pages.findIndex(pg => squash(pg.join('')).includes(q));
   return i < 0 ? 0 : i;
 };
 
 // ---------- what the AI writes with ----------
+// It can only follow so many at once, so when there are more, every kind of moment gets its share.
+// In each kind, the ones the author marked by hand go before the ones the AI found, newest first.
+export const LOVE_MAX = 18;
+export function spread(marks, max = LOVE_MAX) {
+  if (marks.length <= max) return marks;
+  const kinds = new Map();
+  [...marks].reverse().sort((a, b) => !!a.auto - !!b.auto).forEach(m => { const k = m.kinds[0] || 'other'; if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(m); });
+  const out = new Set();
+  for (let i = 0; out.size < max; i++) for (const list of kinds.values()) if (list[i] && out.size < max) out.add(list[i]);
+  return marks.filter(m => out.has(m));
+}
 // Technique recipes plus the marked passages themselves (Dan, Dec 17: seeing the author's sentences helps).
 export function tasteBlock(p) {
   const marks = ensureMarks(p);
-  const love = marks.filter(m => !m.dislike && (m.ai || m.note)).slice(-15);
+  const love = spread(marks.filter(m => !m.dislike && (m.ai || m.note)));
   const not = marks.filter(m => m.dislike && (m.ai || m.note)).slice(-8);
   if (!love.length && !not.length) return '';
   const quote = m => `\n  Example they marked: "${m.text.length > 350 ? m.text.slice(0, 350) + '…' : m.text}"`;
@@ -68,7 +81,7 @@ export function tasteBlock(p) {
 export function marksForSheet(p) {
   const marks = ensureMarks(p);
   if (!marks.length) return '';
-  return marks.slice(-25).map(m => `${m.dislike ? 'NOT WANTED' : 'LOVED'} [${m.kinds.map(kindLabel).join(', ')}] "${m.text.slice(0, 500)}"${m.note ? `\n  Author's note: ${m.note}` : ''}${m.ai ? `\n  Technique: ${m.ai.name}: ${m.ai.what}` : ''}`).join('\n');
+  return [...spread(marks.filter(m => !m.dislike)), ...marks.filter(m => m.dislike).slice(-8)].map(m => `${m.dislike ? 'NOT WANTED' : 'LOVED'} [${m.kinds.map(kindLabel).join(', ')}] "${m.text.slice(0, 500)}"${m.note ? `\n  Author's note: ${m.note}` : ''}${m.ai ? `\n  Technique: ${m.ai.name}: ${m.ai.what}` : ''}`).join('\n');
 }
 
 // ---------- AI ----------
@@ -111,26 +124,41 @@ Look closely at what is happening on the page (the body, the thoughts, the gestu
   return m;
 }
 
-async function scanPage(p, src, pageText, kinds, note) {
-  const looking = kinds.length ? kinds.map(kindLabel).join(', ') : 'any moment that makes the characters feel alive, especially body reactions and inner thoughts';
+/**
+ * Moments worth learning from in a piece of an uploaded book. Used for one page and for whole books (hunt.js).
+ * Returns { finds, pick }: pick is the AI that answered (the backup may have stepped in).
+ */
+export async function findMoments(p, src, text, kinds, note, { max = 6, pick, signal, whole = false } = {}) {
+  const list = KINDS.filter(k => kinds.includes(k.id));
+  const looking = list.length ? list.map(k => `\n- "${k.id}": ${k.label.replace(/^\S+\s/, '')} (${k.hint})`).join('') : ' any moment that makes the characters feel alive, especially body reactions and inner thoughts';
   const loved = ensureMarks(p).filter(m => !m.dislike && m.ai).slice(-6).map(m => `- ${m.ai.name}`).join('\n');
-  const j = await ask(p, `${bookLine(p)}
+  const { value, pick: used } = await completeJson({
+    settings: state.settings, task: 'taste', action: whole ? 'find moments' : 'style coach', job: 'Style coach', maxTokens: 6000, system: COACH, signal, ...(pick ? { pick } : {}),
+    messages: [{ role: 'user', content: `${bookLine(p)}
 
-The author is reading "${src.name}" to learn the style they love. Find up to 6 short passages (one to four sentences each) on this page that are strong examples of: ${looking}.${note ? `\nWhat they're after, in their words: ${note}` : ''}${loved ? `\nThey have already marked techniques like:\n${loved}\nLook for these and for things that work in a similar way.` : ''}
+The author is reading "${src.name}" to learn the style they love. Find up to ${max} short passages (one to four sentences each) in the text below that are strong examples of: ${looking}${note ? `\nWhat they're after, in their words: ${note}` : ''}${loved ? `\nThey have already marked techniques like:\n${loved}\nLook for these and for things that work in a similar way.` : ''}
 
-Copy each passage EXACTLY as it appears, character for character, so it can be found on the page.
+Only pick passages a writer could really learn from. Fewer is fine, and an empty list is fine. Skip title pages, copyright, contents, dedications and adverts. Mix the kinds when the text has good examples of several.
+Copy each passage EXACTLY as it appears, character for character, so it can be found in the book.
 
-THE PAGE:
+THE TEXT:
 """
-${pageText}
+${text}
 """
 
-Return JSON: {"finds":[{"quote":"exact text","kind":"one of ${KINDS.map(k => k.id).join('|')}", ${SHAPE.replace(/\n/g, ' ')}}]}`, 4000);
-  const hay = squash(pageText);
-  return (j.finds || []).filter(f => f.quote && hay.includes(squash(f.quote).slice(0, 60))).map(f => ({
-    id: uid(), quote: f.quote, kind: KINDS.some(k => k.id === f.kind) ? f.kind : 'other',
-    ai: { name: f.name || 'Technique', term: f.term || '', what: f.what || '', why: f.why || '', how: Array.isArray(f.how) ? f.how.slice(0, 6) : [], avoid: f.avoid || '', example: f.example || '' },
-  }));
+Return JSON: {"finds":[{"quote":"exact text","kind":"one of ${(list.length ? list : KINDS).map(k => k.id).join('|')}","score":1 to 10 for how strong an example it is, ${SHAPE.replace(/\n/g, ' ')}}]}` }],
+  }, 'finds', whole ? `the moments in part of ${src.name}` : 'the moments on this page');
+  const finds = [];
+  for (const f of Array.isArray(value.finds) ? value.finds : []) {
+    // Take the words from the book itself, so a changed quote mark can't lose the place. Not in the book: leave it out.
+    const at = f?.quote && findQuote(text, f.quote);
+    if (!at) continue;
+    const kind = KINDS.some(k => k.id === f.kind) ? f.kind : 'other';
+    if (list.length && !kinds.includes(kind)) continue;
+    finds.push({ id: uid(), quote: text.slice(at.from, at.to), kind, score: Math.max(1, Math.min(10, +f.score || 5)),
+      ai: { name: f.name || 'Technique', term: f.term || '', what: f.what || '', why: f.why || '', how: Array.isArray(f.how) ? f.how.slice(0, 6) : [], avoid: f.avoid || '', example: f.example || '' } });
+  }
+  return { finds, pick: used };
 }
 
 // ---------- shared card ----------
@@ -161,7 +189,7 @@ export async function handleMarkClick(e, p, rerender) {
   if (!b) return false;
   const marks = ensureMarks(p);
   const m = marks.find(x => x.id === b.dataset.id);
-  if (b.dataset.t === 'del' && m) { ensureStyle(p).marks = marks.filter(x => x !== m); touch(p); rerender(); return true; }
+  if (b.dataset.t === 'del' && m) { marks.splice(marks.indexOf(m), 1); touch(p); rerender(); return true; }
   if (b.dataset.t === 'explain' && m) {
     if (!pickModel(state.settings, 'taste')) { toast('Connect an AI first, in AI settings.', 'error'); return true; }
     b.disabled = true; b.textContent = 'Looking closely…';
@@ -180,12 +208,12 @@ export function renderReader(main, p, sourceId) {
   const pages = pagesOf(src.text);
   state.ui.tastePage ||= {};
   let page = Math.min(state.ui.tastePage[src.id] ?? src.page ?? 0, pages.length - 1);
-  state.ui.tasteFind ||= { kinds: ['body', 'thought'], note: '' };
-  const find = state.ui.tasteFind;
+  const find = findState();
   let finds = state.ui.tasteFinds?.src === src.id && state.ui.tasteFinds.page === page ? state.ui.tasteFinds.list : [];
 
   const mine = () => marks.filter(m => m.sourceId === src.id);
   const draw = () => {
+    const scrolled = $('.reader-side')?.scrollTop || 0;
     finds = state.ui.tasteFinds?.src === src.id && state.ui.tasteFinds.page === page ? state.ui.tasteFinds.list : [];
     main.innerHTML = `
     <div class="reader-page">
@@ -215,10 +243,10 @@ export function renderReader(main, p, sourceId) {
         </section>
         <section class="velvet card">
           <h2 class="display sm">Let the AI look too</h2>
-          <p class="muted small">It reads this page and points out moments like the ones you love. Keep the ones that feel right.</p>
-          <div class="kind-chips">${KINDS.filter(k => k.id !== 'other').map(k => `<button class="chip-btn ${find.kinds.includes(k.id) ? 'on' : ''}" data-r="fk" data-k="${k.id}" title="${esc(k.hint)}">${k.label}</button>`).join('')}</div>
-          <input class="field" id="find-note" placeholder="Anything else, in your words (optional)" value="${esc(find.note)}">
-          <button class="btn btn-gold sm" data-r="scan">Find moments on this page</button>
+          <p class="muted small">Pick what you want it to look for. It can read just this page, or go through the whole book and bring back the best moments of each kind. Keep the ones that feel right.</p>
+          ${kindChips()}
+          <input class="field" data-hunt-note placeholder="Anything else, in your words (optional)" value="${esc(find.note)}">
+          <button class="btn btn-outline sm" data-r="scan">Find moments on this page</button>
           <div id="finds">${finds.map(f => `
             <div class="tmark find" data-find="${f.id}">
               <div class="tmark-head"><span class="chip gold">${esc(kindLabel(f.kind))}</span><span class="grow"></span></div>
@@ -226,9 +254,11 @@ export function renderReader(main, p, sourceId) {
               <div class="tmark-ai"><b>${esc(f.ai.name)}</b>${f.ai.term ? ` <span class="muted small">· <i>${esc(f.ai.term)}</i></span>` : ''}<p>${esc(f.ai.what)}</p></div>
               <div class="row-actions"><button class="btn btn-gold sm" data-r="keep" data-id="${f.id}">Yes, I love this</button><button class="btn btn-outline sm" data-r="nope" data-id="${f.id}">Not my style</button><button class="btn-ghost sm" data-r="skip" data-id="${f.id}">Skip</button></div>
             </div>`).join('')}</div>
+          <div class="hunt-whole"><h3>In the whole book</h3>${pickModel(state.settings, 'taste') ? huntBox(p, src.id) : '<p class="small">No AI connected yet. <a href="#/settings">Connect one with your own key</a>.</p>'}</div>
         </section>
       </aside>
     </div>`;
+    $('.reader-side').scrollTop = scrolled;
     paintMarks();
   };
 
@@ -248,7 +278,7 @@ export function renderReader(main, p, sourceId) {
     };
     const love = [], dis = [], found = [];
     for (const m of mine()) { const r = rangeFor(m.text); if (r) (m.dislike ? dis : love).push(r); }
-    for (const f of finds) { const r = rangeFor(f.quote); if (r) found.push(r); }
+    for (const f of [...finds, ...huntFindsFor(p, src.id)]) { const r = rangeFor(f.quote); if (r) found.push(r); }
     CSS.highlights.set('taste-love', new Highlight(...love));
     CSS.highlights.set('taste-not', new Highlight(...dis));
     CSS.highlights.set('taste-find', new Highlight(...found));
@@ -313,7 +343,15 @@ export function renderReader(main, p, sourceId) {
     $('#taste-note', back).focus();
   };
 
+  // Bring one passage into view, e.g. from "See it in the book".
+  const showQuote = q => {
+    const want = squash(q).slice(0, 60);
+    const el = [...$$('#reader-text p')].find(x => { const t = squash(x.textContent); return t.includes(want) || (t.length > 20 && want.startsWith(t.slice(-60))); });
+    el?.scrollIntoView({ block: 'center' });
+  };
+
   draw();
+  if (state.ui.tasteShow) { const q = state.ui.tasteShow; state.ui.tasteShow = ''; requestAnimationFrame(() => showQuote(q)); }
 
   main.onmouseup = () => setTimeout(onSelect, 0);
   main.onkeyup = e => { if (e.shiftKey) onSelect(); };
@@ -321,10 +359,11 @@ export function renderReader(main, p, sourceId) {
     if (!document.body.contains(main) || state.route.params.item !== src.id) { hideFloat(); document.removeEventListener('mousedown', off); return; }
     if (!e.target.closest('#taste-float')) hideFloat();
   });
-  main.oninput = e => { if (e.target.id === 'find-note') find.note = e.target.value; };
+  main.oninput = e => { if ('huntNote' in e.target.dataset) handleHuntInput(e); };
   main.onchange = e => { if (e.target.dataset.r === 'jump') setPage(+e.target.value - 1); };
   main.onclick = async e => {
     if (await handleMarkClick(e, p, draw)) return;
+    if (handleHuntClick(e, p, draw, { goTo: (n, q) => { if (n !== page) setPage(n); showQuote(q); } })) return;
     const g = e.target.closest('[data-t="goto"]');
     if (g) { const m = marks.find(x => x.id === g.dataset.id); if (m) { const n = pageOfQuote(pages, m.text); if (n !== page) setPage(n); } return; }
     const b = e.target.closest('[data-r]');
@@ -332,12 +371,11 @@ export function renderReader(main, p, sourceId) {
     const r = b.dataset.r;
     if (r === 'prev') setPage(page - 1);
     if (r === 'next') setPage(page + 1);
-    if (r === 'fk') { const k = b.dataset.k; find.kinds = find.kinds.includes(k) ? find.kinds.filter(x => x !== k) : [...find.kinds, k]; b.classList.toggle('on'); }
     if (r === 'scan') {
       if (!pickModel(state.settings, 'taste')) return toast('Connect an AI first, in AI settings.', 'error');
       b.disabled = true; b.textContent = 'Reading the page…';
       try {
-        const list = await scanPage(p, src, pages[page].join('\n\n'), find.kinds, find.note);
+        const { finds: list } = await findMoments(p, src, pages[page].join('\n\n'), find.kinds, find.note);
         state.ui.tasteFinds = { src: src.id, page, list };
         if (!list.length) toast('Nothing on this page stood out. Try the next page, or pick other kinds of moment.');
       } catch (err) { toast(err.message, 'error'); }

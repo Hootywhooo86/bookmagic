@@ -29,9 +29,10 @@ It ends on a hook, a question or heat.`;
 
 export function blendBlock(p) { return ensureStyle(p).blend === false ? '' : BLEND; }
 import { wholeBook } from './prompts.js';
-import { tasteBlock, marksForSheet, markCard, handleMarkClick, ensureMarks, renderReader } from './taste.js';
+import { tasteBlock, marksForSheet, markCard, handleMarkClick, ensureMarks, renderReader, LOVE_MAX } from './taste.js';
 import { laddersCard, handleLadderClick, handleLadderChange } from './ladder.js';
 import { fold, foldAll } from './fold.js';
+import { huntCard, handleHuntClick, handleHuntInput, forgetSource } from './hunt.js';
 import { rulesCard, miniBar, markedBox, startMarks, refreshRules, handleRulesClick } from './rulecheck.js';
 
 export function ensureStyle(p) {
@@ -103,6 +104,7 @@ export function renderStyle(main, p, item = null) {
       '<b>How your rules land</b> shows if you have too few rules, just enough or too many, and finds rules that pull against each other. It only gives advice: nothing changes until you pick a suggestion.',
       '<b>Upload examples</b> of writing you love: your own chapters, or books whose POV and feel you want. PDF, Word, text.',
       '<b>Read &amp; mark</b> a book you love: select the moments that grab you (a body reaction, a thought, a small gesture) and the AI tells you what the author is doing, gives you the word for it, and learns to do it in <i>your</i> book. It never copies their sentences.',
+      '<b>Find the moments for me</b> does the reading for you: the AI goes through your uploaded books and brings back the best moments of each kind to choose from.',
       '<b>Tension ladders</b> map how a book builds tension step by step, so you can place each step in your own chapters.',
       'Press <b>Build my style sheet</b>. The AI studies everything and writes a precise style sheet. You can edit it.',
       '<b>Story facts</b> are things that are true in your story. Fixes you make with "Fix everywhere" are saved here too.',
@@ -160,9 +162,14 @@ export function renderStyle(main, p, item = null) {
             <button class="x" data-sa="del-source" data-id="${x.id}" title="Remove">✕</button>
           </div>`).join('') : '<p class="empty">No examples yet.</p>'}</div>
       </section>
+      <section class="velvet card wide" ${fold('style-hunt')}>
+        <h2 class="display sm">Find the moments for me</h2>
+        <p class="muted small">You don't have to read through the books yourself. Pick what to look for, and the AI reads your uploaded books and brings back the best moments of each kind. You choose which ones to keep.</p>
+        ${huntCard(p)}
+      </section>
       <section class="velvet card wide" id="loves" ${fold('style-loves', { open: false })}>
         <h2 class="display sm">What you love, and why</h2>
-        <p class="muted small">Moments you marked while reading. The AI names each one and turns it into a how-to it follows in every chapter, in your book's own words. Open a book with <b>Read &amp; mark</b> to add more.</p>
+        <p class="muted small">Moments you marked while reading. The AI names each one and turns it into a how-to it follows in every chapter, in your book's own words. Open a book with <b>Read &amp; mark</b> to add more.${marks.filter(m => !m.dislike).length > LOVE_MAX ? ` You have a lot of these, so the AI writes with ${LOVE_MAX} at a time: some of every kind, starting with the ones you marked yourself.` : ''}</p>
         <div class="tmarks">${marks.length ? marks.slice().reverse().map(m => markCard(m)).join('') : '<p class="empty">Nothing marked yet.</p>'}</div>
       </section>
       ${laddersCard(p)}
@@ -183,12 +190,14 @@ export function renderStyle(main, p, item = null) {
 
   startMarks(main);
   main.oninput = e => {
+    if ('huntNote' in e.target.dataset) return void handleHuntInput(e);
     const k = e.target.dataset.s;
     if (k) { s[k] = e.target.value; touch(p); refreshRules(p); }
   };
   main.onchange = async e => {
     if ('blend' in e.target.dataset) { s.blend = e.target.checked; touch(p); return; }
     if (handleLadderChange(e, p)) return;
+    if (e.target.dataset.huntSrc) return void handleHuntInput(e);
     if (e.target.dataset.sample) { s.sources.forEach(x => { x.useAsSample = x.id === e.target.dataset.sample; }); touch(p); return; }
     if (e.target.id !== 'style-files') return;
     for (const f of e.target.files) {
@@ -207,6 +216,7 @@ export function renderStyle(main, p, item = null) {
     if (await handleMarkClick(e, p, () => renderStyle(main, p))) return;
     if (await handleLadderClick(e, p, main, () => renderStyle(main, p))) return;
     if (handleRulesClick(e, p)) return;
+    if (handleHuntClick(e, p, () => renderStyle(main, p))) return;
     const b = e.target.closest('[data-sa]');
     if (!b) return;
     const a = b.dataset.sa;
@@ -232,7 +242,7 @@ export function renderStyle(main, p, item = null) {
       } catch (err) { toast(err.message, 'error'); }
       renderStyle(main, p);
     }
-    if (a === 'del-source') { s.sources = s.sources.filter(x => x.id !== b.dataset.id); touch(p); renderStyle(main, p); }
+    if (a === 'del-source') { s.sources = s.sources.filter(x => x.id !== b.dataset.id); forgetSource(p, b.dataset.id); touch(p); renderStyle(main, p); }
     if (a === 'add-fact') {
       const v = $('#fact-in').value.trim();
       if (v) { p.facts.push({ id: uid(), text: v }); touch(p); renderStyle(main, p); }
