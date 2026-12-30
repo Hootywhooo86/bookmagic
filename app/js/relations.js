@@ -17,6 +17,7 @@ import { stepsBar } from './guide.js';
 import { dynText, dynInput, dynDatalist, dynList } from './dynamics.js';
 import { fold, foldAll, openFold } from './fold.js';
 import { tellersCard, handleTellerClick } from './povview.js';
+import { fitButton, handleFitClick } from './woven.js';
 
 export const STAGES = ['Strangers', 'Noticing', 'Flirting', 'First kiss', 'Hooked up', 'Jealousy or conflict', 'Falling', 'Committed'];
 export const PACES = [
@@ -261,7 +262,7 @@ export function renderRelations(main, p) {
               <div class="row-between"><span class="lane-name">${esc(row.label)}</span><button class="x" data-rel="del-couple" data-id="${row.key}" title="Take this relationship off the board">✕</button></div>
               ${row.who.length === 2 ? `<div class="couple-sel">${row.who.map((id, i) => `<select class="field xs" data-rel="who" data-id="${row.key}" data-side="${i}" aria-label="${i ? 'Second' : 'First'} person">${people(id)}</select>`).join('<span class="muted">&amp;</span>')}</div>` : ''}
               ${row.main ? '' : `<select class="field xs" data-rel="kind" data-id="${row.key}" aria-label="Kind of relationship">${KINDS.filter(k => k === row.kind || !k.startsWith('Group')).map(k => `<option ${k === row.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>`}
-              ${planned ? `<button class="link-btn small" data-rel="change-love" data-id="${row.key}" title="Change how this love story goes, and the plan with it">✎ Change their story</button>` : ''}
+              ${planned ? `<button class="link-btn small" data-rel="change-love" data-id="${row.key}" title="Change how this love story goes, and the plan with it">✎ Change their story</button> ${fitButton(p, `love:${row.key}`, 'link-btn small')}` : ''}
               ${dynInput(`data-rel="dyn" data-id="${row.key}"`, row.owner.dynamics)}
               <select class="field xs" data-rel="pace" data-id="${row.key}"><option value="">Pace…</option>${PACES.map(x => `<option value="${x.id}" ${row.owner.pace === x.id ? 'selected' : ''}>${x.label}</option>`).join('')}</select>
               <textarea class="field xs lane-arc" rows="3" data-rel="arc" data-id="${row.key}" aria-label="How their story goes" placeholder="How does their story go? e.g. she can't stand him until he drives all night to find her">${esc(row.arc)}</textarea>
@@ -318,7 +319,7 @@ export function renderRelations(main, p) {
     setTimeout(() => document.querySelector('.love-edit')?.scrollIntoView({ block: 'center' }), 150);
   };
   main.onclick = async e => {
-    if (handleTellerClick(e, p, rerender)) return;
+    if (handleTellerClick(e, p, rerender) || handleFitClick(e, p)) return;
     if (await handleHowClick(e, rerender)) return;
     const b = e.target.closest('[data-rel]');
     if (!b || b.tagName === 'SELECT') return;

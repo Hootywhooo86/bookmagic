@@ -21,6 +21,7 @@ import { addAct, addChapter, addEnd, dropOldChapterLinks, endButtons, endLine, e
 import { hasPlan } from './couples.js';
 import { chooseTeller, tellerOptions } from './pov.js';
 import { tidyView, handleTidyClick, handleTidyInput } from './tidy.js';
+import { newsLine, weaveView, handleWeaveClick, handleWeaveInput } from './weave.js';
 import { stretchView, handleStretchClick, handleStretchInput } from './stretch.js';
 import { tellersCard, handleTellerClick, handleTellerInput } from './povview.js';
 import { chapterCue, chapterName, chapterPanel, showChapter, handleChapterClick, handleChapterChange, handleChapterInput, handleChapterKey, handleChapterSubmit } from './chapterplan.js';
@@ -110,6 +111,7 @@ export function renderPlan(main, p) {
       </div>
     </div>
     ${stepsBar(p, 'plan')}
+    ${newsLine(p)}
     ${writeCard(p)}
     ${howBox('plan', 'What is the Plan?', [
       'Your whole book on one page: every scene as a card, in order, grouped by chapter.',
@@ -120,6 +122,7 @@ export function renderPlan(main, p) {
       'To delete a chapter, press <b>✕</b> beside its name, or open it and press <b>Delete this chapter</b>. It asks first, and keeps a copy under Drafts.',
       'Type in a card to write a short summary of what happens. It saves as you type.',
       '<b>Click a chapter</b> to open it and change it. Say what you want in it, have the AI look for plot holes, or pick from its options. Then it changes the cards to match, and you see every change first.',
+      'Thought of something new, or finished another villain, couple, character or place? Use <b>Add something new to your plan</b>, above your acts. It shows which chapters need it and where a hint could go, and asks before it changes anything.',
       'Several chapters not going the way you want? Use <b>Change the direction of several chapters</b>, just above your acts. Pick the first and last one and say what you want in your own words. The AI works out what happens in each chapter.',
       'Change a scene\'s status (Idea, Draft, Revised, Final) to see what\'s left to do.',
       'Click an act or scene name to change it. A chapter\'s name is changed inside the opened chapter.',
@@ -149,6 +152,7 @@ export function renderPlan(main, p) {
       <button class="btn btn-outline sm" data-plan="summarise-all">Summarise scenes that have no summary</button>
       <button class="btn btn-outline sm" data-split-open title="Mark where each new book starts, and export them to books of their own">⚑ Split into a series</button>
     </div>
+    ${weaveView(p)}
     ${tidyView(p)}
     ${stretchView(p)}
     ${p.acts.map(a => `${endLine(p, a, 'prologue')}
@@ -208,7 +212,7 @@ export function renderPlan(main, p) {
   main.oninput = e => {
     const t = e.target;
     if (handleTellerInput(e)) return;
-    if (handleTidyInput(e, p) || handleStretchInput(e, p) || handleChapterInput(e, p)) return;
+    if (handleWeaveInput(e, p) || handleTidyInput(e, p) || handleStretchInput(e, p) || handleChapterInput(e, p)) return;
     if (handleLayoutInput(e, p)) return;
     if (handleStoryInput(e, p)) { if (t.dataset.storyLen) refreshLayout(p); return; }
     if (handleTimelineInput(e, p)) return;
@@ -247,6 +251,7 @@ export function renderPlan(main, p) {
   main.onsubmit = e => { handleChapterSubmit(e, p); };
   main.onclick = async e => {
     if (handleTellerClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
+    if (handleWeaveClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleTidyClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleStretchClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;
     if (handleChapterClick(e, p, () => { const y = scrollY; renderPlan(main, p); scrollTo(0, y); })) return;

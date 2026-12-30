@@ -16,6 +16,7 @@ import { applyChanges, cardsNow, cleanChanges, isWritten } from './cardchanges.j
 import { ensureTimeline, laneByName, rankedTimeline, timelineForPlanning } from './timeline.js';
 import { fold } from './fold.js';
 import { holdTellers } from './povview.js';
+import { markWoven } from './woven.js';
 
 const V = () => (state.ui.lv ||= {});
 const ROLE = 'You are a story architect for romance and fiction authors. You make every couple fall in love on the page, one earned step at a time. Reply with JSON only.';
@@ -290,6 +291,7 @@ function applyChange(p, row) {
     (p.threads || []).filter(t => (t.who || []).length === row.who.length && row.who.every(id => t.who.includes(id))).forEach(t => { t.arc = arc; });
     if (row.main) row.owner.loveNote = arc; else row.owner.arc = arc;
   }
+  markWoven(p, [`love:${row.key}`]);
   v.edit = null;
   touch(p);
   toast(`${row.label} changed: ${done} scene${done === 1 ? '' : 's'} updated in your plan.${skipped ? ` ${skipped} left alone because you changed ${skipped === 1 ? 'it' : 'them'} meanwhile.` : ''}`);

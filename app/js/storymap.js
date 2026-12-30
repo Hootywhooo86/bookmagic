@@ -24,6 +24,7 @@ import { KINDS as ENDS, dropOldChapterLinks, endOf } from './ends.js';
 import { bookParts } from './split.js';
 import { LOVE_RULES, applyLove, cleanStep, connectLove, handleLoveClick, handleLoveInput, loveView, wishesForPlanning, missingLoveAsk, rowOf } from './love.js';
 import { fold, openFold } from './fold.js';
+import { planMade, printsOf } from './woven.js';
 import { povIdFor, tellerOf } from './pov.js';
 import { holdTellers } from './povview.js';
 
@@ -230,6 +231,7 @@ export async function buildPlan(p, rerender) {
     // Read the brain dump into a timeline first, so the plan follows the author's order.
     if (!(p.timeline || []).length) { s.busy = 'timeline'; rerender(); await extractTimeline(p, null, { quiet: true }); s.busy = 'build'; rerender(); }
     const tl = rankedTimeline(p);
+    const notesThen = printsOf(p);
     const plan = await planBook(p, chapters, fixedSteps(p, chapters), (n, total, what) => { s.step = what || (n < 0 ? 'how they fall in love' : `chapter ${n + 1} of ${total}`); rerender(); });
     if (planned) keepCopy(p);
     // Threads: keep the author's, add new ones.
@@ -307,6 +309,7 @@ export async function buildPlan(p, rerender) {
     syncKnows(p);
     chaptersOf(p).forEach(cardsMatch); // the new cards were made from what the author decided
     p.planBuilt = true;
+    planMade(p, notesThen);
     s.partial = null;
     touch(p);
     toast(`Your plan is ready: ${plan.done.length} chapters, ${made} scenes, ${p.threads.length} threads${loved ? ` and ${loved} falling-in-love moments` : ''}. Read it over, then press Write my book. Fill the gaps can add scenes in between first.${plan.endsFailed ? ` The AI could not plan the ${plan.endsFailed.join(' and ')} this time: click ${plan.endsFailed.length > 1 ? 'them' : 'it'} to talk it through.` : ''}`);

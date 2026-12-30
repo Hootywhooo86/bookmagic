@@ -1235,3 +1235,8 @@ body.ap-on .write-now{display:none;}
 .stretch-ideas, .stretch-aims{margin-top:12px;}
 .stretch details{margin-top:6px;}
 .stretch summary{cursor:pointer;}
+/* Plan: something new in a plan that is already there (weave.js) */
+.weave{scroll-margin-top:90px;}
+.weave textarea.field{width:100%; font-family:var(--body); line-height:1.5;}
+.weave details{margin-top:10px;}
+.weave summary{cursor:pointer;}
