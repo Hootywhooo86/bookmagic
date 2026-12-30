@@ -4,7 +4,9 @@
 // `checked: false` marks an ID we could not confirm from the provider's own docs yet.
 //
 // Tags: best = top pick for prose, value = great quality for the price,
-//       fast = very quick, free = has a free tier, local = runs on your computer.
+//       fast = very quick, free = has a free tier, local = runs on your computer,
+//       uncensored = its maker took the refusals out (or says it has no content limits), checked 30 Dec 2026.
+// ctx: how many tokens it can read and write at once, given only where that is small enough to matter.
 
 export const TAG_LABELS = {
   best: 'Best for prose',
@@ -14,6 +16,7 @@ export const TAG_LABELS = {
   local: 'Runs offline',
   deep: 'Deep thinker',
   spicy: '18+ friendly',
+  uncensored: '🔓 Uncensored',
 };
 
 // What a model is best at, shown as emoji badges in every model list. Based on Dec 2026 research:
@@ -61,6 +64,8 @@ export const PROVIDERS = [
       { id: 'z-ai/glm-5.4', label: 'GLM 5.4 (finest prose of the open models, few refusals)', tags: ['spicy'], good: ['spicy', 'group', 'slow', 'polish', 'check'], checked: true },
       { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro (richer prose)', tags: ['spicy'], good: ['spicy', 'group'], checked: false },
       { id: 'aion-labs/aion-3.5', label: 'Aion 3.5 (strong dialogue, plays dark and mature scenes fully)', tags: ['spicy'], good: ['romance', 'banter', 'dark', 'spicy', 'group'], checked: true },
+      { id: 'thedrummer/cydonia-24b-v4.1', label: 'Cydonia 24B V4.1 (uncensored, made for fiction, cheap)', tags: ['spicy', 'uncensored'], good: ['spicy', 'group', 'cheap'], checked: true },
+      { id: 'cognitivecomputations/dolphin-mistral-24b-venice-edition', label: 'Venice Uncensored 24B (safety filters removed, very cheap)', tags: ['spicy', 'uncensored'], good: ['spicy', 'cheap'], checked: true },
       { id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra (refuses most 18+)', tags: ['best'], good: ['plan', 'voice'], checked: true },
       { id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2 (premium price)', tags: ['deep'], good: ['plan', 'voice'], checked: true },
       { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro (slow burn, tension and longing)', tags: ['value'], good: ['slow', 'dark'], checked: true },
@@ -149,6 +154,21 @@ export const PROVIDERS = [
     ],
   },
   {
+    id: 'featherless', name: 'Featherless', kind: 'openai', ctx: 32768,
+    adult: 'yes', adultNote: 'Home of uncensored fiction models. The ones marked Uncensored were made not to refuse or tone down explicit scenes.',
+    baseUrl: 'https://api.featherless.ai/v1',
+    keyUrl: 'https://featherless.ai/account/api-keys',
+    blurb: 'Optional. Uncensored community models for steamy scenes. Get Pay-As-You-Go credit (from $5): the $25 Chat plan does not allow use in apps like this one. These models read about 32,000 tokens at once, so use them for scenes, not for planning. If a scene needs more than that, a model with more room writes it and you get a note. Your story notes are never cut to fit.',
+    // The full catalogue is over 50,000 models, so Load models keeps the adult fiction makers only.
+    makers: ['ReadyArt', 'TheDrummer', 'MuXodious', 'sh0ck0r', 'llmfan46'],
+    models: [
+      { id: 'ReadyArt/Wicked-Tutu-31B-Final', label: 'Wicked Tutu 31B (newest, made for explicit scenes)', tags: ['spicy', 'uncensored'], good: ['spicy', 'group', 'cheap'], checked: true },
+      { id: 'MuXodious/Cydonia-24B-v4.3-absolute-heresy', label: 'Cydonia 24B absolute heresy (refused 3 of 100 test prompts)', tags: ['spicy', 'uncensored'], good: ['spicy', 'cheap'], checked: true },
+      { id: 'ReadyArt/L3.3-The-Omega-Directive-70B-Unslop-v2.1', label: 'Omega Directive 70B (biggest, no content limits, costs more)', tags: ['spicy', 'uncensored'], good: ['spicy', 'group'], checked: true },
+      { id: 'TheDrummer/Artemis-31B-v1.2', label: 'Artemis 31B (strongest storyteller here, may hold back)', tags: ['spicy'], good: ['romance', 'banter', 'cheap'], checked: true },
+    ],
+  },
+  {
     id: 'meta', name: 'Meta Muse (Muse Spark)', kind: 'openai',
     adult: 'depends', adultNote: "Meta hasn't said publicly whether explicit fiction is allowed. Try one steamy scene before relying on it.",
     baseUrl: 'https://api.meta.ai/v1',
@@ -186,7 +206,38 @@ export const PROVIDERS = [
   },
 ];
 
+// Steamy jobs show the uncensored models in a group of their own, first. rows: [{ m, goods, top }]
+export const splitUncensored = (rows, task) => (task === 'spicy' || task === 'group' ? [rows.filter(r => r.m.tags?.includes('uncensored') && !r.m.missing), rows.filter(r => !r.m.tags?.includes('uncensored') || r.m.missing)] : [[], rows]);
+
 export const providerById = id => PROVIDERS.find(p => p.id === id);
+
+const curatedModel = pick => providerById(pick?.provider)?.models.find(m => m.id === pick.model);
+export const isUncensored = pick => !!curatedModel(pick)?.tags.includes('uncensored');
+// How much a model can take in and write at once, in tokens; null when it is large or not known.
+export const contextOf = pick => curatedModel(pick)?.ctx || providerById(pick?.provider)?.ctx || null;
+
+// Uncensored models this author can use now, best first. roomy: only ones without a small limit.
+export function uncensoredPicks(settings, { roomy = false } = {}) {
+  return PROVIDERS.filter(p => isConnected(p, settings)).flatMap(p => modelsFor(p, settings)
+    .filter(m => m.tags.includes('uncensored') && !m.missing)
+    .map(m => ({ provider: p.id, model: m.id }))).filter(k => !roomy || !contextOf(k));
+}
+// Someone with more room, for when a scene and its story notes don't fit the chosen model.
+export function roomierFor(settings, task, pick) {
+  if (providerById(pick.provider)?.editableUrl) return null; // the author's own computer or server: never send the book elsewhere
+  const steamy = task === 'spicy' || task === 'group' || isUncensored(pick);
+  const other = k => k && !(k.provider === pick.provider && k.model === pick.model) && !contextOf(k) && !isGone(k);
+  const free = steamy ? uncensoredPicks(settings, { roomy: true }).find(other) : null;
+  if (free) return free;
+  const next = standInFor(settings, task, pick);
+  if (other(next)) return next;
+  for (const p of PROVIDERS) {
+    if (!isConnected(p, settings) || p.adult === 'no' || p.editableUrl) continue;
+    const m = modelsFor(p, settings).find(m => m.curated && !m.missing && other({ provider: p.id, model: m.id }));
+    if (m) return { provider: p.id, model: m.id };
+  }
+  return null;
+}
 
 // ---------- Models that were switched off ----------
 // Known ones. Saved choices and presets that name them are left as they are; another model stands in when they are used.
