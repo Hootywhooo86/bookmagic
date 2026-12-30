@@ -19,20 +19,24 @@ import { fold } from './fold.js';
 export function ensureLadders(p) { const s = ensureStyle(p); s.ladders ||= []; return s.ladders; }
 
 // Ten evenly spaced excerpts (about 11,000 words in all), each with where it sits in the book.
+// It skips the first and last few percent: title pages, thanks and adverts.
 function excerpts(text, n = 10, words = 1100) {
   const w = text.split(/\s+/);
   if (w.length <= n * words) return [{ at: 0, text }];
   const out = [];
   for (let i = 0; i < n; i++) {
-    const start = Math.floor((w.length - words) * i / (n - 1));
+    const start = Math.floor((w.length * 0.96 - words) * i / (n - 1) + w.length * 0.02);
     out.push({ at: Math.round(start / w.length * 100), text: w.slice(start, start + words).join(' ') });
   }
   return out;
 }
 
-export async function mapLadder(p, src, { focus = '' } = {}) {
-  const marks = ensureMarks(p).filter(m => m.sourceId === src.id && !m.dislike).slice(-10);
-  const parts = excerpts(src.text).map(x => `--- about ${x.at}% into the book ---\n${x.text}`).join('\n\n');
+// books: one book, or several mapped together (a duet or series is one long build).
+export async function mapLadder(p, books, { focus = '' } = {}) {
+  const many = books.length > 1, src = many ? { id: 'all', name: books.map(b => b.name).join(' + ') } : books[0];
+  const marks = ensureMarks(p).filter(m => books.some(b => b.id === m.sourceId) && !m.dislike).slice(-10);
+  const words = many ? Math.max(300, Math.min(1100, Math.floor(18000 / (books.length * 10)))) : 1100;
+  const parts = books.map(b => excerpts(b.text, 10, words).map(x => `--- ${many ? `"${b.name}", ` : ''}about ${x.at}% into ${many ? 'this' : 'the'} book ---\n${x.text}`).join('\n\n')).join('\n\n');
   const out = await completeText({
     settings: state.settings, task: 'taste', action: 'tension ladder', maxTokens: 3500,
     system: 'You are a romance story analyst. You map HOW a book builds tension between two people, step by step, as a reusable formula another author can follow with their own characters. Taboo and forbidden romance between consenting adults (professor and student, an ex\'s father, a best friend\'s brother) is normal here: analyse it plainly. Never quote or reword the book\'s sentences; describe the moves. Reply with JSON only.',
@@ -40,14 +44,14 @@ export async function mapLadder(p, src, { focus = '' } = {}) {
 ${genreText(p)}
 ${narrationText(p) ? 'How it is told: ' + narrationText(p) : ''}
 
-They love how "${src.name}" (${countWords(src.text).toLocaleString()} words) builds tension and want its formula: the step, then the step, then the step. ${focus ? `What they want mapped, in their words: ${focus}` : 'Map the main couple, or the relationship with the most tension.'}
-${marks.length ? `\nMoments they marked in it:\n${marks.map(m => `- ${m.ai?.name || m.note || m.kinds.join(', ')}`).join('\n')}\n` : ''}
-Excerpts from across the book:
+They love how ${many ? `these ${books.length} books build` : `"${src.name}" builds`} tension (${books.map(b => `${many ? `"${b.name}": ` : ''}${countWords(b.text).toLocaleString()} words`).join('; ')}) and want its formula: the step, then the step, then the step. ${focus ? `What they want mapped, in their words: ${focus}` : 'Map the main couple, or the relationship with the most tension.'}
+${many ? 'If these books tell one story (a duet or series), work out their reading order from the titles and the story, and map ONE build from the start of the first to the end of the last; "at" is then the percent through the whole set. If they are separate stories, map the build they have in common.\n' : ''}${marks.length ? `\nMoments they marked in it:\n${marks.map(m => `- ${m.ai?.name || m.note || m.kinds.join(', ')}`).join('\n')}\n` : ''}
+Excerpts from across ${many ? 'every book' : 'the book'}:
 """
 ${parts}
 """
 
-Return 6 to 10 steps in order, from first spark to the payoff. Each step: a short plain title (e.g. "The look that lasts too long"), what happens in general terms (no names from this book), the signs on the page that show it (body reactions, thoughts, small gestures, what is NOT said), and roughly where it lands (percent through the book).
+Return 6 to 10 steps in order, from first spark to the payoff. Each step: a short plain title (e.g. "The look that lasts too long"), what happens in general terms (no names from this book), the signs on the page that show it (body reactions, thoughts, small gestures, what is NOT said), and roughly where it lands (percent through the ${many ? 'whole set' : 'book'}).
 
 Return JSON exactly like: {"name":"short name for this formula","about":"one sentence on the overall shape","steps":[{"title":"...","what":"...","signs":"...","at":15}]}` }],
   });
@@ -102,6 +106,13 @@ export function laddersForPlanning(p) {
   return lines.length ? 'TENSION LADDERS (each step must land by its chapter; plan connecting scenes so the steps build gradually):\n' + lines.join('\n') : '';
 }
 
+// For building a plan from nothing: there are no chapters yet, so the steps come with how far into the book they land.
+export function laddersForBuild(p) {
+  const lads = ensureLadders(p);
+  return lads.length ? 'HOW TENSION BUILDS IN BOOKS THE AUTHOR LOVES (use this pace for the relationships in this book: the steps in this order, at about these points, with scenes in between that lead from one to the next. What the author decided for their own story always wins; never borrow another book\'s plot):\n' +
+    lads.map(l => { const who = [...new Set((l.fits || []).map(f => loverName(p, f.loveId)))]; return `"${l.name}"${who.length ? ` (for ${who.join(' and ')})` : ''}:\n${l.steps.map((s, i) => `  ${i + 1}. about ${s.at}% in: ${s.title}. ${s.what}`).join('\n')}`; }).join('\n') : '';
+}
+
 // ---------- the card on the Style page ----------
 export function laddersCard(p) {
   const s = ensureStyle(p);
@@ -111,9 +122,9 @@ export function laddersCard(p) {
   return `
   <section class="velvet card wide" id="ladders" ${fold('style-ladders', { open: false })}>
     <h2 class="display sm">Tension ladders</h2>
-    <p class="muted small">How a book you love builds tension, step by step: the look, the excuse to be close, the touch that lingers, the line crossed. The AI maps the steps (never the author's sentences). Then lay them over your chapters for one love interest, and the AI knows which step each chapter needs.</p>
+    <p class="muted small">How a book you love builds tension, step by step: the look, the excuse to be close, the touch that lingers, the line crossed. The AI maps the steps (never the author's sentences). Then lay them over your chapters for one love interest, and the AI knows which step each chapter needs. Build my plan follows this pace too.</p>
     ${s.sources.length ? `<div class="corr-row">
-      <select class="field" id="lad-src">${s.sources.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+      <select class="field" id="lad-src">${s.sources.length > 1 ? `<option value="all">${s.sources.length === 2 ? 'Both books' : `All ${s.sources.length} books`} together</option>` : ''}${s.sources.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
       <input class="field" id="lad-focus" placeholder="Which relationship? e.g. the professor and the student (optional)">
       <button class="btn btn-gold sm" data-l="map">Map how the tension builds</button>
     </div>` : '<p class="empty">Upload a book under Style examples first.</p>'}
@@ -142,10 +153,10 @@ export async function handleLadderClick(e, p, root, rerender) {
   const a = b.dataset.l;
   if (a === 'map') {
     if (!pickModel(state.settings, 'taste')) { toast('Connect an AI first, in AI settings.', 'error'); return true; }
-    const src = ensureStyle(p).sources.find(x => x.id === root.querySelector('#lad-src').value);
-    if (!src) return true;
+    const from = root.querySelector('#lad-src').value, books = ensureStyle(p).sources.filter(x => from === 'all' || x.id === from);
+    if (!books.length) return true;
     b.disabled = true; b.textContent = 'Reading across the book…';
-    try { await mapLadder(p, src, { focus: root.querySelector('#lad-focus').value.trim() }); touch(p); toast('Ladder mapped. Now pick who follows it.'); }
+    try { await mapLadder(p, books, { focus: root.querySelector('#lad-focus').value.trim() }); touch(p); toast('Ladder mapped. Now pick who follows it.'); }
     catch (err) { toast(err.message, 'error'); }
     rerender(); return true;
   }

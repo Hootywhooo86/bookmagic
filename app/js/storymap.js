@@ -12,7 +12,7 @@ import { bookSystem, codexForPlanning, authorTalk, liveThreads } from './prompts
 import { calendarForPlanning } from './calendar.js';
 import { layoutForPlanning } from './layout.js';
 import { extractTimeline, timelineForPlanning, rankedTimeline, syncKnows } from './timeline.js';
-import { laddersForPlanning } from './ladder.js';
+import { laddersForPlanning, laddersForBuild } from './ladder.js';
 import { STAGES, setupsForPlanning, secretsForPlanning, sceneLine, lovers, stageAt, chaptersOf } from './relations.js';
 import { layersForPlanning, relationshipsForPlanning, talkText } from './layers.js';
 import { arcsForPlanning, hasArcs } from './arcs.js';
@@ -77,7 +77,7 @@ export function chapterOptions(current) {
 function planFacts(p, fixed) {
   const tl = timelineForPlanning(p);
   const rel = [relationshipsForPlanning(p), arcsForPlanning(p)].filter(Boolean).join('\n\n');
-  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise.trim() || '(see how the relationships fit together, below)'}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\n${codexForPlanning(p) || 'CAST: (none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${rel ? rel + '\n\n' : ''}${endFacts(p)}${fixed.length ? `THE AUTHOR ALREADY DECIDED WHAT HAPPENS IN THESE CHAPTERS (keep each one in its chapter; plan everything else around them):\n${fixed.map(fixedLine).join('\n')}\n\n` : ''}${authorTalk(p, { ai: false }) ? authorTalk(p, { ai: false }) + '\n\n' : ''}${wishesForPlanning(p)}`;
+  return `WHAT THE BOOK IS ABOUT (the author's words; they may be loose):\n"""\n${p.premise.trim() || '(see how the relationships fit together, below)'}\n"""\n${p.keyMoments.trim() ? `\nMOMENTS THE AUTHOR ALREADY KNOWS HAPPEN:\n"""\n${p.keyMoments}\n"""\n` : ''}\n${codexForPlanning(p) || 'CAST: (none yet: invent the cast the premise needs)'}\n\n${tl ? tl + '\n\nFollow this timeline\'s order. Backstory stays off the page (it can be revealed or remembered).\n\n' : ''}${layoutForPlanning(p) ? layoutForPlanning(p) + '\n\n' : ''}${calendarForPlanning(p) ? calendarForPlanning(p) + '\n\n' : ''}${rel ? rel + '\n\n' : ''}${laddersForBuild(p) ? laddersForBuild(p) + '\n\n' : ''}${endFacts(p)}${fixed.length ? `THE AUTHOR ALREADY DECIDED WHAT HAPPENS IN THESE CHAPTERS (keep each one in its chapter; plan everything else around them):\n${fixed.map(fixedLine).join('\n')}\n\n` : ''}${authorTalk(p, { ai: false }) ? authorTalk(p, { ai: false }) + '\n\n' : ''}${wishesForPlanning(p)}`;
 }
 const fixedLine = x => x.aim ? `- Chapters ${x.n} to ${x.to}, the direction they take together (spread it over them; what is set for one chapter wins): ${x.note}` : x.wish ? `- Chapter ${x.n}, the whole chapter: ${x.note}` : `- Chapter ${x.n}, ${x.who.join(' & ')}${x.stage ? `: ${x.stage}` : ''}${x.note ? `. ${x.note}` : ''}`;
 
