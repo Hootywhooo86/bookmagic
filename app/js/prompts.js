@@ -245,6 +245,7 @@ export function sceneContext(p, sceneId, { upToText, extra = '' } = {}) {
   // Who this scene is about: the scene's cast, plus anyone named in the author's direction.
   const castNames = [...sceneCast(p, scene), ...mentionsIn(p.codex.filter(e => e.type === 'character'), extra).map(e => e.name)];
   const focus = makeFocus(p, castNames);
+  focus.sex = !scene.spicy ? 'none' : sceneCast(p, scene).length > 2 ? 'group' : 'one'; // which marked moments suit it (kinds.js)
   if (pov && !mentioned.includes(pov)) mentioned.unshift(pov);
   const linkedOnly = linked.filter(e => !mentioned.includes(e));
 

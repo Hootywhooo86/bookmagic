@@ -48,7 +48,7 @@ export function styleBlock(p, { withSample = true, focus = null } = {}) {
   if (s.houseRules.trim()) parts.push(`HOUSE RULES (always follow, they override everything else):\n${s.houseRules.trim()}`);
   if (s.sheet.trim()) parts.push(`STYLE SHEET for this book (follow it in every line):\n${s.sheet.trim()}`);
   else if (s.writing.trim()) parts.push(`WRITING STYLE:\n${s.writing.trim()}`);
-  const taste = tasteBlock(p);
+  const taste = tasteBlock(p, focus?.sex);
   if (taste) parts.push(taste);
   if (s.formula.trim()) parts.push(`CHAPTER FORMULA:\n${s.formula.trim()}`);
   if (s.musts?.trim()) parts.push(`EVERY CHAPTER MUST HAVE (the chapter as a whole hits every one of these; a single scene does its share and never crams them all in):\n${s.musts.trim().split('\n').filter(x => x.trim()).map(x => `- ${x.replace(/^[-•*]\s*/, '').trim()}`).join('\n')}`);
