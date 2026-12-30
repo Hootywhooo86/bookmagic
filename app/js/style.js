@@ -41,6 +41,22 @@ export function ensureStyle(p) {
   return p.style;
 }
 
+// Every uploaded book is an example unless the author unticks it.
+export const isSample = x => !x.sampleOff;
+// A piece of a book from about this far in, starting at a paragraph. The very start of a file is usually the title
+// page and copyright, which teach nothing about style. A short sample is read from its start.
+export function pieceAt(text, at, size) {
+  if (text.length <= size) return text;
+  let from = text.length < 20000 && at < 0.2 ? 0 : Math.min(Math.floor(text.length * at), text.length - size);
+  if (from) { const next = text.indexOf('\n', from); if (next > 0 && next - from < 1500) from = next; }
+  return text.slice(from, from + size).trim();
+}
+// Four pieces from across each book, so the style sheet learns from the whole of every one.
+function acrossBooks(sources) {
+  const size = Math.max(1500, Math.min(6000, Math.floor(60000 / (sources.length * 4))));
+  return sources.map(x => `### ${x.name}\n${x.text.length <= size * 4 ? x.text : [0.05, 0.3, 0.6, 0.85].map(at => pieceAt(x.text, at, size)).join('\n\n[…]\n\n')}`).join('\n\n');
+}
+
 // The block every AI request carries. Kept stable so the style never changes between requests.
 export function styleBlock(p, { withSample = true, focus = null } = {}) {
   const s = ensureStyle(p);
@@ -52,9 +68,10 @@ export function styleBlock(p, { withSample = true, focus = null } = {}) {
   if (taste) parts.push(taste);
   if (s.formula.trim()) parts.push(`CHAPTER FORMULA:\n${s.formula.trim()}`);
   if (s.musts?.trim()) parts.push(`EVERY CHAPTER MUST HAVE (the chapter as a whole hits every one of these; a single scene does its share and never crams them all in):\n${s.musts.trim().split('\n').filter(x => x.trim()).map(x => `- ${x.replace(/^[-•*]\s*/, '').trim()}`).join('\n')}`);
-  if (withSample && s.sources.length) {
-    const src = s.sources.find(x => x.useAsSample) || s.sources[0];
-    parts.push(`STYLE EXAMPLE (from "${src.name}"; match its feel, never copy its content):\n"""\n${src.text.slice(0, 1800)}\n"""`);
+  const shown = withSample ? s.sources.filter(isSample) : [];
+  if (shown.length) {
+    const size = Math.max(600, Math.min(1800, Math.floor(5400 / shown.length)));
+    parts.push(`STYLE EXAMPLE${shown.length > 1 ? 'S' : ''} (match the feel${shown.length > 1 ? ' they share' : ''}, never copy the content):\n${shown.map(x => `From "${x.name}":\n"""\n${pieceAt(x.text, 0.12, size)}\n"""`).join('\n\n')}`);
   }
   const facts = p.facts.filter(f => relevant(focus, f.text));
   if (facts.length) parts.push(`STORY FACTS (these are true; never contradict them)${facts.length < p.facts.length ? '. Only the facts about people in this scene and the world are listed' : ''}:\n${facts.map(f => `- ${f.text}`).join('\n')}`);
@@ -63,7 +80,7 @@ export function styleBlock(p, { withSample = true, focus = null } = {}) {
 
 function sheetPrompt(p) {
   const s = ensureStyle(p);
-  const sources = s.sources.map(x => `### ${x.name}\n${x.text.slice(0, Math.floor(24000 / Math.max(s.sources.length, 1)))}`).join('\n\n');
+  const sources = acrossBooks(s.sources);
   return {
     system: 'You are an expert editor who writes precise, usable style sheets for novelists. You describe style so concretely that another writer could imitate it. No preamble.',
     messages: [{ role: 'user', content: `Build a style sheet for the book "${p.title}".
@@ -79,7 +96,7 @@ ${s.writing || '(none)'}
 Chapter formula:
 ${s.formula || '(none)'}
 
-Examples of the style they want (study these closely):
+Examples of the style they want (study ${s.sources.length > 1 ? 'every one of these closely; build the sheet from what they share, and from the best of each' : 'these closely'}):
 ${sources || '(no examples uploaded)'}
 ${marksForSheet(p) ? `
 Passages the author marked in those books, with what they said about them (this is the clearest signal of what they want; turn each into concrete, reusable techniques and never copy the wording):
@@ -143,7 +160,7 @@ export function renderStyle(main, p, item = null) {
       </section>
       <section class="velvet card wide" ${fold('style-examples', { open: false })}>
         <h2 class="display sm">Style examples</h2>
-        <p class="muted small">Upload writing whose style, POV or chapter shape you want the AI to learn from. Ebook (.epub), PDF, Word (.docx), text or Markdown. Files stay in your browser.</p>
+        <p class="muted small">Upload writing whose style, POV or chapter shape you want the AI to learn from. Ebook (.epub), PDF, Word (.docx), text or Markdown. Files stay in your browser. You can add as many as you like, such as both books of a duet. The AI learns from all of them.</p>
         <div class="row-actions">
           <label class="btn btn-gold sm">Upload files<input type="file" id="style-files" accept="${ACCEPT}" multiple hidden></label>
           <button class="btn btn-outline sm" data-sa="paste">Paste text instead</button>
@@ -158,7 +175,7 @@ export function renderStyle(main, p, item = null) {
             
             <div class="grow"><b>${esc(x.name)}</b> <span class="muted small">${countWords(x.text).toLocaleString()} words</span><p class="muted small">${esc(x.text.slice(0, 160))}…</p></div>
             <a class="btn btn-gold sm" href="#/b/${p.id}/style/${x.id}">Read &amp; mark${marks.filter(m => m.sourceId === x.id).length ? ` (${marks.filter(m => m.sourceId === x.id).length})` : ''}</a>
-            <label class="small check"><input type="radio" name="sample" data-sample="${x.id}" ${x.useAsSample || (!s.sources.some(y => y.useAsSample) && x === s.sources[0]) ? 'checked' : ''}> Show the AI as the example</label>
+            <label class="small check"><input type="checkbox" data-sample="${x.id}" ${isSample(x) ? 'checked' : ''}> Show the AI while it writes</label>
             <button class="x" data-sa="del-source" data-id="${x.id}" title="Remove">✕</button>
           </div>`).join('') : '<p class="empty">No examples yet.</p>'}</div>
       </section>
@@ -198,7 +215,7 @@ export function renderStyle(main, p, item = null) {
     if ('blend' in e.target.dataset) { s.blend = e.target.checked; touch(p); return; }
     if (handleLadderChange(e, p)) return;
     if (e.target.dataset.huntSrc) return void handleHuntInput(e);
-    if (e.target.dataset.sample) { s.sources.forEach(x => { x.useAsSample = x.id === e.target.dataset.sample; }); touch(p); return; }
+    if (e.target.dataset.sample) { const x = s.sources.find(y => y.id === e.target.dataset.sample); if (x) x.sampleOff = !e.target.checked; touch(p); return; }
     if (e.target.id !== 'style-files') return;
     for (const f of e.target.files) {
       try {
