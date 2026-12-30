@@ -921,7 +921,8 @@ html[data-theme="light"] .modal-back{background:rgba(49,27,33,.32);}
 .tmark-ex{border:1px dashed var(--hair-strong); padding:8px 10px; margin-top:6px;}
 .tmark.find{border:1px solid rgba(169,195,160,.4); padding:10px 12px; margin-top:10px;}
 .hunt-books{display:flex; flex-direction:column; gap:4px; margin:10px 0;} .hunt-books .check{margin:0;}
-.kind-chips .link-btn{margin-bottom:6px;}
+.kind-for{margin:10px 0 0;} .kind-pick{margin-bottom:12px;}
+.hunt-live{margin-top:10px;} .marks-more summary{cursor:pointer; padding:10px 0;}
 .hunt-live .btn{margin-top:6px;}
 .hunt-head{margin:22px 0 6px;} .hunt-head p{margin-top:8px;}
 .hunt-kind{margin-top:20px;} .hunt-kind h3, .hunt-whole h3{font-family:var(--serif); font-size:17px; margin:0 0 4px;}

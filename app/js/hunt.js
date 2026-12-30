@@ -7,7 +7,8 @@ import { pickModel } from './ai.js';
 import { providerById } from './providers.js';
 import { costText, priceOf } from './check.js';
 import { ensureStyle } from './style.js';
-import { KINDS, kindLabel, pagesOf, pageOfQuote, squash, ensureMarks, findMoments } from './taste.js';
+import { KINDS, kindsFor, kindLabel } from './kinds.js';
+import { pagesOf, pageOfQuote, squash, ensureMarks, findMoments } from './taste.js';
 
 const PAGES_PER_PART = 2;    // about 5,000 words a request
 const KEEP = 8;              // waiting finds per kind, per book: the best ones, not a pile
@@ -18,10 +19,27 @@ let R = null;                // the run: { bookId, queue, total, read, found, pi
 const more = new Set();      // kinds the author opened up with "Show more"
 const changed = () => document.dispatchEvent(new CustomEvent('bm-hunt'));
 
-export const ensureHunt = p => { const s = ensureStyle(p); return (s.hunt ||= { key: '', done: {}, finds: [], skipped: [] }); };
-const real = () => KINDS.filter(k => k.id !== 'other'); // a function: taste.js and this file load each other
-export const findState = () => (state.ui.tasteFind ||= { kinds: real().map(k => k.id), note: '' });
-const keyOf = f => [...f.kinds].sort().join(',') + '|' + f.note.trim().toLowerCase();
+export const ensureHunt = p => {
+  const s = ensureStyle(p);
+  const h = (s.hunt ||= { note: '', read: {}, finds: [], skipped: [] });
+  if (!h.read) { // written by the first version, which only knew "this part is read for these kinds"
+    const [kinds, note = ''] = String(h.key || '').split('|');
+    h.note = note; h.read = {};
+    for (const [id, list] of Object.entries(h.done || {})) h.read[id] = Object.fromEntries(list.map(i => [i, kinds.split(',').filter(Boolean)]));
+    delete h.key; delete h.done;
+  }
+  return h;
+};
+// What the author picked to look for, per book. All nine and the ones for the book's genre are on to begin with;
+// when the genre changes, the kinds that come with it are switched on too.
+export function findState(p) {
+  const f = ((state.ui.tasteFind ||= {})[p.id] ||= { kinds: kindsFor(p).base.map(k => k.id), note: '', seen: [] });
+  const fresh = kindsFor(p).fit.map(k => k.id).filter(id => !f.seen.includes(id));
+  if (fresh.length) { f.seen.push(...fresh); f.kinds = [...new Set([...f.kinds, ...fresh])]; }
+  return f;
+}
+const shownKinds = p => { const { base, fit, rest } = kindsFor(p), on = findState(p).kinds; return { base, fit: [...fit, ...rest.filter(k => on.includes(k.id))], rest: rest.filter(k => !on.includes(k.id)) }; };
+const noteKey = f => f.note.trim().toLowerCase();
 const tag = q => squash(q).slice(0, 80);
 
 const partsOf = src => {
@@ -44,15 +62,17 @@ const chosen = (p, only) => {
   const off = state.ui.huntOff || [];
   return all.filter(x => !off.includes(x.id));
 };
+// Each part remembers which kinds it was read for, so adding a kind later only looks for that one.
 function leftToRead(p, only) {
-  const h = ensureHunt(p), same = h.key === keyOf(findState());
+  const h = ensureHunt(p), f = findState(p), same = h.note === noteKey(f);
   const jobs = []; let total = 0;
   for (const src of chosen(p, only)) {
-    const list = parts(src), done = same ? h.done[src.id] || [] : [];
+    const list = parts(src), read = same ? h.read[src.id] || {} : {};
     total += list.length;
-    list.forEach((t, i) => { if (!done.includes(i)) jobs.push({ srcId: src.id, i, n: list.length }); });
+    list.forEach((t, i) => { const kinds = f.kinds.filter(k => !read[i]?.includes(k)); if (kinds.length) jobs.push({ srcId: src.id, i, n: list.length, kinds }); });
   }
-  return { jobs, total };
+  const some = jobs.filter(j => j.kinds.length < f.kinds.length);
+  return { jobs, total, added: jobs.length && some.length === jobs.length && jobs.length === total ? [...new Set(some.flatMap(j => j.kinds))] : [] };
 }
 
 // ---------- reading ----------
@@ -60,13 +80,13 @@ export function startHunt(p, only) {
   if (R?.busy) return;
   const pick = pickModel(state.settings, 'taste');
   if (!pick) return toast('Connect an AI first, in AI settings.', 'error');
-  const f = findState(), h = ensureHunt(p);
+  const f = findState(p), h = ensureHunt(p);
   if (!f.kinds.length) return toast('Pick at least one kind of moment.');
   if (!chosen(p, only).length) return toast('Tick at least one book.');
-  if (h.key !== keyOf(f)) { h.key = keyOf(f); h.done = {}; }
+  if (h.note !== noteKey(f)) { h.note = noteKey(f); h.read = {}; }
   let { jobs } = leftToRead(p, only);
-  if (!jobs.length) { chosen(p, only).forEach(s => { delete h.done[s.id]; }); jobs = leftToRead(p, only).jobs; } // look again
-  R = { bookId: p.id, kinds: [...f.kinds], note: f.note.trim(), queue: jobs, total: jobs.length, read: 0, found: 0, pick, busy: false, problem: '', missed: [] };
+  if (!jobs.length) { chosen(p, only).forEach(s => { for (const i in h.read[s.id]) h.read[s.id][i] = h.read[s.id][i].filter(k => !f.kinds.includes(k)); }); jobs = leftToRead(p, only).jobs; } // look again
+  R = { bookId: p.id, note: f.note.trim(), queue: jobs, total: jobs.length, read: 0, found: 0, pick, busy: false, problem: '', missed: [] };
   run();
 }
 
@@ -75,8 +95,8 @@ async function readPart(job) {
   if (!src) return; // the book or the file was removed meanwhile
   const text = parts(src)[job.i];
   // Fewer from each part of a long book, more from a short sample, so every length ends up with a good handful per kind.
-  const max = Math.max(3, Math.min(12, Math.ceil(r.kinds.length * 5 / job.n) + 1));
-  const { finds, pick } = await findMoments(p, src, text, r.kinds, r.note, { max, pick: r.pick, signal: r.abort.signal, whole: true });
+  const max = Math.max(3, Math.min(12, Math.ceil(job.kinds.length * 5 / job.n) + 1));
+  const { finds, pick } = await findMoments(p, src, text, job.kinds, r.note, { max, pick: r.pick, signal: r.abort.signal, whole: true });
   if (r.abort.signal.aborted) throw new Error('stopped');
   r.pick = pick; // if the backup AI had to step in, stay with it
   const now = project(r.bookId); // a sync may have brought in a newer copy meanwhile
@@ -94,7 +114,8 @@ async function readPart(job) {
     const drop = new Set(list.slice(KEEP));
     if (drop.size) h.finds = h.finds.filter(x => !drop.has(x));
   }
-  (h.done[src.id] ||= []).push(job.i);
+  const read = (h.read[src.id] ||= {});
+  read[job.i] = [...new Set([...(read[job.i] || []), ...job.kinds])];
   touch(now);
 }
 
@@ -139,16 +160,23 @@ const bestOf = (p, only) => byKind(p, only).flatMap(x => x.list.slice(0, 2));
 /** Drop everything waiting from a file that was removed. */
 export function forgetSource(p, id) {
   const h = ensureStyle(p).hunt;
-  if (h) { h.finds = h.finds.filter(x => x.sourceId !== id); delete h.done[id]; }
+  if (h) { h.finds = h.finds.filter(x => x.sourceId !== id); if (h.read) delete h.read[id]; if (h.done) delete h.done[id]; }
   cache.delete(id);
 }
 export const huntFindsFor = (p, srcId) => (ensureStyle(p).hunt?.finds || []).filter(x => x.sourceId === srcId);
 
 // ---------- what the author sees ----------
-export const kindChips = () => {
-  const f = findState(), all = real().every(k => f.kinds.includes(k.id));
-  return `<div class="kind-chips">${real().map(k => `<button class="chip-btn ${f.kinds.includes(k.id) ? 'on' : ''}" aria-pressed="${f.kinds.includes(k.id)}" data-hunt="kind" data-k="${k.id}" title="${esc(k.hint)}">${k.label}</button>`).join('')}<button class="link-btn" data-hunt="all">${all ? 'Clear all' : 'Pick all'}</button></div>`;
-};
+export function kindChips(p) {
+  const on = findState(p).kinds, { base, fit, rest } = shownKinds(p), own = kindsFor(p);
+  const all = [...own.base, ...own.fit].every(k => on.includes(k.id));
+  const chips = list => list.map(k => `<button class="chip-btn ${on.includes(k.id) ? 'on' : ''}" aria-pressed="${on.includes(k.id)}" data-hunt="kind" data-k="${k.id}" title="${esc(k.hint)}">${k.label}</button>`).join('');
+  return `<div class="kind-pick">
+    <div class="kind-chips">${chips(base)}</div>
+    ${fit.length ? `<p class="small kind-for">For your genre <a href="#/b/${p.id}/plan" class="muted">(change it on the Plan page)</a></p><div class="kind-chips">${chips(fit)}</div>` : ''}
+    ${state.ui.moreKinds && rest.length ? `<p class="small kind-for">From other genres</p><div class="kind-chips">${chips(rest)}</div>` : ''}
+    <button class="link-btn" data-hunt="all">${all ? 'Clear all' : 'Pick all'}</button>${rest.length ? ` <button class="link-btn" data-hunt="other">${state.ui.moreKinds ? 'Hide other genres' : 'Show kinds from other genres'}</button>` : ''}
+  </div>`;
+}
 
 function costLine(p, only) {
   const pick = pickModel(state.settings, 'taste');
@@ -169,11 +197,12 @@ function live(p, only) {
   if (R?.busy) return `
     <p class="small pulse" aria-live="polite">${mine ? `Reading… ${mine.read + mine.missed.length} of ${mine.total} parts done${mine.found ? `, ${mine.found} moment${mine.found === 1 ? '' : 's'} found so far` : ''}` : 'Reading books for another of your stories. You can start here when it is done.'}</p>
     ${mine ? `<p class="muted small">You can use the rest of Bookmagic while it reads. Just keep this window open. You can look through what it found as soon as it is done, or press Stop.</p><button class="btn btn-outline sm" data-hunt="stop">Stop</button>` : ''}`;
-  const { jobs, total } = leftToRead(p, only);
-  const label = !total || jobs.length === total ? (only ? 'Find them in the whole book' : 'Find them for me') : jobs.length ? 'Carry on reading' : 'Look again';
+  const { jobs, total, added } = leftToRead(p, only);
+  const label = !total || added.length ? `Look for the new kind${added.length === 1 ? '' : 's'}` : jobs.length === total ? (only ? 'Find them in the whole book' : 'Find them for me') : jobs.length ? 'Carry on reading' : 'Look again';
   return `
     ${mine?.problem ? `<p class="small bad">${esc(mine.problem)}</p>` : ''}
     ${mine?.missed.length ? `<p class="small bad">${mine.missed.length} part${mine.missed.length === 1 ? '' : 's'} could not be read. Press the button to try ${mine.missed.length === 1 ? 'it' : 'them'} again.</p>` : ''}
+    ${added.length ? `<p class="small">Already read for the others, so this time it only looks for: ${added.map(k => esc(kindLabel(k))).join(', ')}.</p>` : ''}
     ${jobs.length && jobs.length < total ? `<p class="small">${total - jobs.length} of ${total} parts are read already.</p>` : ''}
     <p class="small muted" data-hunt-cost>${costLine(p, only)}</p>
     <button class="btn btn-gold sm" data-hunt="start">${label}</button>`;
@@ -211,8 +240,8 @@ export function huntCard(p) {
   if (!pickModel(state.settings, 'taste')) return '<p class="small">No AI connected yet. <a href="#/settings">Connect one with your own key</a>.</p>';
   return `
     ${sources.length > 1 ? `<div class="hunt-books">${sources.map(x => `<label class="check"><input type="checkbox" data-hunt-src="${x.id}" ${off.includes(x.id) ? '' : 'checked'}> ${esc(x.name)}</label>`).join('')}</div>` : `<p class="small">Looks through <b>${esc(sources[0].name)}</b>.</p>`}
-    ${kindChips()}
-    <input class="field" data-hunt-note placeholder="Anything else, in your words (optional)" value="${esc(findState().note)}">
+    ${kindChips(p)}
+    <input class="field" data-hunt-note placeholder="Anything else, in your words (optional)" value="${esc(findState(p).note)}">
     ${huntBox(p)}`;
 }
 
@@ -228,7 +257,7 @@ document.addEventListener('bm-check', () => { // the price list arrived
 });
 
 export function handleHuntInput(e) {
-  if ('huntNote' in e.target.dataset) { findState().note = e.target.value; return true; }
+  if ('huntNote' in e.target.dataset) { const p = project(); if (p) findState(p).note = e.target.value; return true; }
   if (e.target.dataset.huntSrc) {
     const id = e.target.dataset.huntSrc, off = (state.ui.huntOff || []).filter(x => x !== id);
     state.ui.huntOff = e.target.checked ? off : [...off, id];
@@ -241,11 +270,13 @@ export function handleHuntInput(e) {
 export function handleHuntClick(e, p, rerender, { goTo } = {}) {
   const b = e.target.closest('[data-hunt]');
   if (!b) return false;
-  const op = b.dataset.hunt, only = $('.hunt-live')?.dataset.src || '', h = ensureHunt(p), f = findState();
+  const op = b.dataset.hunt, only = $('.hunt-live')?.dataset.src || '', h = ensureHunt(p), f = findState(p);
+  if (op === 'other') { state.ui.moreKinds = !state.ui.moreKinds; b.closest('.kind-pick').outerHTML = kindChips(p); return true; }
   if (op === 'kind' || op === 'all') {
-    if (op === 'all') f.kinds = real().every(k => f.kinds.includes(k.id)) ? [] : real().map(k => k.id);
+    const own = kindsFor(p), usual = [...own.base, ...own.fit].map(k => k.id);
+    if (op === 'all') f.kinds = usual.every(k => f.kinds.includes(k)) ? [] : [...new Set([...f.kinds, ...usual])];
     else f.kinds = f.kinds.includes(b.dataset.k) ? f.kinds.filter(x => x !== b.dataset.k) : [...f.kinds, b.dataset.k];
-    b.closest('.kind-chips').outerHTML = kindChips();
+    b.closest('.kind-pick').outerHTML = kindChips(p);
     redraw(); return true;
   }
   if (op === 'start') { startHunt(p, only); return true; }

@@ -8,21 +8,9 @@ import { completeText, completeJson, pickModel, parseJsonLoose } from './ai.js';
 import { genreText, narrationText } from './setup.js';
 import { ensureStyle } from './style.js';
 import { findQuote } from './check.js';
+import { KINDS, kindLabel, kindOf, kindsFor, suits, leads } from './kinds.js';
 import { findState, kindChips, huntBox, huntFindsFor, handleHuntClick, handleHuntInput } from './hunt.js';
 
-export const KINDS = [
-  { id: 'body', label: '🫀 Body reaction', hint: 'a flush, a catch of breath, hands, a micro-gesture' },
-  { id: 'thought', label: '💭 Inner thoughts', hint: 'what goes through their head in the moment' },
-  { id: 'emotion', label: '🥀 Feeling shown, not said', hint: 'you feel it without being told the feeling' },
-  { id: 'bb', label: '💘 Book boyfriend moment', hint: 'the line or act that makes you swoon' },
-  { id: 'tension', label: '⚡ Tension & longing', hint: 'the almost, the wanting, the held breath' },
-  { id: 'dialogue', label: '💬 Dialogue & banter', hint: 'how they talk, tease, push back' },
-  { id: 'spice', label: '🔥 Touch & heat', hint: 'how touch and desire are written' },
-  { id: 'setting', label: '🌙 Senses & setting', hint: 'smell, sound, the room around them' },
-  { id: 'rhythm', label: '🎵 Rhythm & pacing', hint: 'short lines, long lines, where it breathes' },
-  { id: 'other', label: 'Something else', hint: '' },
-];
-export const kindLabel = id => KINDS.find(k => k.id === id)?.label || id;
 const PAGE_WORDS = 2500;
 export const squash = s => String(s || '').replace(/\s+/g, '');
 
@@ -53,6 +41,7 @@ export const pageOfQuote = (pages, quote) => {
 // It can only follow so many at once, so when there are more, every kind of moment gets its share.
 // In each kind, the ones the author marked by hand go before the ones the AI found, newest first.
 export const LOVE_MAX = 18;
+const clipTo = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
 export function spread(marks, max = LOVE_MAX) {
   if (marks.length <= max) return marks;
   const kinds = new Map();
@@ -62,12 +51,16 @@ export function spread(marks, max = LOVE_MAX) {
   return marks.filter(m => out.has(m));
 }
 // Technique recipes plus the marked passages themselves (Dan, Dec 17: seeing the author's sentences helps).
-export function tasteBlock(p) {
-  const marks = ensureMarks(p);
-  const love = spread(marks.filter(m => !m.dislike && (m.ai || m.note)));
-  const not = marks.filter(m => m.dislike && (m.ai || m.note)).slice(-8);
+// sex: what kind of scene is being written ('one', 'group' or 'none'); empty for planning and chat. A steamy scene leads
+// with the sex scene moments, and every other scene leaves those out so they don't pull it off course.
+export function tasteBlock(p, sex = '') {
+  const marks = ensureMarks(p).filter(m => (m.ai || m.note) && suits(m, sex));
+  const loved = marks.filter(m => !m.dislike);
+  const first = spread(loved.filter(m => leads(m, sex)), 9);
+  const love = [...first, ...spread(loved.filter(m => !leads(m, sex)), LOVE_MAX - first.length)];
+  const not = marks.filter(m => m.dislike).slice(-8);
   if (!love.length && !not.length) return '';
-  const quote = m => `\n  Example they marked: "${m.text.length > 350 ? m.text.slice(0, 350) + '…' : m.text}"`;
+  const quote = m => `\n  Example they marked: "${clipTo(m.text, m.kinds.some(k => kindOf(k)?.scene) ? 700 : 350)}"`;
   const line = m => (m.ai
     ? `- ${m.ai.name}${m.ai.term ? ` (${m.ai.term})` : ''}: ${m.ai.what} How: ${(m.ai.how || []).join('; ')}.${m.note ? ` The author says: "${m.note}"` : ''}`
     : `- ${m.kinds.map(kindLabel).map(x => x.replace(/^\S+\s/, '')).join(', ')}: the author says "${m.note}"`) + quote(m);
@@ -129,16 +122,17 @@ Look closely at what is happening on the page (the body, the thoughts, the gestu
  * Returns { finds, pick }: pick is the AI that answered (the backup may have stepped in).
  */
 export async function findMoments(p, src, text, kinds, note, { max = 6, pick, signal, whole = false } = {}) {
-  const list = KINDS.filter(k => kinds.includes(k.id));
-  const looking = list.length ? list.map(k => `\n- "${k.id}": ${k.label.replace(/^\S+\s/, '')} (${k.hint})`).join('') : ' any moment that makes the characters feel alive, especially body reactions and inner thoughts';
+  const list = KINDS.filter(k => kinds.includes(k.id)), scenes = list.filter(k => k.scene), sex = list.some(k => k.sex);
+  const looking = list.length ? list.map(k => `\n- "${k.id}": ${k.label.replace(/^\S+\s/, '')} (${k.look || k.hint})`).join('') : ' any moment that makes the characters feel alive, especially body reactions and inner thoughts';
   const loved = ensureMarks(p).filter(m => !m.dislike && m.ai).slice(-6).map(m => `- ${m.ai.name}`).join('\n');
   const { value, pick: used } = await completeJson({
     settings: state.settings, task: 'taste', action: whole ? 'find moments' : 'style coach', job: 'Style coach', maxTokens: 6000, system: COACH, signal, ...(pick ? { pick } : {}),
     messages: [{ role: 'user', content: `${bookLine(p)}
 
-The author is reading "${src.name}" to learn the style they love. Find up to ${max} short passages (one to four sentences each) in the text below that are strong examples of: ${looking}${note ? `\nWhat they're after, in their words: ${note}` : ''}${loved ? `\nThey have already marked techniques like:\n${loved}\nLook for these and for things that work in a similar way.` : ''}
+The author is reading "${src.name}" to learn the style they love. Find up to ${max} passages (one to four sentences each) in the text below that are strong examples of: ${looking}${note ? `\nWhat they're after, in their words: ${note}` : ''}${loved ? `\nThey have already marked techniques like:\n${loved}\nLook for these and for things that work in a similar way.` : ''}
 
-Only pick passages a writer could really learn from. Fewer is fine, and an empty list is fine. Skip title pages, copyright, contents, dedications and adverts. Mix the kinds when the text has good examples of several.
+Only pick passages a writer could really learn from. Fewer is fine, and an empty list is fine. Skip title pages, copyright, contents, dedications and adverts. Mix the kinds when the text has good examples of several.${scenes.length ? `
+For ${scenes.map(k => `"${k.id}"`).join(', ')}: read the whole scene first. The passage can be up to eight sentences in a row. In "how", give 5 to 8 steps that cover the whole scene in order, including what the writer keeps track of along the way, so another writer could follow them with other people.${sex ? ' If the text has a sex scene, always bring back something from it, for each of these kinds that it shows well.' : ''}` : ''}${sex ? '\nEveryone in these scenes must be an adult: leave out any sexual passage where someone is, or might be, under 18.' : ''}
 Copy each passage EXACTLY as it appears, character for character, so it can be found in the book.
 
 THE TEXT:
@@ -156,7 +150,7 @@ Return JSON: {"finds":[{"quote":"exact text","kind":"one of ${(list.length ? lis
     const kind = KINDS.some(k => k.id === f.kind) ? f.kind : 'other';
     if (list.length && !kinds.includes(kind)) continue;
     finds.push({ id: uid(), quote: text.slice(at.from, at.to), kind, score: Math.max(1, Math.min(10, +f.score || 5)),
-      ai: { name: f.name || 'Technique', term: f.term || '', what: f.what || '', why: f.why || '', how: Array.isArray(f.how) ? f.how.slice(0, 6) : [], avoid: f.avoid || '', example: f.example || '' } });
+      ai: { name: f.name || 'Technique', term: f.term || '', what: f.what || '', why: f.why || '', how: Array.isArray(f.how) ? f.how.slice(0, 8) : [], avoid: f.avoid || '', example: f.example || '' } });
   }
   return { finds, pick: used };
 }
@@ -208,11 +202,12 @@ export function renderReader(main, p, sourceId) {
   const pages = pagesOf(src.text);
   state.ui.tastePage ||= {};
   let page = Math.min(state.ui.tastePage[src.id] ?? src.page ?? 0, pages.length - 1);
-  const find = findState();
+  const find = findState(p);
   let finds = state.ui.tasteFinds?.src === src.id && state.ui.tasteFinds.page === page ? state.ui.tasteFinds.list : [];
 
   const mine = () => marks.filter(m => m.sourceId === src.id);
   const draw = () => {
+    if ($('.marks-more')) state.ui.allMarks = $('.marks-more').open;
     const scrolled = $('.reader-side')?.scrollTop || 0;
     finds = state.ui.tasteFinds?.src === src.id && state.ui.tasteFinds.page === page ? state.ui.tasteFinds.list : [];
     main.innerHTML = `
@@ -238,13 +233,13 @@ export function renderReader(main, p, sourceId) {
       <aside class="reader-side">
         <section class="velvet card">
           <h2 class="display sm">What you've marked here <span class="muted small">(${mine().length})</span></h2>
-          ${mine().length ? mine().slice().reverse().map(m => markCard(m, { reader: true })).join('') : '<p class="empty">Nothing yet. Select some words in the book to start.</p>'}
+          ${mine().length ? (list => list.slice(0, 3).join('') + (list.length > 3 ? `<details class="marks-more"${state.ui.allMarks ? ' open' : ''}><summary class="small">${list.length - 3} more</summary>${list.slice(3).join('')}</details>` : ''))(mine().slice().reverse().map(m => markCard(m, { reader: true }))) : '<p class="empty">Nothing yet. Select some words in the book to start.</p>'}
           <p class="muted small">Everything you mark here teaches the AI. It uses the technique, never the author's sentences. All your marks are on the Style page.</p>
         </section>
         <section class="velvet card">
           <h2 class="display sm">Let the AI look too</h2>
           <p class="muted small">Pick what you want it to look for. It can read just this page, or go through the whole book and bring back the best moments of each kind. Keep the ones that feel right.</p>
-          ${kindChips()}
+          ${kindChips(p)}
           <input class="field" data-hunt-note placeholder="Anything else, in your words (optional)" value="${esc(find.note)}">
           <button class="btn btn-outline sm" data-r="scan">Find moments on this page</button>
           <div id="finds">${finds.map(f => `
@@ -325,7 +320,7 @@ export function renderReader(main, p, sourceId) {
         <div class="row-between"><h2 class="display sm">${dislike ? 'Not my style' : 'What grabbed you?'}</h2><button class="btn-ghost label" data-close>Cancel</button></div>
         <blockquote>${esc(text.length > 600 ? text.slice(0, 600) + '…' : text)}</blockquote>
         <p class="muted small">Tap what it is${dislike ? ' that you don\'t want' : ''}. Pick more than one, or none if you're not sure: the AI will work it out.</p>
-        <div class="kind-chips">${KINDS.map(k => `<button class="chip-btn" data-k="${k.id}" title="${esc(k.hint)}">${k.label}${k.hint ? `<span class="muted small"> ${esc(k.hint)}</span>` : ''}</button>`).join('')}</div>
+        <div class="kind-chips">${[...kindsFor(p).base, ...kindsFor(p).fit, kindOf('other')].map(k => `<button class="chip-btn" data-k="${k.id}" title="${esc(k.hint)}">${k.label}${k.hint ? `<span class="muted small"> ${esc(k.hint)}</span>` : ''}</button>`).join('')}</div>
         <textarea class="field" id="taste-note" rows="3" placeholder="${dislike ? 'What puts you off? Any words are fine, e.g. too much telling, he sounds like a robot' : 'In your own words, any way you like, e.g. the way his hand stops on the door, you know he wants her but he doesn\'t say it'}"></textarea>
         <div class="row-actions"><button class="btn btn-gold" data-save>${pickModel(state.settings, 'taste') ? 'Save and explain it to me' : 'Save'}</button></div>
       </div>`;
